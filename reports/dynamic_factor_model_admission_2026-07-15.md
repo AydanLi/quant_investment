@@ -1,5 +1,11 @@
 # Dynamic-factor risk model admission
 
+> Historical result from 2026-07-15, superseded as an operating decision by v3 governance.
+> The current default is `risk_model="sample"`; dynamic-factor research requires a separate
+> governed evaluation after core-strategy freezing. The historical `ADMITTED` label below
+> grants no current strategy, broker-paper, or live authorization. See the
+> [current project overview](../PROJECT_OVERVIEW_EN.md) and [runbook](../docs/upgrade_v3_runbook.md).
+
 Run date: 2026-07-15  
 Cached data: 2018-01-02 through 2026-07-10  
 Rolling out-of-sample comparison: 2022-01-03 through 2026-07-10  

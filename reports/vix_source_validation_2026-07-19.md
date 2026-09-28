@@ -1,5 +1,10 @@
 # VIX source validation
 
+> Historical source comparison from 2026-07-19. The overlap counts and zero-difference
+> result cover only that recorded sample; they do not establish present-day freshness or agreement.
+> This documentation review did not refetch the external series. See the
+> [current data-validation procedure](../docs/upgrade_v3_runbook.md) before using a new snapshot.
+
 Date: 2026-07-19
 
 ## Decision

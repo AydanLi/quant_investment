@@ -1,5 +1,10 @@
 # Paired Monte Carlo robustness test
 
+> Historical diagnostic result from 2026-07-15. References to the "current" or
+> "admitted" dynamic-factor model below describe that earlier evaluation, not current v3 admission.
+> See the [project overview](../PROJECT_OVERVIEW_EN.md) for current defaults and evidence requirements.
+> These numerical results have not been rerun in this documentation review.
+
 Run date: 2026-07-15
 Cached data: 2018-01-02 through 2026-07-10
 Out-of-sample source period: 2022-01-03 through 2026-07-10

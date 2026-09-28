@@ -1,5 +1,10 @@
 # Mirror Portfolio Walk-Forward Protocol
 
+> Historical protocol and evaluation record. "Production settings" and numerical results
+> below refer to the recorded run, not the current v3 configuration or admission state.
+> Current operating boundaries are documented in the [project overview](../PROJECT_OVERVIEW_EN.md).
+> This documentation review did not rerun the historical optimization.
+
 Date: 2026-07-15  
 Status: implemented; no position-change authorization
 

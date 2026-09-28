@@ -8,14 +8,14 @@ research conclusion traceable to a code commit, immutable data snapshot, ETF
 universe version, preregistered parameters, cost assumptions, and execution
 records. If any critical evidence is missing, the system fails closed.
 
-> Current status (2026-09-23): see the
-> [second remediation record](docs/remediation_round2_en.md) for the new evidence.
-> All five data snapshots remain `BLOCKED`, with 706
-> unresolved blocking issues in the latest snapshot. `UV-001` remains a
-> `draft`, and there are no strategy versions, admission runs, or local replay
-> fills. The project can currently support diagnostics and engineering
-> verification, but it cannot claim that a strategy has been admitted, broker
-> paper trading has been validated, or live trading is ready.
+> Current status (read-only readiness check on 2026-09-28): the database is at
+> `8d4b6a2c9e10`. All five data snapshots remain `BLOCKED`, with 706 unresolved
+> blocking issues in the latest snapshot. `UV-001` remains a `draft`, and there
+> are no verified frozen strategies, admission runs, or local replay fills.
+> The latest snapshot session is still 2026-07-17, and the snapshots lack a current
+> quality-model version; data must be requalified and refreshed. The project can
+> support diagnostics and engineering verification, but it cannot claim strategy
+> admission, validated broker paper trading, or live readiness.
 
 ## Documentation
 
@@ -27,7 +27,10 @@ records. If any critical evidence is missing, the system fails closed.
 | [Operations runbook](docs/upgrade_v3_runbook.md) | Data incidents, admission, local replay, halts, and recovery |
 | [Second remediation](docs/remediation_round2_en.md) | 48 dispositions, payment evidence, policy versions, account liquidation and regressions |
 | [Personal research operating profile](docs/personal_research_operating_profile.md) | Account, tax, data-source, alerting, and historical-universe constraints |
-| [Historical audit dated 2026-07-28](reports/quant_system_audit_2026-07-28.md) | Historical findings and corrections; not the current admission status |
+| [ETF Universe Lab delivery](docs/universe_lab_delivery_en.md) | Exploration features, migration, validation, and limitations |
+
+Historical audit reports are retained locally; they are neither repository
+documentation entry points nor current admission evidence.
 
 ## Core Capabilities
 
@@ -46,8 +49,9 @@ records. If any critical evidence is missing, the system fails closed.
   every candidate and failed result persisted.
 - SQLite-backed local `REPLAY_OPEN` for signals, manual approval, idempotent
   fills, settlement, reconciliation, risk incidents, and Pushover retry.
-- Read-only factor attribution, Monte Carlo analysis, a Robinhood mirror, and
-  the formal Streamlit Dashboard.
+- Read-only factor attribution, Monte Carlo analysis, and a Robinhood mirror;
+  the formal Streamlit Dashboard supports explicit execution and persistence
+  of research experiments and ETF universe exploration.
 
 ## Capability Boundaries
 
@@ -95,10 +99,14 @@ in production merely by changing configuration.
 ```
 
 Real credentials must exist only in environment variables, an ignored local
-`.env`, or operating-system secret storage. The repository's `.env.example`
-must contain empty values only. Before enabling unattended jobs, rotate any
-Tiingo or Pushover credential previously exposed in chat, screenshots, or
-command arguments.
+`.env`, or operating-system secret storage. The application does not automatically
+load `.env` or operating-system secrets: securely inject `TIINGO_API_TOKEN` through
+the launch environment when needed, plus `PUSHOVER_APP_TOKEN` and `PUSHOVER_USER_KEY`
+for optional notifications. Both data CLIs
+prompt interactively when the Tiingo environment variable is absent. Credential
+fields in `.env.example` must remain empty; non-sensitive defaults are allowed.
+Before enabling unattended jobs, rotate any credential previously exposed in chat,
+screenshots, or command arguments.
 
 Validate data-source access and build a complete snapshot with:
 
@@ -108,8 +116,12 @@ Validate data-source access and build a complete snapshot with:
 ```
 
 An HTTP 429 or provider failure does not silently switch the primary source.
-A build may legitimately return `BLOCKED`: this means the evidence was saved,
-not that the result may be ignored. See the
+A provider failure reports `BLOCKED` and exits with code 3; it does not guarantee
+a new snapshot. Once data retrieval completes, the build command saves the
+snapshot before rejecting non-actionable quality. The current implementation then
+raises `ValueError` and exits unsuccessfully. The access-validation command does
+not save snapshots. Inspect the exception and database records; `BLOCKED` alone
+does not prove that evidence was persisted. See the
 [operations runbook](docs/upgrade_v3_runbook.md) for adjudication and derived
 snapshot procedures.
 
@@ -184,10 +196,12 @@ $commit = git rev-parse HEAD
   --strategy-version <strategy-version>
 ```
 
-The admission command must persist exactly 135 final candidate results. It is
-a valid research conclusion for every candidate to be rejected; the parameter
-grid must not be expanded after reviewing results. The current database has no
-actionable snapshot, so formal admission should not be run yet. Passing research
+An assessment that completes must persist exactly 135 final candidate summaries.
+Failed or interrupted attempts may contain only completed stage results and do
+not count as a finished assessment. It is a valid research conclusion for every
+candidate to be rejected; the parameter grid must not be expanded after reviewing
+results. The current database has no actionable snapshot, so formal admission
+should not be run yet. Passing research
 only records a result awaiting human approval; it never freezes or starts a clock.
 After reviewing the complete evidence, explicitly approve the version:
 
@@ -212,6 +226,12 @@ Inspect the commands, then initialize when prerequisites are satisfied:
   --strategy-version <strategy-version> --account-ref <account> init-account --cash 10000
 ```
 
+This initialization defaults to `HISTORICAL_REPLAY`; retrospective fills do not
+count as forward-observation evidence. To start forward observation, explicitly
+append `--observation-mode PROSPECTIVE` when initializing a new account. An active
+validation record's observation mode cannot change, and evidence must still pass
+timestamp and provenance checks.
+
 It deterministically replays T+1 raw-open prices plus preregistered costs and
 persists decisions, orders, fills, three cash balances, settlements,
 reconciliations, and risk incidents. It is not broker paper trading and cannot
@@ -227,12 +247,18 @@ fractional-share routing.
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m alembic current
 .\.venv\Scripts\python.exe -m alembic check
+.\.venv\Scripts\python.exe -m scripts.check_readiness
 ```
 
-The measured baseline on 2026-09-23 passed 368 tests. See
-[second remediation and acceptance](docs/remediation_round2_en.md) for final validation.
-The new migration is `7c3f2a0b5e41`; the readiness command reports the actual
-schema and blockers. Earlier test results are not this change's acceptance evidence.
+The 368 passing tests on 2026-09-23 were the baseline before the second remediation;
+see [second remediation and acceptance](docs/remediation_round2_en.md).
+The ETF Universe Lab delivery record dated 2026-09-28 reports 609 passing tests;
+see [lab delivery and validation](docs/universe_lab_delivery_en.md). That is existing
+delivery evidence: this documentation review did not rerun the full test suite.
+This review confirmed Python 3.14.3 and all 68 locked dependencies and ran the
+read-only readiness check. The current repository migration head is `8d4b6a2c9e10`;
+the second remediation's `7c3f2a0b5e41` is its predecessor. The readiness command
+reports the actual schema and blockers without granting admission.
 
 ## ETF Universe Lab
 

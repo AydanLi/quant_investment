@@ -2,7 +2,7 @@
 
 Language: [中文](quant_system_architecture_overview.md) | English
 
-Last updated: 2026-09-23
+Last updated: 2026-09-28
 
 See the [second remediation record](docs/remediation_round2_en.md) for interfaces, migration and the complete issue mapping.
 
@@ -51,7 +51,8 @@ flowchart TD
 
     subgraph GOV["Research governance layer"]
         U["UniverseVersion\ndraft -> approved"]
-        P["Immutable ResearchProtocol\nfixed 135 candidates"]
+        RP["ResearchPolicy\nprior human approval"]
+        P["Immutable ResearchProtocol\nfixed 135 core candidates"]
         A["AdmissionRun + ParameterTrials"]
         S["StrategyVersion\ndraft -> frozen"]
     end
@@ -88,9 +89,10 @@ flowchart TD
     BLOCK --> DEC --> DER --> Q
 
     ACT --> U --> P --> A
+    RP --> P
     ACT --> F
     F --> B --> R --> A
-    A -- "ADMITTED" --> S
+    A -- "ADMITTED + explicit human approval" --> S
     A -- "REJECTED / FAILED" --> STOP["Do not freeze strategy"]
 
     S --> SD --> PC --> OI --> EF --> PA --> RC
@@ -226,7 +228,7 @@ The formal strategy is a monthly long-only rotation:
 
 - 20/60/120-day momentum and low-volatility factors rank assets;
 - weighted raw momentum must be positive;
-- select the top three, four, or five risky ETFs;
+- select up to the top three, four, or five risky ETFs according to the candidate parameters; `bear_high_vol` further limits selection to two;
 - target volatility is 8%, 10%, or 12%;
 - normalize raw scores once and remove weights below 10%, without replacement or renormalization;
 - apply defensive cash, cap each risky asset at 35%, then scale the actual portfolio down for volatility;
@@ -256,19 +258,27 @@ and orders above 1% ADV are blocked. Risk-off transactions use at least the
 
 ### 5.4 Risk Controls
 
+The following recovery requirements apply to persisted local accounts, using default thresholds:
+
 - 15% drawdown from formal-close high water: account-level T+1 liquidation. Recovery requires the earliest allowed month-end formal close, independent reconciliation and human authorization before a new signal.
-- Daily-loss/drift halts cancel every buy while retaining trusted sells. Daily-loss recovery is manual and no earlier than the next session.
+- 5% daily-loss and drift halts cancel every buy while retaining trusted sells. Daily-loss recovery is manual and no earlier than the next session.
 - Risky-position drift above 35% warns; above 40% requires manual review.
 - Negative cash, margin, shorts, unknown positions, account discrepancies,
   stale data, and orders above ADV limits all fail closed.
 
 The 15% level is a trigger, not a loss guarantee. Gaps and slippage may produce
 a larger realized drawdown.
+Historical backtests use a protocol-defined month-end recovery proxy, and a daily-loss halt
+allows signals prepared after that session's close for the next session. These research
+assumptions do not establish reconciliation or human recovery evidence for a real account.
 
 ## 6. Research Governance and Admission
 
-`ResearchProtocol` locks the code commit, snapshot, universe, parameter grid,
-costs, fold dates, benchmarks, and selection rules. The core grid is fixed:
+`ResearchPolicy` separately fixes economic rules, admission thresholds and the research
+family, and requires prior human approval. `ResearchProtocol` binds the approved policy
+version and hash, plus the code commit, snapshot, universe, parameter grid, costs, fold
+dates, benchmarks and selection rules. An unbound protocol template cannot start formal
+admission or freeze a strategy. The core grid is fixed:
 
 ```text
 5 factor-weight sets x 3 top_n values x 3 target-volatility values x 3 regimes = 135 candidates
@@ -279,7 +289,7 @@ Nested expanding windows require at least five years of training history and a
 portfolio, and risk model. Final candidate results, failures, and interrupted
 states are persisted to `AdmissionRun` and `ParameterTrial`.
 
-Governance lifecycle:
+The core-strategy lifecycle follows; admission start and freezing both revalidate the approved research policy:
 
 ```mermaid
 stateDiagram-v2
@@ -298,9 +308,14 @@ Before a strategy can be frozen, the database must contain:
 
 - an actionable immutable snapshot;
 - an approved universe;
+- an immutable research policy approved in advance and matching the protocol;
 - a complete terminal `AdmissionRun`;
-- exactly 135 unique final candidate results;
-- every admission gate explicitly true.
+- the complete unique final candidate set specified by the protocol: 135 for the core strategy;
+- every admission gate explicitly true, plus a `FrozenRuntimeManifest` verified against current code and dependency identity.
+
+Dynamic-factor risk extensions use a separate protocol: a frozen sample-covariance core
+parent, six fixed candidates and an independent holdout after the core research cutoff.
+The core's 135-candidate result cannot substitute for risk-extension admission.
 
 Callers cannot supply a trusted `admissible=True` flag and cannot backdate the
 local replay start time.
@@ -312,21 +327,28 @@ local replay start time.
 `SignalService` emits strategy, universe, and snapshot versions; signal and
 data dates; generation time; next execution session; target and current
 weights; dollar differences; estimated costs; data issues; and risk state.
+An executable signal also binds the real account snapshot's identity, version, capture
+time and NAV. Without an account snapshot, dollar differences and cost estimates remain unavailable.
 
 Possible states:
 
-- `DIAGNOSTIC`: an informal point in time or display-only result;
-- `ACTIONABLE`: between 20:30 ET on month-end T and 09:25 ET on T+1, with every
-  governance gate passed;
+- `DIAGNOSTIC`: an informal point in time, a display-only result or a missing account snapshot;
+- `ACTIONABLE`: by default, from 20:30 ET on month-end T until strictly before 09:25 ET
+  on T+1, with account checks and every governance gate passed;
 - `BLOCKED`: data or governance evidence is incomplete;
 - `HALTED`: the account risk state prohibits execution.
 
-A cycle not approved by 09:25 ET on T+1 becomes `MISSED`; the system cannot
-fabricate an order after the deadline.
+An unapproved cycle at or after the T+1 approval deadline becomes `MISSED` when the
+relevant operation or expiry handler runs; orders cannot be fabricated afterward.
+The window comes from frozen configuration; the times above are defaults.
+
+Signals cannot be overwritten. An explicit successor revision for the same account,
+strategy and session must reference the preceding revision, require unfinished orders
+to be canceled and reject sessions with persisted fills. Superseded signals cannot execute.
 
 ### 7.2 Local REPLAY_OPEN
 
-`PaperCycle` treats SQLite as its single source of truth:
+`PaperCycle` treats SQLite as its single source of truth. Its main state paths are:
 
 ```mermaid
 stateDiagram-v2
@@ -338,6 +360,10 @@ stateDiagram-v2
     RECONCILED --> COMPLETED
     PENDING --> MISSED: Approval deadline passes
     DRAFTED --> MISSED: Approval deadline passes
+    APPROVED --> MISSED: Expiry handling after execution-session close
+    PENDING --> CANCELED: Batch cancellation
+    DRAFTED --> CANCELED: Batch cancellation
+    APPROVED --> CANCELED: Cancellation or sell-only completion
     PENDING --> HALTED: Risk or reconciliation failure
     DRAFTED --> HALTED: Risk or reconciliation failure
     APPROVED --> HALTED: Risk or reconciliation failure
@@ -359,9 +385,11 @@ validation.
 Reconciliation covers position quantities; settled, unsettled, and available
 cash; the NAV identity; fills; commissions; unknown positions; and open orders.
 
-The financial transaction only persists a `RiskIncident`; an independent retry entry calls Pushover with claim leases and bounded backoff. Failed sends remain
-pending for retry, and a retry does not duplicate the incident. Receiving a
-notification does not mean the incident has been reconciled or recovered.
+The financial transaction only persists a `RiskIncident`; an independent retry entry calls
+Pushover with claim leases, at most five recorded attempts and bounded backoff. Failed
+notifications stop automatic retries at the attempt limit. Notifications do not block
+financial commits; a crash after sending may still cause duplicate notifications.
+Receiving a notification does not mean the incident has been reconciled or recovered.
 
 ## 8. Storage Model
 
@@ -369,8 +397,8 @@ notification does not mean the incident has been reconciled or recovered.
 |---|---|---|
 | Data | `DatasetSnapshot`, `DataQualityDecision` | Content, raw-data, and decision-set hashes |
 | Universe | `UniverseVersion` | Immutable version; draft and manual approval are separate |
-| Research | `StrategyVersion`, `AdmissionRun`, `ParameterTrial` | Foreign keys, terminal state, and 135-candidate completeness |
-| Signal | `SignalDecision`, `PaperCycle` | Unique environment + strategy + signal session |
+| Research | `StrategyVersion`, `AdmissionRun`, `ParameterTrial` | Foreign keys, terminal state and complete protocol candidate set: 135 core, six risk-extension candidates |
+| Signal | `SignalDecision`, `PaperCycle` | Signal unique by environment + strategy + session + account + revision; cycle unique by signal_decision_id |
 | Execution | `OrderIntent`, `ExecutionFill` | Idempotent client-order and execution IDs |
 | Account | `PaperAccount`, `PaperCashMovement` | Optimistic version and T+1 settlement key |
 | Control | `Reconciliation`, `RiskIncident` | Bound account, cycle, order, and recovery authorization |
@@ -378,7 +406,7 @@ notification does not mean the incident has been reconciled or recovered.
 | Research policy | `research_policies` | Immutable economics, separate approval, families and cross-protocol attempts |
 | Account exits | `risk_liquidation_batches`, `execution_batch_events` | Account/risk-event identity, atomic batch operations and actual residual positions |
 
-The current Alembic head is `5f74c1a9d2b0`. Legacy `market_data` and experiment
+The current Alembic head is `8d4b6a2c9e10`. Legacy `market_data` and experiment
 tables remain for audit, but old experiments without a trusted snapshot
 reference are marked `invalid_data_v1`. SQLite is the only database backend for
 which the full migration and recovery path has been validated.
@@ -425,16 +453,23 @@ registration and freezing check them again. Migration `8d4b6a2c9e10` requires fo
 
 ## 11. Current Operating State
 
-Rechecked on 2026-09-22:
+Read-only verification of the local default database on 2026-09-28:
 
 - All five `DatasetSnapshot` records are `BLOCKED`; the latest snapshot still
   has 706 unresolved issues.
+- The latest snapshot's market session is 2026-07-17 and this readiness check expects
+  2026-09-28. All five lack the current `quality_model_version`; their old reports cannot clear the block.
 - `UV-001` is a `draft`, with `historical_universe_integrity=false`.
 - `StrategyVersion`, `AdmissionRun`, and `ParameterTrial` counts are all zero.
-- Signal, paper-cycle, account, order, fill, reconciliation, and incident counts
+- v3 signal, paper-cycle, account, order-intent (`order_intents`), fill, reconciliation and incident counts
   are all zero.
-- The pre-change test baseline passed 283 tests; see the
-  [remediation record](docs/remediation_status_en.md) for current regressions, migration and integrity evidence.
+- The legacy `orders` table retains 16,166 rows; all 11 historical experiments are
+  `invalid_data_v1` with `admissible=0`. These are not v3 execution evidence.
+- Research policies, payment evidence and prospective validation records are empty;
+  `ready_for_live=false`.
+- The 283 passing tests are a historical baseline in an earlier remediation record,
+  not a new test run for this documentation review. See the
+  [remediation record](docs/remediation_status_en.md) for historical regression, migration and integrity evidence.
 
 The current system state is therefore “infrastructure implemented, research
 conclusion not yet produced.” Do not start the prospective local replay clock

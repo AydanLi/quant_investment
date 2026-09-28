@@ -1,5 +1,10 @@
 # Trusted snapshot validation
 
+> Historical validation of snapshot 3 on 2026-07-19. "Current", freshness, schema revision,
+> and issue counts below refer to that run only. For the latest local status, see the
+> [project overview](../PROJECT_OVERVIEW_EN.md) and run the [README readiness check](../README_EN.md).
+> This documentation review did not refetch provider data or revalidate the cited external evidence.
+
 Date: 2026-07-19
 Database revision: `a14f0c9d7e62`
 Current immutable snapshot: `dataset_snapshot_id=3`

@@ -1,5 +1,10 @@
 # Factor regression and return attribution test
 
+> Historical diagnostic result from 2026-07-15. The figures and the term "admitted
+> dynamic-factor system" describe that earlier evaluation, not current v3 admission.
+> Current defaults and evidence requirements are documented in the
+> [project overview](../PROJECT_OVERVIEW_EN.md). These results have not been rerun in this documentation review.
+
 Run date: 2026-07-15
 Cached data: 2018-01-02 through 2026-07-10
 Analysis period: 2022-01-03 through 2026-07-10

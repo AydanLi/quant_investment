@@ -1,5 +1,9 @@
 # Quant Investment Framework v2.1 (Runnable Project Package)
 
+> 历史 v2.1 设计材料，仅保留作参考。下列目录、配置、示例代码及运行方式不是当前 v3
+> 的使用契约；当前安装与验证请见 [README](../README.md)，架构以
+> [v3 架构说明](../quant_system_architecture_overview.md) 为准。
+
 这是一份更接近可落地开发的 v2.1 项目版。
 
 相比 v2，新增了：

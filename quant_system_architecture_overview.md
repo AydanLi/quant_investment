@@ -2,7 +2,7 @@
 
 语言：中文 | [English](quant_system_architecture_overview_en.md)
 
-更新日期：2026-09-23
+更新日期：2026-09-28
 
 第二轮接口、迁移与全部问题对应见[修复记录](docs/remediation_round2.md)。
 
@@ -44,7 +44,8 @@ flowchart TD
 
     subgraph GOV["研究治理层"]
         U["UniverseVersion\ndraft -> approved"]
-        P["不可变 ResearchProtocol\n固定135候选"]
+        RP["ResearchPolicy\n事前人工批准"]
+        P["不可变 ResearchProtocol\n核心策略固定135候选"]
         A["AdmissionRun + ParameterTrials"]
         S["StrategyVersion\ndraft -> frozen"]
     end
@@ -81,9 +82,10 @@ flowchart TD
     BLOCK --> DEC --> DER --> Q
 
     ACT --> U --> P --> A
+    RP --> P
     ACT --> F
     F --> B --> R --> A
-    A -- "ADMITTED" --> S
+    A -- "ADMITTED + 独立人工批准" --> S
     A -- "REJECTED / FAILED" --> STOP["不冻结策略"]
 
     S --> SD --> PC --> OI --> EF --> PA --> RC
@@ -199,7 +201,7 @@ Tiingo Token 只从进程内存/环境读取，并通过请求头发送。供应
 
 - 20/60/120 日动量与低波动因子用于排名；
 - 加权原始动量必须大于 0；
-- 选择前 3/4/5 只风险 ETF；
+- 按候选参数最多选择前 3/4/5 只风险 ETF，`bear_high_vol` 区制进一步限制为最多 2 只；
 - 目标波动率为 8%/10%/12%；
 - 原始风险分数归一一次后剔除低于 10% 的权重，不补选、不归一；
 - 应用防守现金比例、裁剪 35% 单资产上限，再按实际组合波动率只向下缩放；
@@ -225,17 +227,23 @@ T+1 收盘：按持股数量估值，权重自然漂移
 
 ### 5.4 风险控制
 
+以下恢复要求适用于持久化本地账户，阈值为默认配置：
+
 - 15% 正式收盘高水位回撤：账户级 T+1 清算；最早允许月末正式收盘、独立对账、人工恢复后才能发新信号；
 - 5% 单日损失和漂移停机：取消全部买入，保留可信减仓；单日损失最早下一会话人工恢复；
 - 风险仓位漂移超过 35% 告警，超过 40% 进入人工复核；
 - 负现金、融资、空头、未知持仓、账户差异、陈旧数据和超 ADV 订单均失败关闭。
 
 15% 是触发值，不是损失保证；跳空和滑点可能造成更大实际回撤。
+历史回测按研究协议使用月末恢复代理，日损停机可在本会话收盘后准备下一会话信号；
+这些研究假设不构成真实账户的对账或人工恢复证据。
 
 ## 6. 研究治理与准入
 
-`ResearchProtocol` 锁定代码提交、快照、宇宙、参数网格、成本、折叠日期、基准和
-选择规则。核心网格固定为：
+`ResearchPolicy` 独立锁定经济规则、准入门槛和研究家族，须事前人工批准。
+`ResearchProtocol` 绑定获批政策版本及哈希，并锁定代码提交、快照、宇宙、参数网格、
+成本、折叠日期、基准和选择规则。未绑定获批政策的协议模板不能启动正式准入或冻结。
+核心网格固定为：
 
 ```text
 5组因子权重 x 3个top_n x 3个目标波动率 x 3个区制 = 135个候选
@@ -245,7 +253,7 @@ T+1 收盘：按持股数量估值，权重自然漂移
 参数、组合和风险模型；最终候选结果、失败和中断状态均持久化到
 `AdmissionRun`/`ParameterTrial`。
 
-治理生命周期：
+以下为核心策略生命周期；准入启动和冻结均重新核验获批研究政策：
 
 ```mermaid
 stateDiagram-v2
@@ -264,9 +272,13 @@ stateDiagram-v2
 
 - 可执行不可变快照；
 - 已批准宇宙；
+- 与协议一致且事前获批的不可变研究政策；
 - 完整、终态的 `AdmissionRun`；
-- 恰好 135 个唯一最终候选结果；
-- 明确为真的所有准入门槛。
+- 与协议完全一致的唯一最终候选集合，核心策略为 135 个；
+- 明确为真的所有准入门槛，以及通过当前代码/依赖身份核验的 `FrozenRuntimeManifest`。
+
+动态因子风险扩展走单独协议：绑定已冻结的 sample-covariance 核心父版本，固定 6 个
+候选，并使用核心研究截止日之后的独立留出期；不能用核心 135 候选结果替代该扩展的准入。
 
 调用者不能自行传入可信的 `admissible=True`，也不能回填本地模拟起点。
 
@@ -275,20 +287,25 @@ stateDiagram-v2
 ### 7.1 SignalDecision
 
 `SignalService` 输出：策略/宇宙/快照版本、信号日期、数据日期、生成时间、下一执行
-会话、目标和当前权重、美元差额、预计成本、数据问题和风险状态。
+会话、目标和当前权重、美元差额、预计成本、数据问题和风险状态。可执行信号还绑定
+真实账户快照的账户标识、版本、采集时间及 NAV；没有账户快照时不生成美元差额或成本估计。
 
 状态为：
 
-- `DIAGNOSTIC`：非正式时点或仅供查看；
-- `ACTIONABLE`：月末 T 日 20:30 ET 至 T+1 09:25 ET，且全部治理门通过；
+- `DIAGNOSTIC`：非正式时点、仅供查看或缺少账户快照；
+- `ACTIONABLE`：默认从月末 T 日 20:30 ET 起、严格早于 T+1 09:25 ET，且账户及全部治理门通过；
 - `BLOCKED`：数据或治理证据不完整；
 - `HALTED`：账户风险状态禁止执行。
 
-超过 T+1 09:25 ET 未获批准的周期记为 `MISSED`，不能事后伪造订单。
+到达 T+1 批准截止时间仍未获批准的周期，在执行相关操作/过期处理时记为 `MISSED`，
+不能事后伪造订单。时间窗取自冻结配置，以上为默认值。
+
+信号不可原地覆盖；同一账户、策略和会话可显式发布后继修订。后继必须引用上一修订，
+先取消未完成订单，且该会话不能已有持久化成交；被替代的信号不能执行。
 
 ### 7.2 本地 REPLAY_OPEN
 
-`PaperCycle` 以 SQLite 为唯一事实源：
+`PaperCycle` 以 SQLite 为唯一事实源，主要状态路径如下：
 
 ```mermaid
 stateDiagram-v2
@@ -300,6 +317,10 @@ stateDiagram-v2
     RECONCILED --> COMPLETED
     PENDING --> MISSED: 超过批准截止
     DRAFTED --> MISSED: 超过批准截止
+    APPROVED --> MISSED: 执行会话收盘后过期处理
+    PENDING --> CANCELED: 批次撤销
+    DRAFTED --> CANCELED: 批次撤销
+    APPROVED --> CANCELED: 批次撤销或仅减仓完成
     PENDING --> HALTED: 风险/对账失败
     DRAFTED --> HALTED: 风险/对账失败
     APPROVED --> HALTED: 风险/对账失败
@@ -318,8 +339,9 @@ stateDiagram-v2
 对账覆盖：持仓数量、settled/unsettled/available cash、NAV 恒等式、成交、佣金、
 未知持仓和未完成订单。
 
-财务事务仅提交 `RiskIncident`，独立重试入口再调用 Pushover。领取锁、次数上限和有限退避
-避免队头阻塞；通知不会阻塞财务提交，发送后崩溃仍可能重复通知。收到通知不等于事故恢复。
+财务事务仅提交 `RiskIncident`，独立重试入口再调用 Pushover。领取锁、最多 5 次已记录尝试
+和有限退避避免队头阻塞；达到次数上限的失败通知不再自动重试。通知不会阻塞财务提交，
+发送后崩溃仍可能重复通知。收到通知不等于事故恢复。
 
 ## 8. 存储模型
 
@@ -330,13 +352,13 @@ stateDiagram-v2
 | 研究政策 | `research_policies` | 不可变经济规则、独立审批、研究家族及跨协议尝试 |
 | 账户退出 | `risk_liquidation_batches`, `execution_batch_events` | 账户/风险事件绑定、批次原子操作、剩余真实持仓 |
 | 宇宙 | `UniverseVersion` | 版本不可变，draft 与人工批准分离 |
-| 研究 | `StrategyVersion`, `AdmissionRun`, `ParameterTrial` | 外键、终态和135候选完整性 |
-| 信号 | `SignalDecision`, `PaperCycle` | 环境+策略+信号会话唯一 |
+| 研究 | `StrategyVersion`, `AdmissionRun`, `ParameterTrial` | 外键、终态和协议候选集合完整性（核心135，风险扩展6） |
+| 信号 | `SignalDecision`, `PaperCycle` | 信号按环境+策略+会话+账户+修订唯一；周期按 signal_decision_id 唯一 |
 | 执行 | `OrderIntent`, `ExecutionFill` | 客户端订单和成交 ID 幂等 |
 | 账户 | `PaperAccount`, `PaperCashMovement` | 乐观版本、T+1 结算键 |
 | 控制 | `Reconciliation`, `RiskIncident` | 关联账户、周期、订单与恢复授权 |
 
-Alembic 当前 head 为 `5f74c1a9d2b0`。旧 `market_data` 和实验表保留用于审计，
+Alembic 当前 head 为 `8d4b6a2c9e10`。旧 `market_data` 和实验表保留用于审计，
 但没有可信快照引用的旧实验被标记为 `invalid_data_v1`。SQLite 是当前唯一完成全套
 迁移和恢复验证的数据库后端。
 
@@ -378,13 +400,16 @@ Alembic 当前 head 为 `5f74c1a9d2b0`。旧 `market_data` 和实验表保留用
 
 ## 11. 当前运行状态
 
-截至 2026-09-22 重新核对：
+截至 2026-09-28 对本地默认数据库进行只读核对：
 
 - 5 个 `DatasetSnapshot` 全部为 `BLOCKED`；最新快照仍有 706 个未裁决问题；
+- 最新快照行情会话为 2026-07-17，本次就绪检查期望会话为 2026-09-28；5 个快照均缺少当前 `quality_model_version`，不能仅凭旧报告解除阻断；
 - `UV-001` 为 `draft`，`historical_universe_integrity=false`；
 - `StrategyVersion`、`AdmissionRun` 和 `ParameterTrial` 均为 0；
-- 信号、模拟周期、账户、订单、成交、对账和事故记录均为 0；
-- 修改前测试基线为 283 项通过；本轮回归、迁移和完整性结果见[修复记录](docs/remediation_status.md)。
+- v3 信号、模拟周期、账户、订单意图（`order_intents`）、成交、对账和事故记录均为 0；
+- 旧 `orders` 表保留 16,166 行；11 个历史实验均为 `invalid_data_v1`、`admissible=0`，不属于 v3 执行证据；
+- 研究政策、付款证据和未来验证记录均为空，`ready_for_live=false`；
+- 283 项通过是此前修复记录中的历史测试基线，不是此次文档核对重新运行的结果；历史回归、迁移和完整性证据见[修复记录](docs/remediation_status.md)。
 
 所以当前系统状态是“基础设施已实现，研究结论尚未产生”。数据问题解决并通过正式
 准入之前，不得启动本地未来时钟或推断实盘日期。

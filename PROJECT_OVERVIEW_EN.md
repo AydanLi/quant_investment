@@ -2,9 +2,11 @@
 
 Language: [中文](PROJECT_OVERVIEW.md) | English
 
-Last updated: 2026-09-23
+Last updated: 2026-09-28
 
-See the [second remediation record](docs/remediation_round2_en.md) for behavior and validation. Tests do not grant strategy admission.
+See the [second remediation record](docs/remediation_round2_en.md) for economic and execution fixes,
+and the [ETF Universe Lab delivery record](docs/universe_lab_delivery_en.md) for the latest feature
+and validation results. Tests do not grant strategy admission.
 
 ## Project Positioning
 
@@ -33,8 +35,9 @@ trading bot and has not been admitted for live trading.
   raw momentum required to be positive.
 - Rebalancing: formal candidates are monthly. Signals are calculated after the
   close on T and executed at the raw open on T+1.
-- Portfolio: select the top three, four, or five ETFs; target 8%, 10%, or 12%
-  volatility. The 10% floor applies only to raw normalized risk weights; defensive allocation
+- Portfolio: select at most three, four, or five ETFs according to the candidate parameters,
+  with at most two in the `bear_high_vol` regime; target 8%, 10%, or 12% volatility.
+  The 10% floor applies only to raw normalized risk weights; defensive allocation
   precedes the 35% cap and downward volatility scaling. Scaled weights may be below 10%.
   Residual capital goes to available `BIL` or `CASH_USD`.
 - Regime: VIX and long-term trend determine defensive, baseline, or slow-risk
@@ -71,7 +74,8 @@ settlement all enter the ledger.
 
 ### 3. Research Governance
 
-The research protocol locks the code commit, data snapshot, universe version,
+The research policy must be manually approved first. The formal protocol binds its version and hash,
+then locks the code commit, data snapshot, universe version,
 candidate parameters, cost scenarios, fold dates, benchmarks, and selection
 rules. Admission uses at least five years of training history and 12-month
 outer test windows. Results for all 135 candidates must be retained. A
@@ -96,7 +100,7 @@ no earlier than the next session and remains manual.
 | Stage | Objective | Current state |
 |---|---|---|
 | Trusted data | A reproducible actionable snapshot | **Blocked**: all five snapshots are `BLOCKED` |
-| Trustworthy backtest | T+1, cash, cost, and look-ahead tests pass | Engineering implementation and tests pass |
+| Trustworthy backtest | T+1, cash, cost, and look-ahead tests pass | Implemented; historical validation is recorded in delivery records, while the trusted-data gate remains blocked |
 | Historical admission | Complete the fixed 135-candidate run | Not started |
 | Prospective local replay | Post-freeze out-of-sample records | Clock not started |
 | Broker paper | Real quotes, orders, fills, and implementation shortfall | Not integrated |
@@ -110,8 +114,10 @@ independent holdout return for the final fixed strategy. See the
 universe, new samples, and broker evidence remain separate gates;
 `CURRENT_UNIVERSE_BACKCAST` remains in effect.
 
-Baseline database evidence (the second migration preserves these records; use readiness for current status):
+Read-only verification of the local `quant_research.db` on 2026-09-28 follows. These counts do not
+describe other deployments; use the [README readiness check](README_EN.md) for subsequent status:
 
+- The database revision and code migration head both equal `8d4b6a2c9e10`.
 - Five data snapshots, all `BLOCKED`.
 - Two narrow XLF 2016 event decisions cover 2,640 derivative blocking issues.
 - The latest snapshot still contains 706 unresolved issues: 588 close-price
@@ -119,10 +125,20 @@ Baseline database evidence (the second migration preserves these records; use re
   corporate-action records, and 24 unconfirmed extreme returns.
 - `UV-001` remains a `draft`, with
   `historical_universe_integrity=false`.
-- Strategy versions, admission runs, parameter trials, signal decisions, paper
-  accounts, orders, fills, reconciliations, and incidents are all zero.
+- Every snapshot still ends at the `2026-07-17` market session; the expected session at review
+  time was `2026-09-28`. The old snapshots lack the current quality-model version and must be
+  requalified rather than relying only on historical adjudications.
+- Research policies, payment evidence, strategy versions, admission runs, parameter trials,
+  signal decisions, paper accounts, v3 order intents, fills, reconciliations, incidents, and
+  forward-validation runs are all zero.
+- The legacy research `orders` table retains 16,166 rows; these are not v3 `order_intents`
+  or a v3 execution history.
 - Eleven legacy experiments are marked `invalid_data_v1` and cannot enter
   comparisons or admission.
+
+The read-only readiness report returns `ready_for_live=false`. The latest delivery record's
+609 passing tests describe that feature's full validation run. This documentation review checked
+the existing log and did not rerun the full suite.
 
 The most important current conclusion is therefore not “how well did the
 strategy perform?” but “there is not yet a trustworthy historical conclusion
@@ -150,17 +166,19 @@ Unsupported or not yet implemented:
 ## Admission Roadmap
 
 ```text
-Resolve data blocks
+Requalify data under current rules, resolve blocks, and verify payment evidence
   -> produce an actionable DatasetSnapshot
   -> manually approve the UniverseVersion
+  -> manually approve a research policy and bind its version/hash in the protocol
   -> freeze the research protocol and run all 135 candidates
   -> AdmissionRun: ADMITTED or REJECTED
   -> explicitly approve and freeze an ADMITTED StrategyVersion
-  -> start the prospective local replay clock
+  -> explicitly start the PROSPECTIVE local replay clock
   -> at least 12 months / 12 rebalances / 30 broker-paper fills
   -> then evaluate a USD 10,000 manually approved live account
 ```
 
+The default `HISTORICAL_REPLAY` does not start a prospective observation clock.
 Local raw-open replay does not count toward the broker-paper fill threshold. A
 live-money date must be determined by future evidence and cannot be inferred
 from the engineering completion date.

@@ -7,10 +7,10 @@
 预注册参数、成本假设和执行记录；任一关键证据缺失时，系统默认失败关闭
 （fail closed）。
 
-> 当前状态（2026-09-23）：第二轮软件修复与完整验证见
-> [第二轮修复记录](docs/remediation_round2.md)。5 个数据
+> 当前状态（2026-09-28 只读就绪检查）：数据库已到 `8d4b6a2c9e10`；5 个数据
 > 快照仍全部为 `BLOCKED`，最新快照还有 706 个未裁决阻断问题；`UV-001`
-> 为 `draft`，策略版本、准入运行和本地模拟成交均为 0。因此项目当前可以
+> 为 `draft`，没有已核验冻结策略、准入运行或本地模拟成交。快照最新会话仍为
+> 2026-07-17，且缺少当前质量模型版本，需重新核验和更新数据。因此项目当前可以
 > 做诊断和工程验证，不能声称策略已准入、broker paper 已验证或可以实盘。
 
 ## 文档入口
@@ -23,7 +23,9 @@
 | [第二轮修复与验收](docs/remediation_round2.md) | 48 项处置、付款证据、政策版本、账户清算与回归 |
 | [运行手册](docs/upgrade_v3_runbook.md) | 数据事故、准入、本地模拟、停机和恢复流程 |
 | [个人研究运行档案](docs/personal_research_operating_profile.md) | 账户、税务、数据源、告警和历史宇宙约束 |
-| [2026-07-28 历史审计](reports/quant_system_audit_2026-07-28.md) | 历史问题与修正记录，不代表当前准入状态 |
+| [ETF 投资池实验室交付](docs/universe_lab_delivery.md) | 探索功能、迁移、验证与限制 |
+
+历史审计报告仅在本地留存，不作为版本库文档入口或当前准入证据。
 
 ## 核心能力
 
@@ -38,7 +40,8 @@
 - 固定 135 个候选的嵌套扩展窗口准入；所有候选和失败结果必须持久化。
 - SQLite 持久化的本地 `REPLAY_OPEN`：信号、人工批准、幂等成交、结算、对账、
   风险事故和 Pushover 重试。
-- 只读因子归因、Monte Carlo、Robinhood 镜像和正式 Streamlit Dashboard。
+- 只读因子归因、Monte Carlo 和 Robinhood 镜像；正式 Streamlit Dashboard
+  支持显式运行并保存研究实验，以及 ETF 投资池探索。
 
 ## 能力边界
 
@@ -80,9 +83,12 @@ SQLite 是当前唯一完成迁移、完整性、外键和重启恢复验证的�
 .\.venv\Scripts\python.exe -m alembic current
 ```
 
-真实凭据只能放在环境变量、忽略的本地 `.env` 或操作系统密钥存储中。仓库中的
-`.env.example` 只能保留空值。开始无人值守任务前，应轮换任何曾在聊天、截图或
-命令参数中暴露过的 Tiingo/Pushover 凭据。
+真实凭据只能放在环境变量、忽略的本地 `.env` 或操作系统密钥存储中。程序不会
+自动读取 `.env` 或操作系统密钥存储，使用相应功能时须由启动环境安全注入
+`TIINGO_API_TOKEN`，以及可选通知所需的 `PUSHOVER_APP_TOKEN` 和 `PUSHOVER_USER_KEY`；
+两个数据 CLI 缺少 Tiingo 环境变量时
+会交互式提示输入。`.env.example` 的凭据字段必须为空，可保留非敏感默认值。
+开始无人值守任务前，应轮换任何曾在聊天、截图或命令参数中暴露过的凭据。
 
 数据源授权测试和完整快照构建：
 
@@ -91,8 +97,10 @@ SQLite 是当前唯一完成迁移、完整性、外键和重启恢复验证的�
 .\.venv\Scripts\python.exe -m scripts.build_trusted_snapshot
 ```
 
-HTTP 429 或供应商失败不会静默切换主源。构建结果可以是 `BLOCKED`；这表示证据
-已保存，不表示任务失败得可以忽略。裁决和派生快照流程见
+HTTP 429 或供应商失败不会静默切换主源。供应商失败会输出 `BLOCKED` 并以退出码 3
+结束，此时不保证生成新快照。完成数据获取后，构建命令会先保存快照；若质量不满足
+可执行条件，当前实现随后抛出 `ValueError` 并非零退出。授权测试不保存快照。
+应结合异常和数据库记录核实结果，不能仅凭 `BLOCKED` 判断证据已落库。裁决和派生快照流程见
 [运行手册](docs/upgrade_v3_runbook.md)。
 
 ## 运行入口
@@ -160,8 +168,9 @@ $commit = git rev-parse HEAD
   --strategy-version <strategy-version>
 ```
 
-准入命令必须留下恰好 135 个最终候选结果。全部候选被拒绝是有效研究结论；不得
-在查看结果后临时扩展参数网格。研究通过仅保存待人工批准结果，不自动冻结或启动观察期。
+完整结束的准入评估必须留下恰好 135 个最终候选汇总；失败或中断记录可能仅包含已执行的
+阶段结果，不能视为完成评估。全部候选被拒绝是有效研究结论；不得在查看结果后临时扩展
+参数网格。研究通过仅保存待人工批准结果，不自动冻结或启动观察期。
 人工审阅完整结果后，使用独立批准命令：
 
 ```powershell
@@ -183,6 +192,10 @@ $commit = git rev-parse HEAD
   --strategy-version <strategy-version> --account-ref <account> init-account --cash 10000
 ```
 
+上述初始化默认使用 `HISTORICAL_REPLAY`，历史回放成交不计入前向观察证据。需要开始
+前向观察时，应在新账户初始化命令末尾显式添加 `--observation-mode PROSPECTIVE`；
+已启动验证记录的观察模式不可更改，证据仍须通过时间与来源校验。
+
 它使用 T+1 原始开盘价加预注册成本做确定性回放，并持久化决策、订单、成交、三类
 现金、结算、对账和风险事故。它不是 broker paper；不能验证 09:35 限价单、盘口、
 真实冲击成本或碎股路由。
@@ -196,11 +209,15 @@ $commit = git rev-parse HEAD
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m alembic current
 .\.venv\Scripts\python.exe -m alembic check
+.\.venv\Scripts\python.exe -m scripts.check_readiness
 ```
 
-2026-09-23 修改前基线为 368 项测试通过；本轮最终验证和迁移记录见
-[第二轮修复与验收](docs/remediation_round2.md)。新迁移版本为 `7c3f2a0b5e41`，
-运行就绪检查可读取实际版本和阻断条件；旧版本的测试结果不用于本轮验收。
+2026-09-23 的 368 项通过是第二轮修复前基线，见
+[第二轮修复与验收](docs/remediation_round2.md)。2026-09-28 的 ETF 投资池实验室
+交付记录报告 609 项通过，见[实验室交付与验证](docs/universe_lab_delivery.md)；
+这是既有交付证据，本次文档核查未重跑全套测试。本次实际确认 Python 3.14.3 和
+68 个锁定依赖匹配，并执行只读就绪检查。当前仓库迁移 head 为 `8d4b6a2c9e10`，
+第二轮的 `7c3f2a0b5e41` 是其前置版本。就绪检查报告实际版本和阻断条件，不授予准入资格。
 
 ## ETF 投资池实验室
 
