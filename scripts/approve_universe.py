@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 
 from storage.db import create_db_engine
@@ -18,6 +19,8 @@ def main() -> int:
     parser.add_argument("--database", default="quant_research.db")
     parser.add_argument("--version", required=True)
     parser.add_argument("--approved-by", required=True)
+    parser.add_argument("--classification-evidence", type=Path,
+                        help="JSON keyed by new ticker with independently reviewed issuer classification evidence")
     args = parser.parse_args()
 
     repository = GovernanceRepository(
@@ -26,6 +29,8 @@ def main() -> int:
     repository.approve_universe_version(
         args.version,
         approved_by=args.approved_by,
+        classification_evidence=(json.loads(args.classification_evidence.read_text(encoding="utf-8"))
+                                 if args.classification_evidence else None),
     )
     print(f"Approved universe {args.version} by {args.approved_by}.")
     return 0

@@ -67,10 +67,10 @@ class SignalService:
             for issue in (() if quality is None else quality.issues)
         )
         block_reasons: list[str] = []
+        from data.usage import is_research_only
         for frame in data.values():
-            restatement = frame.attrs.get("security_metadata", {}).get("research_restatement", {})
-            if restatement.get("use_scope") == "research_only" or restatement.get("role") == "RESTATED_RESEARCH":
-                block_reasons.append("RESTATED_RESEARCH data is research-only and cannot generate an executable signal.")
+            if is_research_only(frame.attrs.get("security_metadata", {})):
+                block_reasons.append("EXPLORATORY_UNVERIFIED / RESTATED_RESEARCH data is research-only and cannot generate an executable signal.")
                 break
         if account is not None:
             captured = pd.Timestamp(account.captured_at)

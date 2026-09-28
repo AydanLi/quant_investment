@@ -212,10 +212,8 @@ class SignalRepository(BaseRepository):
             )
         # A strategy may have been researched on corrected historical evidence,
         # but the snapshot producing its executable signal must be contemporaneous.
-        for ticker_metadata in (current_snapshot["source_metadata_json"] or {}).get("primary", {}).values():
-            restatement = (ticker_metadata or {}).get("research_restatement", {})
-            if restatement.get("use_scope") == "research_only" or restatement.get("role") == "RESTATED_RESEARCH":
-                raise ValueError("RESTATED_RESEARCH data is research-only and cannot publish an executable signal.")
+        from data.usage import require_execution_scope
+        require_execution_scope(current_snapshot)
         if decision is not None:
             self._validate_current_snapshot(current_snapshot, decision)
 

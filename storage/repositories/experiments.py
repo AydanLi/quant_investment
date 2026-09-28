@@ -13,6 +13,7 @@ from sqlalchemy.engine import Connection
 
 from config.settings import Config
 from data.models import DATA_QUALITY_MODEL_VERSION
+from data.usage import EXPLORATORY_PURPOSE, is_exploratory
 from research.runtime import FrozenRuntimeManifest, assert_runtime_matches
 from storage.repositories.base import BaseRepository
 from storage.repositories.governance import GovernanceRepository
@@ -113,6 +114,7 @@ class ExperimentRepository(BaseRepository):
         admissible: bool = False,
         invalidated_reason: str | None = None,
         connection: Connection | None = None,
+        purpose: str | None = None,
     ) -> int:
         """Insert one experiment_runs row; returns the new run id."""
         config_dict, config_hash = serialize_config(config)
@@ -148,6 +150,14 @@ class ExperimentRepository(BaseRepository):
             values[column] = _opt_float(summary.get(label))
 
         with self.transaction(connection) as conn:
+            snapshot = conn.execute(select(dataset_snapshots).where(
+                dataset_snapshots.c.id == dataset_snapshot_id)).mappings().one_or_none() if dataset_snapshot_id else None
+            exploratory = (purpose == EXPLORATORY_PURPOSE or is_exploratory(snapshot)
+                           or str(config_dict.get("universe_version", "")).startswith("SIM-"))
+            values["purpose"] = EXPLORATORY_PURPOSE if exploratory else purpose
+            if exploratory:
+                status = values["status"] = "exploratory_only"
+                values["invalidated_reason"] = "Exploratory universe results are not formal admission or execution evidence."
             derived_admissible, governance_reason = self._derive_admissibility(
                 conn,
                 config=config,
@@ -267,9 +277,13 @@ class ExperimentRepository(BaseRepository):
             return False, "Strategy has no admitted AdmissionRun."
         return True, None
 
-    def get_runs(self, limit: int = 20, scenario_name: Optional[str] = None) -> pd.DataFrame:
+    def get_runs(self, limit: int = 20, scenario_name: Optional[str] = None, *,
+                 include_universe_lab: bool = True) -> pd.DataFrame:
         """Most-recent runs first, optionally filtered by scenario name."""
         stmt = select(experiment_runs).order_by(experiment_runs.c.id.desc())
+        if not include_universe_lab:
+            stmt = stmt.where(experiment_runs.c.purpose.is_(None)
+                              | (experiment_runs.c.purpose != EXPLORATORY_PURPOSE))
         if scenario_name is not None:
             stmt = stmt.where(experiment_runs.c.scenario_name == scenario_name)
         stmt = stmt.limit(int(limit))
@@ -300,6 +314,9 @@ class ExperimentRepository(BaseRepository):
         PRAGMA enabled in storage.db; Postgres/MySQL enforce it natively.
         """
         with self.engine.begin() as conn:
+            if conn.scalar(select(experiment_runs.c.purpose).where(
+                    experiment_runs.c.id == run_id)) == EXPLORATORY_PURPOSE:
+                raise ValueError("Exploratory comparison attempts are retained for research audit.")
             result = conn.execute(
                 delete(experiment_runs).where(experiment_runs.c.id == run_id)
             )

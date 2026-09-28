@@ -599,14 +599,8 @@ class ExecutionRepository(BaseRepository):
     def _assert_paper_snapshot_scope(snapshot) -> None:
         if snapshot is None:
             raise ValueError("Paper execution requires an existing trusted snapshot.")
-        source_metadata = dict(snapshot.get("source_metadata_json") or {})
-        for role in ("primary", "secondary"):
-            for metadata in dict(source_metadata.get(role) or {}).values():
-                restatement = dict(dict(metadata or {}).get("research_restatement") or {})
-                if (restatement.get("use_scope") == "research_only"
-                        or restatement.get("role") == "RESTATED_RESEARCH"
-                        or restatement.get("evidence_mode") == "RESTATED_RESEARCH"):
-                    raise ValueError("RESTATED_RESEARCH data is research-only and cannot enter paper execution.")
+        from data.usage import require_execution_scope
+        require_execution_scope(snapshot)
 
     def verify_execution_snapshot(self, snapshot_id: int | None, *, session: str,
                                   tickers, opens: Mapping[str, float] | None = None,

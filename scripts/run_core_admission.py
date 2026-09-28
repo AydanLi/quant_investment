@@ -6,7 +6,7 @@ from inspect import signature
 import json
 from pathlib import Path
 import sys
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -69,6 +69,7 @@ def load_protocol(path: Path) -> ResearchProtocol:
 def load_immutable_snapshot(
     database: str,
     snapshot_id: int,
+    *, required_tickers: Sequence[str] | None = None,
 ) -> dict[str, pd.DataFrame]:
     engine = create_db_engine(_database_url(database))
     with engine.connect() as connection:
@@ -79,10 +80,14 @@ def load_immutable_snapshot(
                 dataset_snapshots.c.content_hash,
                 dataset_snapshots.c.decision_set_hash,
                 dataset_snapshots.c.quality_json,
+                dataset_snapshots.c.source_metadata_json,
             ).where(dataset_snapshots.c.id == snapshot_id)
         ).one_or_none()
     if snapshot is None:
         raise ValueError(f"Dataset snapshot {snapshot_id} does not exist.")
+    from data.usage import is_exploratory
+    if is_exploratory(snapshot._mapping):
+        raise ValueError("Exploratory universe data cannot enter formal admission.")
     if snapshot.status not in {"TRUSTED", "TRUSTED_WITH_EXCEPTIONS"}:
         raise ValueError(
             f"Dataset snapshot {snapshot_id} is {snapshot.status}, not trusted for admission."
@@ -124,6 +129,9 @@ def load_immutable_snapshot(
         frame.attrs["security_metadata"] = dict(payload.metadata.get(ticker, {}))
     if not data:
         raise ValueError("Immutable snapshot contains no primary market bars.")
+    missing = sorted(ticker for ticker in (required_tickers or ()) if ticker not in data or data[ticker].empty)
+    if missing:
+        raise ValueError("Admission snapshot is missing required universe data: " + ", ".join(missing))
     return data
 
 
@@ -241,6 +249,9 @@ def execute_core_admission(
     if not strategy_version.strip():
         raise ValueError("strategy_version is required.")
     protocol.validate_runtime()
+    from data.usage import is_exploratory
+    if any(is_exploratory(frame.attrs) for frame in data.values()):
+        raise ValueError("Exploratory universe data cannot enter formal admission.")
     _governance_call(
         repository,
         "create_strategy_version",
@@ -403,7 +414,9 @@ def main() -> None:
     args = parser.parse_args()
 
     protocol = load_protocol(args.protocol)
-    data = load_immutable_snapshot(args.database, protocol.dataset_snapshot_id)
+    config = protocol.make_base_config()
+    data = load_immutable_snapshot(args.database, protocol.dataset_snapshot_id,
+        required_tickers=list(set(config.universe + [config.benchmark, config.fear_gauge])))
     engine = create_db_engine(_database_url(args.database))
     result = execute_core_admission(
         protocol=protocol,

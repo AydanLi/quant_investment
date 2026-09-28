@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 from functools import partial
 from hashlib import sha256
 import re
@@ -200,7 +201,7 @@ def synced_numeric_parameter(
 def load_runs(limit: int) -> pd.DataFrame:
     store = ResearchStore()
     try:
-        df = store.get_experiment_runs(limit)
+        df = store.get_experiment_runs(limit, include_universe_lab=False)
         verified_versions = {}
         cutoffs = {}
         attempts = {}
@@ -446,7 +447,7 @@ def main() -> None:
     def refresh_option_labels() -> None:
         # Streamlit keeps the selected display string when format_func changes.
         # Re-send the same canonical values to refresh their translated labels.
-        for key in ("rebalance_frequency", "risk_model"):
+        for key in ("rebalance_frequency", "risk_model", "dashboard_workspace"):
             if key in st.session_state:
                 st.session_state[key] = st.session_state[key]
 
@@ -466,6 +467,9 @@ def main() -> None:
     st.caption(
         t("正式研究入口：读取SQLite历史实验，并保存受治理标记约束的新实验。")
     )
+
+    workspace = st.sidebar.selectbox(t("工作区"), ["research", "etf_lab"], key="dashboard_workspace",
+        format_func=lambda value: t("正式研究" if value == "research" else "ETF 实验室"))
 
     with st.sidebar:
         st.header(t("数据库设置"))
@@ -689,7 +693,7 @@ def main() -> None:
             t("保存当前参数为新实验"),
             type="primary",
             width="stretch",
-            disabled=bool(validation_errors),
+            disabled=bool(validation_errors) or workspace == "etf_lab",
             key="save_experiment",
         ):
             with st.spinner(t("正在回测并写入数据库...")):
@@ -720,6 +724,32 @@ def main() -> None:
                     st.success(t("保存成功，run_id = {run_id}", run_id=run_id))
                 except Exception as exc:
                     st.error(t("保存失败：{error}", error=exc))
+
+    if workspace == "etf_lab":
+        from services.universe_lab_dashboard import render_universe_lab
+
+        lab_config = replace(baseline_config, start_date=start_date,
+            rebalance_frequency=rebalance_frequency, top_n=top_n,
+            min_momentum_threshold=min_momentum_threshold, target_annual_vol=target_annual_vol,
+            max_asset_weight=max_asset_weight, risk_off_cash_weight=risk_off_cash_weight,
+            vix_risk_off_threshold=vix_risk_off_threshold, vix_high_threshold=vix_high_threshold,
+            trading_cost_bps=trading_cost_bps, slippage_bps=slippage_bps,
+            risk_model=str(risk_model_settings["risk_model"]),
+            ewma_half_life_days=int(risk_model_settings["ewma_half_life_days"]),
+            pca_stress_multiplier=float(risk_model_settings["pca_stress_multiplier"]))
+        frozen_version = risk_model_settings.get("strategy_version")
+        if frozen_version:
+            store = ResearchStore(db_url=lab_config.db_url)
+            try:
+                lab_config = store.governance.load_frozen_runtime(frozen_version).to_config(db_url=lab_config.db_url)
+            except Exception as exc:
+                st.error(t("操作未完成：{error}", error=str(exc)))
+                return
+            finally:
+                store.close()
+            st.caption(t("已选择冻结基线；实验室复制完整冻结参数，侧栏编辑不覆盖该基线。"))
+        render_universe_lab(lab_config, language)
+        return
 
     effective_limit = limit if 5 <= limit <= 100 else 20
     try:

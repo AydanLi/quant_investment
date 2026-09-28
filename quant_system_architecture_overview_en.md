@@ -406,7 +406,24 @@ Runtime modes:
 | `BROKER_PAPER` | Yes | No | Not integrated or validated |
 | `MANUAL_LIVE` | Yes | Yes | Not admitted; requires per-order manual approval |
 
-## 10. Current Operating State
+## 10. ETF Universe Lab Boundaries
+
+The separate workspace reads latest information through `search/get_profile/get_quote`, initially
+implemented by yfinance. An isolated exploration loader reuses raw bars, corporate actions, QA and
+immutable snapshots without registering formal universes. `simulation_universe_drafts` stores
+revisioned editing state; `universe_comparisons` stores immutable inputs, the shared snapshot, full
+scenario plan, execution token and terminal states. Details reuse experiment/NAV/trade tables. An
+experiment and its scenario completion commit in one version-checked transaction; there is no second
+ledger or task queue.
+
+Exploratory purpose is bound into dataset identity and experiment storage. Repositories enforce
+non-admissibility; formal research, signals and execution share purpose guards. Restated research
+retains its existing specific rules and is not automatically reclassified as exploration. Simulation
+declarations do not update formal security classification. Universe approval stores independently
+reviewed classification evidence. Formal protocols resolve actual approved members, rules and dates;
+registration and freezing check them again. Migration `8d4b6a2c9e10` requires forward repair after new evidence exists.
+
+## 11. Current Operating State
 
 Rechecked on 2026-09-22:
 

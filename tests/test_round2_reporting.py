@@ -70,7 +70,10 @@ def test_dashboard_restores_evidence_role_from_bound_snapshot(monkeypatch):
         {'id': 1, 'strategy_version': None, 'dataset_snapshot_id': 1},
         {'id': 2, 'strategy_version': None, 'dataset_snapshot_id': None},
     ])
-    store = SimpleNamespace(engine=engine, get_experiment_runs=lambda limit: runs.copy(), close=lambda: None)
+    def get_experiment_runs(limit, *, include_universe_lab=True):
+        assert include_universe_lab is False
+        return runs.copy()
+    store = SimpleNamespace(engine=engine, get_experiment_runs=get_experiment_runs, close=lambda: None)
     monkeypatch.setattr(dashboard, 'ResearchStore', lambda: store)
     restored = dashboard.load_runs(10)
     assert restored['data_evidence_role'].tolist() == ['RESTATED_RESEARCH', 'LEGACY_UNVERIFIED']

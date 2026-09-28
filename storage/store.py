@@ -8,6 +8,7 @@ lacked: per-asset daily weights, run deletion, and direct repository access.
 from __future__ import annotations
 
 from typing import Any, Mapping, Optional
+from contextlib import nullcontext
 
 import pandas as pd
 from sqlalchemy import Engine
@@ -41,6 +42,8 @@ class ResearchStore:
         self.market_data = MarketDataRepository(engine=engine)
         self.trusted_market_data = TrustedMarketDataRepository(engine=engine)
         self.governance = GovernanceRepository(engine=engine)
+        from storage.repositories.universe_lab import UniverseLabRepository
+        self.universe_lab = UniverseLabRepository(engine=engine)
         # ResearchStore never writes live orders. Paper/live execution uses an
         # explicitly environment-scoped ExecutionRepository in a separate
         # runtime boundary.
@@ -93,10 +96,13 @@ class ResearchStore:
         portfolio: pd.DataFrame,
         order_df: pd.DataFrame,
         latest_signal: Mapping[str, Any],
+        connection=None,
         **kwargs: Any,
     ) -> int:
         """Commit the experiment, NAV, orders and signals as one unit of work."""
-        with self.engine.begin() as connection:
+        if connection is not None and connection.engine is not self.engine:
+            raise ValueError("Transaction belongs to a different repository engine.")
+        with (nullcontext(connection) if connection is not None else self.engine.begin()) as connection:
             run_id = self.experiments.save_run(
                 scenario_name=scenario_name, config=config, summary=summary,
                 latest_signal=latest_signal, connection=connection, **kwargs,
@@ -107,8 +113,8 @@ class ResearchStore:
         return run_id
 
     # -- reads --------------------------------------------------------------- #
-    def get_experiment_runs(self, limit: int = 20) -> pd.DataFrame:
-        return self.experiments.get_runs(limit)
+    def get_experiment_runs(self, limit: int = 20, *, include_universe_lab: bool = True) -> pd.DataFrame:
+        return self.experiments.get_runs(limit, include_universe_lab=include_universe_lab)
 
     def get_run_portfolio(self, run_id: int) -> pd.DataFrame:
         return self.portfolio.get_daily(run_id)

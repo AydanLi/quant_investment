@@ -11,8 +11,10 @@ import pandas as pd
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from config.universe import UniverseVersion
+from config.settings import Config
+from config.universe import EligibilityRules, INITIAL_SECURITY_CLASSIFICATION, UniverseVersion
 from data.models import DATA_QUALITY_MODEL_VERSION
+from data.usage import is_exploratory
 from research.runtime import FrozenRuntimeManifest, assert_code_identity, assert_runtime_matches, canonical_hash, protocol_hash as research_protocol_hash, protocol_identity
 from storage.repositories.base import BaseRepository, upsert
 from storage.schema import (
@@ -137,11 +139,15 @@ class GovernanceRepository(BaseRepository):
         version: UniverseVersion,
         *,
         eligibility: Sequence[Mapping[str, object]] = (),
+        origin: Mapping[str, object] | None = None,
+        connection=None,
     ) -> None:
         if version.approved or version.approved_by:
             raise ValueError(
                 "Universe creation accepts drafts only; approve in a separate action."
             )
+        if origin and origin.get("kind") == "ETF_LAB":
+            self._require_future_quarter(version.effective_date)
         row = {
             "version": version.version,
             "effective_date": version.effective_date,
@@ -149,11 +155,12 @@ class GovernanceRepository(BaseRepository):
             "seed_tickers_json": list(version.seed_tickers),
             "rules_json": _jsonable(asdict(version.rules)),
             "eligibility_json": _jsonable(list(eligibility)),
+            "origin_json": _jsonable(origin),
             "approved_at": None,
             "approved_by": None,
             "historical_universe_integrity": int(version.historical_universe_integrity),
         }
-        with self.engine.begin() as conn:
+        with self.transaction(connection) as conn:
             existing = conn.execute(
                 select(universe_versions).where(
                     universe_versions.c.version == version.version
@@ -166,6 +173,8 @@ class GovernanceRepository(BaseRepository):
                     "rules_json": row["rules_json"],
                     "historical_universe_integrity": row["historical_universe_integrity"],
                 }
+                if origin is not None:
+                    immutable["origin_json"] = row["origin_json"]
                 if any(existing[key] != value for key, value in immutable.items()):
                     raise ValueError(
                         "Universe versions are immutable; create a new version for changes."
@@ -182,7 +191,45 @@ class GovernanceRepository(BaseRepository):
         """Compatibility wrapper; creation remains draft-only."""
         self.create_universe_draft(version, eligibility=eligibility)
 
-    def approve_universe_version(self, version: str, *, approved_by: str) -> None:
+    @staticmethod
+    def _require_future_quarter(effective_date: str) -> None:
+        effective = pd.Timestamp(effective_date)
+        today = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize()
+        if (effective.tzinfo is not None or effective != effective.normalize()
+                or effective.day != 1 or effective.month not in {1, 4, 7, 10} or effective <= today):
+            raise ValueError("New universe must take effect at a future calendar quarter; create a new version if its deadline passed.")
+
+    @staticmethod
+    def _classification_evidence(members, evidence):
+        from urllib.parse import urlparse
+        records = dict(evidence or {})
+        for ticker in members:
+            if ticker in INITIAL_SECURITY_CLASSIFICATION:
+                continue
+            item = records.get(ticker, {})
+            try:
+                reviewed = pd.Timestamp(item.get("reviewed_at"))
+                parsed = urlparse(str(item.get("issuer_url", "")))
+                digest = str(item.get("document_sha256", ""))
+                valid = (item.get("status") == "VERIFIED" and not is_exploratory(item)
+                         and item.get("ticker") == ticker and item.get("instrument_type") == "ETF"
+                         and str(item.get("exchange", "")).upper() in {
+                             "NYSE", "NYSE ARCA", "NYSEARCA", "NASDAQ", "NYSE AMERICAN", "AMEX", "CBOE", "BATS",
+                             "PCX", "NYQ", "NMS", "NGM", "NCM", "ASE", "BTS", "XNYS", "XNAS", "ARCX"}
+                         and item.get("leveraged_or_inverse") is False
+                         and parsed.scheme in {"https", "http"} and bool(parsed.netloc)
+                         and len(digest) == 64 and all(c in "0123456789abcdef" for c in digest.lower())
+                         and bool(str(item.get("reviewed_by", "")).strip())
+                         and not pd.isna(reviewed) and reviewed.tzinfo is not None
+                         and reviewed <= pd.Timestamp.now(tz="UTC"))
+            except (ValueError, TypeError):
+                valid = False
+            if not valid:
+                raise ValueError(f"Verified issuer classification evidence is required for {ticker}; exploratory declarations cannot be approved.")
+        return _jsonable({ticker: records[ticker] for ticker in members if ticker in records})
+
+    def approve_universe_version(self, version: str, *, approved_by: str,
+                                 classification_evidence: Mapping[str, object] | None = None) -> None:
         if not approved_by.strip():
             raise ValueError("Universe approval requires an operator identity.")
         now = datetime.now(timezone.utc)
@@ -198,15 +245,64 @@ class GovernanceRepository(BaseRepository):
                 return
             if row["status"] != "draft":
                 raise ValueError("Only a draft universe version can be approved.")
-            conn.execute(
+            if (row["origin_json"] or {}).get("kind") == "ETF_LAB":
+                self._require_future_quarter(row["effective_date"])
+            evidence = self._classification_evidence(row["seed_tickers_json"], classification_evidence)
+            result = conn.execute(
                 update(universe_versions)
-                .where(universe_versions.c.version == version)
+                .where(universe_versions.c.version == version, universe_versions.c.status == "draft")
                 .values(
                     status="approved",
                     approved_at=now,
                     approved_by=approved_by.strip(),
+                    classification_evidence_json=evidence,
                 )
             )
+            if result.rowcount != 1:
+                raise ValueError("Universe approval changed concurrently; the original evidence was preserved.")
+
+    def config_for_universe(self, version: str, *, base_config: Config | None = None) -> Config:
+        """Resolve actual approved members; a version label never selects a default pool."""
+        with self.engine.connect() as conn:
+            row = conn.execute(select(universe_versions).where(
+                universe_versions.c.version == version)).mappings().one_or_none()
+        if row is None or row["status"] != "approved":
+            raise ValueError("Research requires a real approved universe version.")
+        if row["rules_json"] != asdict(EligibilityRules()):
+            raise ValueError("Universe eligibility rules are unsupported by this research engine.")
+        return replace(base_config or Config(), universe=list(row["seed_tickers_json"]),
+            universe_version=version, universe_effective_date=row["effective_date"],
+            historical_universe_integrity=bool(row["historical_universe_integrity"]))
+
+    def verified_classifications(self, version: str) -> dict[str, dict]:
+        with self.engine.connect() as conn:
+            row = conn.execute(select(universe_versions).where(
+                universe_versions.c.version == version)).mappings().one_or_none()
+        if row is None or row["status"] != "approved":
+            return {}
+        evidence = row["classification_evidence_json"] or {}
+        return {ticker: {**dict(item), "classification_source": "approved_issuer_evidence",
+                         "classification_universe_version": version}
+                for ticker, item in evidence.items()
+                if ticker in row["seed_tickers_json"] and item.get("status") == "VERIFIED"
+                and item.get("leveraged_or_inverse") is False and not is_exploratory(item)}
+
+    @staticmethod
+    def _require_protocol_universe(conn, version: str, protocol: Mapping[str, object]) -> None:
+        config = protocol.get("base_config")
+        if not isinstance(config, Mapping):
+            return  # Legacy diagnostics retain their original identity; they cannot freeze without a full manifest.
+        universe = conn.execute(select(universe_versions).where(
+            universe_versions.c.version == version)).mappings().one()
+        if (config.get("universe_version") != version
+                or sorted(config.get("universe", [])) != sorted(universe["seed_tickers_json"])):
+            raise ValueError("Protocol universe members must match the approved universe version.")
+        if config.get("universe_effective_date") != universe["effective_date"]:
+            raise ValueError("Protocol universe effective date differs from its approved version.")
+        if bool(config.get("historical_universe_integrity", False)) != bool(universe["historical_universe_integrity"]):
+            raise ValueError("Historical universe integrity must match the approved universe evidence.")
+        if universe["rules_json"] != asdict(EligibilityRules()):
+            raise ValueError("Universe eligibility rules are unsupported by this research engine.")
 
     def create_strategy_version(
         self,
@@ -233,6 +329,7 @@ class GovernanceRepository(BaseRepository):
                 universe_version=universe_version,
                 dataset_snapshot_id=int(dataset_snapshot_id),
             )
+            self._require_protocol_universe(conn, universe_version, protocol)
             universe = conn.execute(select(universe_versions).where(
                 universe_versions.c.version == universe_version)).mappings().one()
             if isinstance(protocol.get("base_config"), Mapping) and bool(
@@ -325,6 +422,7 @@ class GovernanceRepository(BaseRepository):
             if not isinstance(manifest_data, Mapping):
                 raise ValueError("Strategy freezing requires a verified runtime manifest.")
             manifest = FrozenRuntimeManifest.from_dict(manifest_data)
+            self._require_protocol_universe(conn, str(strategy["universe_version"]), {"base_config": manifest.config})
             universe_integrity = conn.execute(select(universe_versions.c.historical_universe_integrity).where(
                 universe_versions.c.version == strategy["universe_version"])).scalar_one()
             if bool(manifest.config["historical_universe_integrity"]) != bool(universe_integrity):
@@ -792,6 +890,8 @@ class GovernanceRepository(BaseRepository):
 
     @staticmethod
     def _snapshot_is_actionable(snapshot: Mapping[str, object]) -> bool:
+        if is_exploratory(snapshot):
+            return False
         quality = snapshot["quality_json"] or {}
         if quality.get("quality_model_version") != DATA_QUALITY_MODEL_VERSION:
             return False

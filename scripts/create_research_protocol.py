@@ -21,20 +21,22 @@ def main() -> None:
     parser.add_argument("--policy-version", help="Approved policy; omission creates only a non-executable template")
     parser.add_argument("--database", default="quant_research.db")
     args = parser.parse_args()
-    protocol = build_protocol(
-        protocol_version=args.version,
-        code_commit=args.code_commit,
-        dataset_snapshot_id=args.dataset_snapshot_id,
-        universe_version=args.universe_version,
-    )
-    protocol.validate_runtime()
-    if args.policy_version:
-        engine = create_db_engine(_database_url(args.database))
-        try:
-            bound = GovernanceRepository(engine=engine).bind_research_policy(protocol.to_dict(), args.policy_version)
+    engine = create_db_engine(_database_url(args.database))
+    try:
+        repository = GovernanceRepository(engine=engine)
+        protocol = build_protocol(
+            protocol_version=args.version,
+            code_commit=args.code_commit,
+            dataset_snapshot_id=args.dataset_snapshot_id,
+            universe_version=args.universe_version,
+            base_config=repository.config_for_universe(args.universe_version),
+        )
+        protocol.validate_runtime()
+        if args.policy_version:
+            bound = repository.bind_research_policy(protocol.to_dict(), args.policy_version)
             protocol = ResearchProtocol.from_dict(bound)
-        finally:
-            engine.dispose()
+    finally:
+        engine.dispose()
     destination = protocol.write_once(args.output)
     print(f"Created immutable protocol {destination} ({protocol.content_hash}).")
 

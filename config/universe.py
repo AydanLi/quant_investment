@@ -133,6 +133,8 @@ class UniversePolicy:
     @staticmethod
     def next_quarter_effective_date(as_of: pd.Timestamp) -> date:
         as_of = pd.Timestamp(as_of)
+        if as_of.tzinfo is not None:
+            as_of = as_of.tz_convert("America/New_York").tz_localize(None)
         quarter_end = as_of.to_period("Q").end_time.normalize()
         return (quarter_end + pd.Timedelta(days=1)).date()
 

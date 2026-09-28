@@ -623,11 +623,14 @@ class TrustedMarketDataRepository(BaseRepository):
 
     def load_snapshot_sources(self, snapshot_id: int) -> dict[str, ProviderPayload]:
         with self.engine.connect() as conn:
-            roles = conn.execute(
-                select(dataset_snapshot_bars.c.role)
-                .where(dataset_snapshot_bars.c.snapshot_id == snapshot_id)
-                .distinct()
-            ).scalars().all()
+            snapshot = conn.execute(select(dataset_snapshots.c.primary_source,
+                dataset_snapshots.c.secondary_source).where(dataset_snapshots.c.id == snapshot_id)).mappings().one_or_none()
+        if snapshot is None:
+            raise KeyError(snapshot_id)
+        # An empty publication remains part of the immutable source identity.
+        # Inferring roles from bar rows erased total provider failures and made
+        # their original content hash impossible to verify after reloading.
+        roles = [role for role in ("primary", "secondary") if snapshot[f"{role}_source"] is not None]
         return {role: self.load_snapshot(snapshot_id, role=role) for role in roles}
 
     def verified_snapshot_sources(self, snapshot_id: int, *, require_actionable: bool = False) -> dict[str, ProviderPayload]:

@@ -7,6 +7,7 @@ import pandas as pd
 from backtest.engine import Backtester
 from config.settings import Config
 from data.features import FeatureEngineer
+from data.usage import EXPLORATORY_ROLE, is_exploratory
 from research.nested_walk_forward import EvaluationMetrics
 from research.protocol import CandidateParameters, apply_candidate
 from risk.engine import RiskEngine
@@ -27,6 +28,8 @@ METRIC_POLICY = {
 
 
 def dataset_evidence_role(data: Mapping[str, pd.DataFrame]) -> str:
+    if any(is_exploratory(frame.attrs) for frame in data.values()):
+        return EXPLORATORY_ROLE
     for frame in data.values():
         metadata = frame.attrs.get("security_metadata", {})
         restatement = metadata.get("research_restatement", {})
@@ -68,6 +71,11 @@ def evaluate_config_path(
     validation: Mapping[str, pd.DataFrame], *, initial_state=None,
 ) -> dict[str, object]:
     """Warm features on history, but trade only validation from explicit state."""
+    # Validate both sources before concatenation: pandas can discard mismatched
+    # attrs, and a validation frame must not overwrite training evidence scope.
+    if any(is_exploratory(frame.attrs)
+           for source in (training, validation) for frame in source.values()):
+        raise ValueError("Exploratory universe data cannot enter formal admission.")
     data: dict[str, pd.DataFrame] = {}
     actions = {}
     for ticker in set(training).union(validation):

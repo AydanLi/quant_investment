@@ -87,7 +87,11 @@ class TrustedMarketDataLoader:
         payload = provider.fetch(provider_tickers, self.config.start_date, self.config.end_date)
         bars = dict(payload.bars)
         metadata = dict(payload.metadata)
+        verified_classifications = (GovernanceRepository(engine=self.repository.engine).verified_classifications(
+            self.config.universe_version) if self.repository is not None else {})
         for ticker in provider_tickers:
+            if ticker in verified_classifications:
+                metadata[ticker] = {**metadata.get(ticker, {}), **verified_classifications[ticker]}
             provider_basis = (
                 "as_traded"
                 if provider.name == "tiingo"

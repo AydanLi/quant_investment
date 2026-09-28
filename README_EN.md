@@ -234,6 +234,45 @@ The measured baseline on 2026-09-23 passed 368 tests. See
 The new migration is `7c3f2a0b5e41`; the readiness command reports the actual
 schema and blockers. Earlier test results are not this change's acceptance evidence.
 
+## ETF Universe Lab
+
+After migrating the database, select **ETF Universe Lab** in the main dashboard workspace selector.
+Search by ticker or fund name, inspect the issuer, description, expense ratio, latest available quote
+and fund assets, then save a named simulation draft. A new instrument needs an issuer link and an
+explicit non-leveraged/non-inverse declaration before exploration; this is not verified classification.
+Cash instruments are protected. SPY may leave the risk universe while remaining a benchmark.
+
+**Run universe and individual comparisons** uses one dataset snapshot, scoring window, initial cash
+and fixed strategy parameters for the baseline, complete candidate, and each separate addition or
+removal. Results retain NAV, metric differences, holdings and exclusion reasons. A later ETF inception
+does not shorten the baseline window. Failed/interrupted attempts remain visible; rerunning creates
+a new batch without automatic resume or parameter selection.
+
+Discovery uses the installed yfinance package. Free quotes are not guaranteed real-time; absent fields
+remain unavailable and market capitalization never substitutes for AUM. Search/profile/quote caches
+last 15 minutes/24 hours/60 seconds, with explicit refresh. Historical simulation still requires Tiingo
+as-traded prices and existing corporate-action evidence. Missing access or coverage blocks calculation
+instead of using Yahoo-adjusted prices as executions. Unknown dividend payment dates remain receivables;
+incomplete data, RF or benchmark coverage retain their metric limitations.
+
+**Create formal draft** creates a new, unapproved version for a future quarter. New instruments require
+independently reviewed issuer classification evidence at approval. Generate the new protocol from the
+approved members, approve a matching policy and repeat research; the current frozen strategy is unchanged.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.approve_universe --version UV-NEW --approved-by reviewer --classification-evidence classification.json
+```
+
+The JSON is keyed by new ticker. Each record contains `ticker`, `instrument_type: ETF`, U.S. `exchange`, `issuer_url`, actual
+document `document_sha256`, `leveraged_or_inverse: false`, `status: VERIFIED`, `reviewed_by`, and the
+actual timezone-aware `reviewed_at`. Supply these only after reviewing the evidence; exploratory
+declarations cannot substitute. An expired lab draft requires a new future-quarter version.
+
+Migration `8d4b6a2c9e10` follows the consistent-backup and incremental-upgrade workflow. Legacy purpose
+and classification evidence remain unknown. Once drafts, comparisons or approval evidence exist,
+downgrade cannot delete them. Simulation results cannot enter formal admission, executable signals,
+Paper or OMS. See the [delivery record](docs/universe_lab_delivery_en.md) for validation and limitations.
+
 ## Repository Layout
 
 | Path | Responsibility |

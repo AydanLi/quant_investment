@@ -178,6 +178,16 @@ from the engineering completion date.
 - Current historical results are pre-tax and labeled
   `CURRENT_UNIVERSE_BACKCAST`.
 
+## ETF Candidate-Universe Exploration
+
+The ETF Universe Lab supports fund discovery, saved simulation drafts, whole-universe and individual
+addition/removal comparisons, and creation of unapproved formal drafts. It evaluates fixed strategy
+parameters under changed membership without automatically selecting parameters or changing a runtime.
+Free latest quotes are separate from historical execution prices. Results retain current-universe
+backcast and evidence-limit labels; they are not independent out-of-sample, prospective-validation or
+broker-fill evidence. New formal members still require classification review, new policy/protocol
+research and human approval.
+
 ## Further Reading
 
 - Usage and validation: [README](README_EN.md)

@@ -50,6 +50,7 @@ experiment_runs = Table(
     Column("id", Integer, primary_key=True),
     Column("created_at", DateTime, nullable=False, server_default=func.now()),
     Column("scenario_name", String(200)),
+    Column("purpose", String(40)),
     # Reproducibility: full config snapshot + a hash for dedup / lookup.
     Column("config_json", JSON, nullable=False),
     Column("config_hash", String(64)),
@@ -407,9 +408,46 @@ universe_versions = Table(
     Column("seed_tickers_json", JSON, nullable=False),
     Column("rules_json", JSON, nullable=False),
     Column("eligibility_json", JSON),
+    Column("origin_json", JSON),
+    Column("classification_evidence_json", JSON),
     Column("approved_at", DateTime),
     Column("approved_by", String(100)),
     Column("historical_universe_integrity", Integer, nullable=False, server_default="0"),
+)
+
+simulation_universe_drafts = Table(
+    "simulation_universe_drafts", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("name", String(200), nullable=False),
+    Column("revision", Integer, nullable=False, server_default="1"),
+    Column("baseline_config_json", JSON, nullable=False),
+    Column("candidate_tickers_json", JSON, nullable=False),
+    Column("declarations_json", JSON, nullable=False),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime, nullable=False, server_default=func.now()),
+    Column("promoted_version", String(40), ForeignKey("universe_versions.version")),
+)
+
+universe_comparisons = Table(
+    "universe_comparisons", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("draft_id", Integer, ForeignKey("simulation_universe_drafts.id"), nullable=False),
+    Column("draft_revision", Integer, nullable=False),
+    Column("draft_snapshot_json", JSON, nullable=False),
+    Column("settings_json", JSON, nullable=False),
+    Column("identity_json", JSON, nullable=False),
+    Column("input_hash", String(64), nullable=False),
+    Column("scenarios_json", JSON, nullable=False),
+    Column("dataset_snapshot_id", Integer, ForeignKey("dataset_snapshots.id")),
+    Column("metadata_json", JSON),
+    Column("status", String(20), nullable=False, server_default="PENDING"),
+    Column("version", Integer, nullable=False, server_default="1"),
+    Column("execution_token", String(40)),
+    Column("error", String),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    Column("started_at", DateTime),
+    Column("completed_at", DateTime),
+    Index("ix_universe_comparisons_draft_id", "draft_id"),
 )
 
 strategy_versions = Table(

@@ -379,6 +379,63 @@ _COLUMN_LABELS = {
 }
 
 
+_COLUMN_LABELS.update({
+    "held_sessions": ("Sessions held", "持有会话数"), "average_weight": ("Average weight", "平均权重"),
+    "max_weight": ("Maximum weight", "最大权重"), "last_weight": ("Last weight", "末次权重"),
+    "selection_count": ("Selection count", "入选次数"), "rejection_counts": ("Exclusion reasons", "未入选原因"),
+    "first_held_session": ("First session held", "首次持有会话"), "in_universe": ("In universe", "是否在投资池内"),
+    "classification_source": ("Classification source", "分类来源"),
+    "classification_declaration": ("Unverified declaration", "未核验声明"),
+})
+
+
+_EN.update({
+    "工作区": "Workspace", "正式研究": "Research", "ETF 实验室": "ETF Lab",
+    "ETF 投资池实验室": "ETF Universe Lab",
+    "仅供探索：资料和用户分类声明未经正式审核，比较结果不能用于订单或策略准入。": "Exploratory only: profiles and user classifications are unverified. Comparisons cannot authorize orders or strategy admission.",
+    "操作未完成：{error}": "Operation failed: {error}", "已保存投资池": "Saved universes",
+    "新投资池": "New universe", "加载所选草稿": "Load selected draft",
+    "使用当前侧栏参数新建": "New draft from current sidebar settings", "投资池名称": "Universe name",
+    "当前风险池：{tickers}": "Current universe: {tickers}", "基线参数快照": "Baseline parameter snapshot",
+    "发现美国上市 ETF": "Discover US-listed ETFs", "代码或名称": "Ticker or name",
+    "搜索 ETF": "Search ETFs", "刷新搜索": "Refresh search", "查询失败：{error}": "Lookup failed: {error}",
+    "没有匹配的美国上市 ETF。": "No matching US-listed ETFs.", "搜索结果": "Search results",
+    "加载 ETF 资料": "Load ETF profile", "刷新 ETF 资料": "Refresh ETF profile", "刷新最新报价": "Refresh latest quote",
+    "资料来源：{source}；抓取时间：{time}": "Source: {source}; retrieved: {time}",
+    "交易所": "Exchange", "币种": "Currency", "类别": "Category", "发行人": "Issuer",
+    "AUM 截至日": "AUM as of", "成立日期": "Inception date", "年度费用率": "Annual expense ratio",
+    "产品简介：暂无数据": "Product description: unavailable",
+    "发行人网站：暂无数据，请自行提供产品资料链接。": "Issuer website unavailable; supply the product information URL yourself.",
+    "查看资料来源": "View profile source", "报价涨跌幅": "Quote change", "成交量": "Volume",
+    "市场状态": "Market state", "查看报价来源": "View quote source",
+    "基金资产 AUM": "Fund assets (AUM)", "发行人网站": "Issuer website", "最新报价": "Latest quote",
+    "未知": "Unknown", "报价实际时间：{time}": "Actual quote time: {time}",
+    "报价仅供参考，不是回测或成交价格。": "Quotes are for reference, not backtest or execution prices.",
+    "发行人产品资料链接": "Issuer product information URL", "声明人": "Declared by",
+    "我声明 {ticker} 是非杠杆、非反向 ETF；此声明仅供探索。": "I declare {ticker} is a non-leveraged, non-inverse ETF; this declaration is for exploration only.",
+    "加入候选池": "Add to candidate universe", "从风险池移除": "Remove from risk universe",
+    "移除所选 ETF": "Remove selected ETFs",
+    "BIL、CASH_USD 与波动率指标受保护；SPY 可移出风险池，仍保留为市场基准。": "BIL, CASH_USD and the volatility gauge are protected. SPY may leave the risk universe while remaining the market benchmark.",
+    "保存投资池草稿": "Save universe draft", "草稿已保存，版本 {revision}": "Draft saved, revision {revision}",
+    "保存草稿后可运行整池、逐只增删比较，并保留历史。": "Save a draft to compare the whole universe and individual additions/removals, with retained history.",
+    "同区间比较": "Compare over the same period",
+    "一次比较包含基线、完整候选池和逐只增删情景；未修改其他策略参数。": "Each batch includes the baseline, full candidate universe, and individual additions/removals, keeping other strategy parameters fixed.",
+    "比较开始日期": "Comparison start date", "比较结束日期": "Comparison end date",
+    "预热开始日期（可留空）": "Warmup start date (optional)", "运行整池与逐只比较": "Run full and individual comparisons",
+    "比较进度：{completed}/{total} · {scenario}": "Progress: {completed}/{total} · {scenario}",
+    "比较历史": "Comparison history", "比较结果": "Comparison results",
+    "批次 {id} · 状态 {status}": "Batch {id} · Status {status}", "相对基线的指标差异": "Metric differences versus baseline",
+    "持仓与未入选原因": "Holdings and exclusion diagnostics",
+    "美元净值；已知期初资金展示于首个交易日前一会话，保留首日盈亏。": "Equity in dollars. Known opening capital is shown on the preceding exchange session, preserving the first day's gain or loss.",
+    "留空使用最近已完成的 NYSE 交易会话。": "Leave blank to use the latest completed NYSE session.",
+    "生成正式投资池草稿": "Create a formal universe draft",
+    "仅生成未批准的新版本；正式分类证据、季度生效与人工批准仍走现有流程。": "Creates an unapproved version only. Formal classification evidence, quarterly effectiveness and human approval follow the existing process.",
+    "新 UniverseVersion 名称": "New UniverseVersion name", "生成正式草稿": "Create formal draft",
+    "已生成未批准草稿：{version}": "Created unapproved draft: {version}",
+    "已选择冻结基线；实验室复制完整冻结参数，侧栏编辑不覆盖该基线。": "Frozen baseline selected: the lab copies its full configuration; sidebar edits do not override it.",
+})
+
+
 def translate(message: str, language: str, **values: object) -> str:
     """Translate a catalog key; format named values only for recognized text."""
     if language not in {"en", "zh"}:
