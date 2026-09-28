@@ -22,10 +22,10 @@ def test_dividend_receivable_survives_sale_and_payment_is_nav_neutral():
     assert accrued.settled_cash == 0.
     assert portfolio_nav(quantities=accrued.quantities, prices={"SPY": 99.}, settled_cash=0., dividend_receivable=100.) == 10000.
     sold = replace(accrued, quantities={}, average_costs={}, settled_cash=9900.)
-    paid = apply_corporate_actions(sold, [action], pd.Timestamp("2024-01-05"))
+    paid = apply_corporate_actions(sold, [action], pd.Timestamp("2024-01-05"), phase="CLOSE")
     assert paid.settled_cash == 10000.
     assert paid.dividend_receivable == 0.
-    assert apply_corporate_actions(paid, [action], pd.Timestamp("2024-01-05")) == paid
+    assert apply_corporate_actions(paid, [action], pd.Timestamp("2024-01-05"), phase="CLOSE") == paid
 
 
 def test_unknown_payment_stays_unavailable_and_revision_fails_closed():

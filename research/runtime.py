@@ -25,11 +25,32 @@ SOURCE_DIRECTORIES = (
     "backtest", "config", "data", "execution", "research", "risk",
     "services", "storage", "strategy", "utils", "report", "scripts",
 )
+CODE_DIAGNOSTIC_FIELDS = frozenset({"workspace_dirty"})
+
+
+def economic_code_identity(identity: Mapping[str, object]) -> dict[str, object]:
+    """Git worktree status is displayed, but economic identity is content bound."""
+    return {key: value for key, value in identity.items() if key not in CODE_DIAGNOSTIC_FIELDS}
 
 
 def canonical_hash(value: object) -> str:
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"),
-                             allow_nan=False).encode("utf-8")).hexdigest()
+                              allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def protocol_identity(payload: Mapping[str, object]) -> dict[str, object]:
+    """Operational connection settings do not define a research hypothesis."""
+    result = dict(payload)
+    if isinstance(result.get("code_identity"), Mapping):
+        result["code_identity"] = economic_code_identity(result["code_identity"])
+    if isinstance(result.get("base_config"), Mapping):
+        result["base_config"] = {key: value for key, value in result["base_config"].items()
+                                 if key not in OPERATIONAL_FIELDS}
+    return result
+
+
+def protocol_hash(payload: Mapping[str, object]) -> str:
+    return canonical_hash(protocol_identity(payload))
 
 
 def config_payload(config: Config) -> dict[str, object]:
@@ -54,13 +75,21 @@ def capture_code_identity(project_root: str | Path | None = None) -> dict[str, o
         digest.update(b"\0")
         digest.update(path.read_bytes())
         digest.update(b"\0")
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=root, check=True,
-        capture_output=True, text=True,
-    ).stdout.strip()
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+        worktree_status = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=normal"], cwd=root,
+            check=True, capture_output=True, text=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("Runtime identity requires an available Git checkout; restore Git/repository metadata before approval.") from exc
     return {
         "code_commit": commit,
         "source_hash": digest.hexdigest(),
+        "workspace_dirty": bool(worktree_status.strip()),
         "python": platform.python_version(),
         "dependencies": dict(sorted(
             (item.metadata["Name"].lower(), item.version)
@@ -70,7 +99,7 @@ def capture_code_identity(project_root: str | Path | None = None) -> dict[str, o
 
 
 def assert_code_identity(expected: Mapping[str, object]) -> None:
-    if dict(expected) != capture_code_identity():
+    if economic_code_identity(expected) != economic_code_identity(capture_code_identity()):
         raise ValueError("Runtime code/dependency identity differs from the frozen research.")
 
 
@@ -83,7 +112,7 @@ class FrozenRuntimeManifest:
     protocol_hash: str = ""
     selected_label: str = ""
     parent_runtime_hash: str | None = None
-    schema_version: int = 1
+    schema_version: int = 2
 
     def _payload(self) -> dict[str, object]:
         return json.loads(json.dumps(asdict(self), allow_nan=False))
@@ -93,6 +122,7 @@ class FrozenRuntimeManifest:
         payload = self._payload()
         payload["config"] = {key: value for key, value in payload["config"].items()
                              if key not in OPERATIONAL_FIELDS}
+        payload["code_identity"] = economic_code_identity(payload["code_identity"])
         return canonical_hash(payload)
 
     def to_dict(self) -> dict[str, object]:
@@ -103,6 +133,8 @@ class FrozenRuntimeManifest:
         payload = dict(value)
         expected_hash = payload.pop("runtime_hash", None)
         result = cls(**payload)
+        if result.schema_version != 2:
+            raise ValueError("Legacy runtime has no current economic model approval; register a new version.")
         if expected_hash != result.runtime_hash:
             raise ValueError("Frozen runtime manifest hash is missing or invalid.")
         result.to_config()

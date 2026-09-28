@@ -13,6 +13,7 @@ from execution.models import (
     Quote,
     ReconciliationResult,
 )
+from execution.validation import validate_account, finite_number
 from services.models import SignalDecision, SignalStatus
 
 
@@ -24,6 +25,38 @@ class PreTradeVerification:
     verified_at: datetime
     passed: bool
     reasons: tuple[str, ...]
+    execution_model: str = "OBSERVED_QUOTES"
+    spread_observed: bool = True
+
+
+def verify_replay_pre_open(*, decision: SignalDecision, verified_at: datetime,
+                          account: AccountSnapshot, reference_prices: Mapping[str, float],
+                          synthetic_cash_asset: str = "CASH_USD") -> PreTradeVerification:
+    """Validate local replay inputs without claiming an observed bid/ask spread.
+
+    The caller separately verifies the frozen runtime and trusted point-in-time
+    snapshot. Reference prices alone cannot establish broker execution quality.
+    """
+    if verified_at.tzinfo is None or verified_at.utcoffset() is None:
+        raise ValueError("Verification timestamp must include a UTC offset.")
+    validate_account(account)
+    if account.captured_at.tzinfo is None or account.captured_at.utcoffset() is None:
+        raise ValueError("Account snapshot timestamp must include a UTC offset.")
+    reasons = []
+    if not decision.actionable:
+        reasons.append("SIGNAL_NOT_ACTIONABLE")
+    if verified_at.astimezone(NEW_YORK).date().isoformat() != decision.next_rebalance_session:
+        reasons.append("WRONG_EXECUTION_SESSION")
+    if verified_at >= decision.approval_deadline:
+        reasons.append("APPROVAL_DEADLINE_MISSED")
+    if account.captured_at > verified_at:
+        reasons.append("ACCOUNT_FROM_FUTURE")
+    if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
+        reasons.append("INDEPENDENT_ACCOUNT_LOCK")
+    required = (set(account.positions) | set(decision.target_weights)) - {synthetic_cash_asset}
+    for ticker in required:
+        finite_number(reference_prices.get(ticker), f"{ticker} replay reference", positive=True)
+    return PreTradeVerification(verified_at, not reasons, tuple(reasons), "REPLAY_OPEN", False)
 
 
 def verify_pre_open(
@@ -36,10 +69,11 @@ def verify_pre_open(
     quotes: Mapping[str, Quote],
     risk_state: str,
     maximum_quote_age_seconds: float = 60.0,
+    synthetic_cash_asset: str = "CASH_USD",
 ) -> PreTradeVerification:
     now = pd.Timestamp(verified_at)
     if now.tzinfo is None:
-        now = now.tz_localize(NEW_YORK)
+        raise ValueError("Verification timestamp must include a UTC offset.")
     else:
         now = now.tz_convert(NEW_YORK)
     reasons: list[str] = []
@@ -48,7 +82,7 @@ def verify_pre_open(
     if now.date().isoformat() != decision.next_rebalance_session:
         reasons.append("WRONG_EXECUTION_SESSION")
     local_time = now.timetz().replace(tzinfo=None)
-    if local_time >= time(9, 25):
+    if local_time >= time.fromisoformat(decision.approval_deadline_time_et):
         reasons.append("APPROVAL_DEADLINE_MISSED")
     if not quality.actionable:
         reasons.append("DATA_NOT_ACTIONABLE")
@@ -68,7 +102,7 @@ def verify_pre_open(
         reasons.append("SHORT_POSITION")
     captured_account = pd.Timestamp(account.captured_at)
     if captured_account.tzinfo is None:
-        captured_account = captured_account.tz_localize("UTC")
+        raise ValueError("Account snapshot timestamp must include a UTC offset.")
     account_age = (now.tz_convert("UTC") - captured_account.tz_convert("UTC")).total_seconds()
     if account_age < -1.0 or account_age > maximum_quote_age_seconds:
         reasons.append("STALE_ACCOUNT")
@@ -77,7 +111,7 @@ def verify_pre_open(
     else:
         reconciled_at = pd.Timestamp(reconciliation.reconciled_at)
         if reconciled_at.tzinfo is None:
-            reconciled_at = reconciled_at.tz_localize("UTC")
+            raise ValueError("Reconciliation timestamp must include a UTC offset.")
         reconciliation_age = (
             now.tz_convert("UTC") - reconciled_at.tz_convert("UTC")
         ).total_seconds()
@@ -88,7 +122,7 @@ def verify_pre_open(
     required_tickers = {
         ticker
         for ticker in set(decision.target_weights).union(decision.current_weights)
-        if abs(
+        if ticker != synthetic_cash_asset and abs(
             float(decision.target_weights.get(ticker, 0.0))
             - float(decision.current_weights.get(ticker, 0.0))
         )
@@ -99,7 +133,7 @@ def verify_pre_open(
     for ticker, quote in quotes.items():
         captured = pd.Timestamp(quote.captured_at)
         if captured.tzinfo is None:
-            captured = captured.tz_localize("UTC")
+            raise ValueError("Quote timestamp must include a UTC offset.")
         age = (now.tz_convert("UTC") - captured.tz_convert("UTC")).total_seconds()
         if age < -1.0 or age > maximum_quote_age_seconds:
             reasons.append(f"STALE_QUOTE:{ticker}")

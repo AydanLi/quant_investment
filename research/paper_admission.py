@@ -54,9 +54,10 @@ def evaluate_persisted_paper_admission(engine, validation_run_id: int, *, evalua
     evaluator can ever produce a broker or live admission.
     """
     from sqlalchemy import select
+    from storage.repositories.execution import ExecutionRepository
     from storage.schema import (validation_runs, strategy_versions, signal_decisions,
-                                paper_cycles, order_intents, execution_fills,
-                                reconciliations, risk_incidents)
+                                 paper_cycles, order_intents, execution_fills,
+                                reconciliations, risk_incidents, dataset_snapshots)
 
     def utc_naive(value):
         if value is None:
@@ -65,6 +66,10 @@ def evaluate_persisted_paper_admission(engine, validation_run_id: int, *, evalua
             value = datetime.fromisoformat(value)
         return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
 
+    if evaluated_at is not None:
+        public_time = datetime.fromisoformat(evaluated_at) if isinstance(evaluated_at, str) else evaluated_at
+        if not isinstance(public_time, datetime) or public_time.tzinfo is None or public_time.utcoffset() is None:
+            raise ValueError("Paper evaluation time must be timezone-aware.")
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     end = utc_naive(evaluated_at) if evaluated_at is not None else now
     if end > now:
@@ -122,26 +127,80 @@ def evaluate_persisted_paper_admission(engine, validation_run_id: int, *, evalua
             risk_incidents.c.environment == run["environment"],
             risk_incidents.c.created_at >= start, risk_incidents.c.created_at <= end,
         )).mappings().all()
+        signal_sources = {row["id"]: row["dataset_snapshot_id"] for row in signals}
+        cycle_sources = {
+            row["id"]: (
+                signal_sources[row["signal_decision_id"]],
+                (row["execution_payload_json"] or {}).get("REPLAY_OPEN", {}).get("source_snapshot_id"),
+            )
+            for row in cycles
+        }
+        source_ids = {source_id for sources in cycle_sources.values() for source_id in sources
+                      if source_id is not None}
+        snapshots = conn.execute(select(dataset_snapshots).where(
+            dataset_snapshots.c.id.in_(source_ids),
+        )).mappings().all()
+    paper_source_ids = set()
+    research_only_source_ids = set()
+    for snapshot in snapshots:
+        try:
+            ExecutionRepository._assert_paper_snapshot_scope(snapshot)
+        except ValueError:
+            research_only_source_ids.add(snapshot["id"])
+        else:
+            paper_source_ids.add(snapshot["id"])
+    # Re-evaluate old observations without rewriting their orders or fill facts.
+    # Both the signal information set and execution source must support paper use.
+    eligible_source_cycles = {cycle_id for cycle_id, sources in cycle_sources.items()
+                              if all(source_id in paper_source_ids for source_id in sources)}
     # Last reconciliation per cycle controls completion, preserving prior
     # failures as incidents instead of counting every rerun as a rebalance.
     latest = {}
     for row in sorted(reconciliation_rows, key=lambda row: row["id"]):
         latest[row["paper_cycle_id"]] = row
     cycle_map = {row["id"]: row for row in cycles}
+    invalid_cycle_ids = set()
+    for order in orders:
+        cycle = cycle_map[order["paper_cycle_id"]]
+        created_received = utc_naive(order["created_received_at"])
+        approved_received = utc_naive(order["approved_received_at"])
+        approved_event = utc_naive(order["approved_at"])
+        deadline = utc_naive(cycle["approval_deadline"])
+        if (not str(order["approved_by"] or "").strip()
+                or created_received is None or approved_received is None or approved_event is None
+                or not start <= created_received <= approved_received < deadline
+                or not start <= approved_event <= approved_received <= end):
+            invalid_cycle_ids.add(cycle["id"])
     excluded_fills = 0
+    excluded_research_only_fills = 0
     prospective_fills = []
     for fill in fills:
         order = order_map[fill["order_intent_id"]]
         cycle = cycle_map[order["paper_cycle_id"]]
         provenance = (cycle["execution_payload_json"] or {}).get("REPLAY_OPEN", {})
         snapshot_as_of = utc_naive(provenance.get("snapshot_as_of"))
-        if (not provenance.get("source_snapshot_id") or snapshot_as_of is None
-                or snapshot_as_of > utc_naive(fill["filled_at"])):
+        approved_received = utc_naive(order["approved_received_at"])
+        created_received = utc_naive(order["created_received_at"])
+        deadline = utc_naive(cycle["approval_deadline"])
+        if any(source_id in research_only_source_ids for source_id in cycle_sources[cycle["id"]]):
+            excluded_research_only_fills += 1
+        if (run["observation_mode"] != "PROSPECTIVE"
+                or cycle["id"] not in eligible_source_cycles
+                or not provenance.get("source_snapshot_id") or snapshot_as_of is None
+                or snapshot_as_of > utc_naive(fill["filled_at"])
+                or approved_received is None or created_received is None
+                or not start <= created_received <= approved_received < deadline
+                or approved_received > utc_naive(fill["filled_at"])):
             excluded_fills += 1
+            invalid_cycle_ids.add(cycle["id"])
             continue
+        if utc_naive(order["approved_at"]) is None or utc_naive(order["approved_at"]) > utc_naive(fill["filled_at"]):
+            invalid_cycle_ids.add(cycle["id"])
         prospective_fills.append(fill)
     fills = prospective_fills
     completed = [row for row in cycles if row["status"] == "COMPLETED"
+                 and row["id"] in eligible_source_cycles
+                 and row["id"] not in invalid_cycle_ids
                  and row["id"] in latest and latest[row["id"]]["status"] == "matched"]
     months = {str(row["signal_session"])[:7] for row in completed}
     deviations = tuple(float(row["implementation_shortfall_bps"]) for row in fills
@@ -165,6 +224,7 @@ def evaluate_persisted_paper_admission(engine, validation_run_id: int, *, evalua
     result["gates"].update(
         runtime_bound=strategy["runtime_hash"] == run["runtime_hash"],
         supported_execution=run["environment"] == "PAPER" and run["execution_model"] == "REPLAY_OPEN",
+        prospective_observation=run["observation_mode"] == "PROSPECTIVE",
         fill_provenance=all(str(order_map[row["order_intent_id"]]["order_type"]).startswith("REPLAY_OPEN") for row in fills),
         shadow_observed=bool(completed) and all((latest[row["id"]]["details_json"] or {}).get("shadow_checked") is True for row in completed),
     )
@@ -175,4 +235,5 @@ def evaluate_persisted_paper_admission(engine, validation_run_id: int, *, evalua
             "validation_run_id": validation_run_id, "runtime_hash": run["runtime_hash"],
             "execution_model": run["execution_model"],
             "excluded_retrospective_fills": excluded_fills,
+            "excluded_research_only_fills": excluded_research_only_fills,
             "limitation": "REPLAY_OPEN evidence cannot establish broker-paper or live readiness."}

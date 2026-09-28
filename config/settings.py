@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import time
+from math import isfinite
 from typing import List, Optional, Tuple
 
 from config.universe import CASH_ETF, INITIAL_ETF_UNIVERSE, SYNTHETIC_CASH
@@ -10,6 +12,8 @@ from config.universe import CASH_ETF, INITIAL_ETF_UNIVERSE, SYNTHETIC_CASH
 class Config:
     start_date: str = "2006-01-01"
     end_date: Optional[str] = None
+    warmup_start_date: Optional[str] = None
+    economic_model_version: str = "round2_close_cash_v3"
 
     universe: List[str] = field(
         default_factory=lambda: list(INITIAL_ETF_UNIVERSE)
@@ -57,6 +61,7 @@ class Config:
     execution_lag_sessions: int = 1
     signal_cutoff_time_et: str = "20:30"
     execution_time_et: str = "09:35"
+    approval_deadline_time_et: str = "09:25"
     actionable_staleness_sessions: int = 0
     diagnostic_staleness_sessions: int = 1
     source_warning_bps: float = 5.0
@@ -94,6 +99,37 @@ class Config:
         is unavailable, it remains in internal ``CASH_USD``; risk positions are
         never enlarged merely to force 100% ETF investment.
         """
+        numeric_fields = (
+            "target_annual_vol", "max_asset_weight", "min_asset_weight", "risk_off_cash_weight",
+            "trading_cost_bps", "slippage_bps", "weight_mom_20", "weight_mom_60", "weight_mom_120",
+            "weight_low_vol", "vix_high_threshold", "vix_risk_off_threshold", "min_momentum_threshold",
+            "max_allowed_drawdown_from_200d", "portfolio_drawdown_stop", "daily_loss_halt",
+            "drift_warning_weight", "drift_review_weight", "operational_cash_buffer_pct",
+            "operational_cash_buffer_min", "impact_model_adv_threshold", "maximum_order_adv",
+            "impact_coefficient_bps", "initial_capital", "source_warning_bps", "source_block_bps",
+        )
+        if any(not isfinite(getattr(self, name)) for name in numeric_fields):
+            raise ValueError("Economic configuration must contain only finite numbers.")
+        factor_weights = (self.weight_mom_20, self.weight_mom_60, self.weight_mom_120, self.weight_low_vol)
+        if min(factor_weights) < 0 or abs(sum(factor_weights) - 1.) > 1e-9:
+            raise ValueError("Factor weights must be nonnegative and sum to one.")
+        if self.target_annual_vol <= 0 or self.initial_capital <= 0:
+            raise ValueError("Target volatility and initial capital must be positive.")
+        if not 0 <= self.vix_high_threshold < self.vix_risk_off_threshold:
+            raise ValueError("VIX thresholds must be nonnegative and increasing.")
+        if not -1 < self.max_allowed_drawdown_from_200d < 0:
+            raise ValueError("Drawdown regime threshold must be between -1 and zero.")
+        if not 0 < self.impact_model_adv_threshold <= self.maximum_order_adv <= 1:
+            raise ValueError("ADV thresholds must be positive, ordered and at most one.")
+        if not 0 <= self.operational_cash_buffer_pct <= 1 or self.operational_cash_buffer_min < 0:
+            raise ValueError("Cash buffers must be nonnegative and the percentage at most one.")
+        if self.source_warning_bps < 0 or self.source_block_bps < 0:
+            raise ValueError("Source tolerances cannot be negative.")
+        if not self.cost_scenarios_bps or any(not isfinite(x) or x < 0 for x in self.cost_scenarios_bps):
+            raise ValueError("Cost scenarios must be finite and nonnegative.")
+        if time.fromisoformat(self.approval_deadline_time_et) >= time.fromisoformat(self.execution_time_et):
+            raise ValueError("Approval deadline must precede execution time.")
+        time.fromisoformat(self.signal_cutoff_time_et)
         if not 0.0 < self.max_asset_weight <= 1.0:
             raise ValueError("max_asset_weight must be in the interval (0, 1].")
         if not 0.0 <= self.min_asset_weight <= self.max_asset_weight:

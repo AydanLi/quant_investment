@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 from sqlalchemy import create_engine
 
-from data.models import DATA_QUALITY_MODEL_VERSION, DataQualityReport, DataQualityStatus, ProviderPayload
+from data.models import RAW_DATA_HASH_MODEL_VERSION, DATA_QUALITY_MODEL_VERSION, DataQualityReport, DataQualityStatus, ProviderPayload
 from data.quality import raw_market_data_hash
 from config.universe import EligibilityRules, INITIAL_ETF_UNIVERSE, UniverseVersion
 from research.protocol import build_protocol
@@ -75,6 +75,7 @@ def _result(
     return {
         "protocol_hash": protocol.content_hash,
         "continuous_outer_account": True,
+        "data_evidence_role": "IMMUTABLE_PROVIDER_HISTORY",
         "continuous_outer_metrics": {
             "outer_evaluation/7.0": {**_metric(), "confirmed_cash_flows": True},
             "replacement_baseline/7.0": {**_metric(excess_sharpe=baseline_sharpe,
@@ -386,6 +387,7 @@ def _snapshot(tmp_path, *, stale=0, status=DataQualityStatus.TRUSTED, decision_h
         stale_sessions=stale,
         content_hash="c" * 64,
         raw_data_hash=raw_hash,
+        raw_hash_model=RAW_DATA_HASH_MODEL_VERSION,
         decision_set_hash=decision_hash,
     )
     snapshot_id = TrustedMarketDataRepository(engine=engine).create_snapshot(
@@ -396,6 +398,7 @@ def _snapshot(tmp_path, *, stale=0, status=DataQualityStatus.TRUSTED, decision_h
         bars=bars,
         actions=(),
         source_by_ticker={"SPY": "fixture"},
+        primary_metadata=provider.metadata,
     )
     return path, engine, snapshot_id
 
@@ -495,6 +498,11 @@ def test_cli_integrates_with_locked_governance_repository(tmp_path, monkeypatch)
         dataset_snapshot_id=snapshot_id,
         universe_version="UV-001",
     )
+    from research.policy import policy_definition
+    from research.protocol import ResearchProtocol
+    repository.create_research_policy(policy_version="core-test", research_family="core_momentum_rotation", policy=policy_definition(protocol.to_dict()))
+    repository.approve_research_policy("core-test", approved_by="reviewer")
+    protocol = ResearchProtocol.from_dict(repository.bind_research_policy(protocol.to_dict(), "core-test"))
     monkeypatch.setattr(
         cli,
         "NestedExpandingAdmissionRunner",

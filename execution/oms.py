@@ -75,6 +75,17 @@ class OrderManagementSystem:
             return intent
         return self._intents[client_order_id]
 
+    def _verify_persisted_signal_source(self, decision_id: int) -> None:
+        from storage.repositories.signals import SignalRepository
+
+        if self.repository is None:
+            raise RuntimeError("Signal provenance requires a persistent execution repository.")
+        decision = SignalRepository(engine=self.repository.engine).get_decision(decision_id)
+        self.repository.verify_known_snapshot(
+            decision.dataset_snapshot_id,
+            known_at=datetime.fromisoformat(decision.generated_at),
+        )
+
     def create_drafts(
         self,
         decision: SignalDecision,
@@ -102,9 +113,10 @@ class OrderManagementSystem:
             assert_runtime_matches(self.config, manifest)
             if decision.runtime_hash != manifest.runtime_hash:
                 raise ValueError("Persistent orders require the frozen decision runtime identity.")
+            self._verify_persisted_signal_source(int(decision.decision_id))
         verified_at = verification.verified_at
         if verified_at.tzinfo is None:
-            verified_at = verified_at.replace(tzinfo=timezone.utc)
+            raise ValueError("Verification timestamp must include a UTC offset.")
         if execution_model == "REPLAY_OPEN":
             if verified_at.astimezone(decision.approval_deadline.tzinfo) >= decision.approval_deadline:
                 raise ValueError("REPLAY_OPEN approval deadline is 09:25 ET.")
@@ -120,7 +132,7 @@ class OrderManagementSystem:
             raise ValueError("Cash-account invariant failed: negative cash detected.")
         if account.buying_power > account.nav + 1e-6:
             raise ValueError("Cash-account invariant failed: leverage detected.")
-        if account.risk_state.upper() not in {"NORMAL", "WARNING", "DRIFT_REVIEW"}:
+        if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"} or account.risk_state.upper() not in {"NORMAL", "WARNING", "DRIFT_REVIEW", "DAILY_LOSS_HALTED", "DRAWDOWN_HALTED", "VALUATION_HALTED"}:
             raise ValueError("Halted paper accounts cannot create order drafts.")
 
         for ticker, weight in decision.target_weights.items():
@@ -128,8 +140,6 @@ class OrderManagementSystem:
                 continue
             if weight > self.config.max_asset_weight + 1e-9:
                 raise ValueError(f"{ticker} target exceeds the risky-asset maximum.")
-            if 1e-9 < weight < self.config.min_asset_weight - 1e-9:
-                raise ValueError(f"{ticker} target is below the risky-asset minimum.")
 
         for ticker, quote in quotes.items():
             finite_number(quote.bid, f"{ticker} bid", positive=True)
@@ -182,14 +192,15 @@ class OrderManagementSystem:
         }
         drafts: list[OrderIntent] = []
         warnings: list[str] = []
-        drift_review = account.risk_state.upper() == "DRIFT_REVIEW" or decision.risk_state.upper() == "DRIFT_REVIEW"
+        drift_review = (account.drift_state == "DRIFT_REVIEW" or account.risk_state.upper() in
+                        {"DRIFT_REVIEW", "DAILY_LOSS_HALTED", "DRAWDOWN_HALTED", "VALUATION_HALTED"}
+                        or decision.risk_state.upper() in {"DRIFT_REVIEW", "DAILY_LOSS_HALTED", "DRAWDOWN_HALTED", "VALUATION_HALTED"})
         for planned in plan.orders:
             ticker = planned.ticker
             dollar_delta = planned.quantity * planned.reference_price * (1 if planned.side == "BUY" else -1)
             if (
                 drift_review
                 and dollar_delta > 0.0
-                and ticker != self.config.cash_asset
             ):
                 warnings.append(f"BUY_BLOCKED_DRIFT_REVIEW:{ticker}")
                 continue
@@ -203,17 +214,8 @@ class OrderManagementSystem:
             order_type = "REPLAY_OPEN" if execution_model == "REPLAY_OPEN" else "LMT"
             if not self.broker.supports_fractional(ticker, order_type) and abs(quantity - round(quantity)) > 1e-8:
                 raise ValueError(f"Fractional {order_type} order is not supported for {ticker}.")
-            adv = float(median_daily_dollar_volume.get(ticker, 0.0))
-            if adv <= 0.0:
-                raise ValueError(f"Missing positive ADV for {ticker}.")
-            adv_fraction = abs(dollar_delta) / adv
-            if adv_fraction > self.config.maximum_order_adv:
-                raise ValueError(f"{ticker} order exceeds 1% ADV and is blocked.")
-            impact_bps = 0.0
-            if adv_fraction >= self.config.impact_model_adv_threshold:
-                impact_bps = self.config.impact_coefficient_bps * sqrt(
-                    adv_fraction / self.config.impact_model_adv_threshold
-                )
+            adv_fraction = planned.adv_fraction
+            impact_bps = planned.estimated_impact_bps
             limit_price = quote.mid
             if order_type == "LMT":
                 offset = 20.0 / 10_000.0
@@ -271,11 +273,19 @@ class OrderManagementSystem:
             raise ValueError("An identifiable human approver is required.")
         at = approved_at or datetime.now(timezone.utc)
         if at.tzinfo is None:
-            at = at.replace(tzinfo=timezone.utc)
+            raise ValueError("Approval timestamp must include a UTC offset.")
+        if intent.paper_cycle_id is not None or intent.liquidation_batch_id is not None:
+            if self.repository is None or not intent.account_before:
+                raise ValueError("Persistent batch approval requires its account baseline.")
+            deadline = datetime.combine(datetime.fromisoformat(str(intent.execution_session)).date(),
+                time.fromisoformat(self.config.approval_deadline_time_et), tzinfo=ZoneInfo("America/New_York"))
+            self.repository.approve_batch(str(intent.account_before["account_ref"]), approved_by=approved_by, at=at,
+                deadline=deadline, paper_cycle_id=intent.paper_cycle_id, liquidation_batch_id=intent.liquidation_batch_id)
+            return self.repository.get_intent(client_order_id)
         if intent.order_type in {"REPLAY_OPEN", "REPLAY_OPEN_LIQUIDATION"}:
             deadline = datetime.combine(
                 datetime.fromisoformat(str(intent.execution_session)).date(),
-                time(9, 25),
+                time.fromisoformat(self.config.approval_deadline_time_et),
                 tzinfo=ZoneInfo("America/New_York"),
             )
             if at.astimezone(ZoneInfo("America/New_York")) >= deadline:
@@ -312,6 +322,8 @@ class OrderManagementSystem:
 
             manifest = GovernanceRepository(engine=self.repository.engine).load_frozen_runtime(intent.strategy_version)
             assert_runtime_matches(self.config, manifest)
+            if intent.signal_decision_id is not None:
+                self._verify_persisted_signal_source(intent.signal_decision_id)
         if intent.environment == BrokerEnvironment.LIVE and self.config.strategy_version == "UNFROZEN":
             raise ValueError("An unfrozen strategy cannot submit a live order.")
         if intent.order_type != "REPLAY_OPEN":

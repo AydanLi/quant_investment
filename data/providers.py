@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from io import BytesIO, StringIO
 import os
+import time
 from typing import Mapping, Sequence
 from zipfile import ZipFile
 
@@ -36,6 +37,53 @@ class ProviderRateLimitError(ProviderError):
         super().__init__(
             f"{provider} rate limit reached; retry after the provider quota resets.{suffix}"
         )
+
+
+def _inclusive_yahoo_end(end: str | None) -> str | None:
+    return None if end is None else str((pd.Timestamp(end) + pd.Timedelta(days=1)).date())
+
+
+def _yahoo_with_retries(operation, *, description: str):
+    for attempt in range(3):
+        try:
+            result = operation()
+            if result.empty:
+                raise ProviderError(f"Yahoo {description} unavailable: empty history.")
+            return result
+        except Exception as exc:
+            if type(exc).__name__ == "YFRateLimitError":
+                raise ProviderRateLimitError("yahoo") from exc
+            if attempt == 2:
+                raise ProviderError(f"Yahoo {description} unavailable after 3 attempts: {exc}") from exc
+            time.sleep(0.1 * (2 ** attempt))
+    raise AssertionError("Retry loop must return or raise.")
+
+
+def _closed_interval(frame: pd.DataFrame, start, end) -> pd.DataFrame:
+    if frame.empty:
+        return frame
+    if start is not None:
+        frame = frame.loc[frame.index >= pd.Timestamp(start).tz_localize(None).normalize()]
+    if end is not None:
+        frame = frame.loc[frame.index <= pd.Timestamp(end).tz_localize(None).normalize()]
+    return frame
+
+
+def _get_with_retries(session, url: str, *, reserve_request=None, **kwargs):
+    """Retry temporary transport/5xx failures, counting every quota request."""
+    for attempt in range(3):
+        if reserve_request is not None:
+            reserve_request()
+        try:
+            response = session.get(url, **kwargs)
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            if attempt == 2:
+                raise ProviderError(f"Data source transport failed after 3 attempts: {url}") from exc
+        else:
+            if response.status_code < 500 or attempt == 2:
+                return response
+        time.sleep(0.1 * (2 ** attempt))
+    raise AssertionError("Retry loop must return or raise.")
 
 
 class MarketDataProvider(ABC):
@@ -105,18 +153,18 @@ class YahooMarketDataProvider(MarketDataProvider):
         return frame
 
     def fetch_bars(self, tickers, start, end):  # noqa: ANN001
-        data = yf.download(
+        data = _yahoo_with_retries(lambda: yf.download(
             tickers=list(tickers),
             start=start,
-            end=end,
+            end=_inclusive_yahoo_end(end),
             auto_adjust=False,
             actions=False,
             progress=False,
             group_by="ticker",
             threads=True,
-        )
+        ), description="bars")
         result = {
-            ticker: self._extract_ticker_frame(data, ticker)
+            ticker: _closed_interval(self._extract_ticker_frame(data, ticker), start, end)
             for ticker in tickers
         }
         return {ticker: frame for ticker, frame in result.items() if not frame.empty}
@@ -126,18 +174,17 @@ class YahooMarketDataProvider(MarketDataProvider):
         for ticker in tickers:
             if ticker.startswith("^"):
                 continue
-            try:
-                history = yf.Ticker(ticker).history(
-                    start=start,
-                    end=end,
-                    auto_adjust=False,
-                    actions=True,
-                )
-            except Exception as exc:  # provider boundary
-                raise ProviderError(f"Yahoo actions failed for {ticker}: {exc}") from exc
-            if history.empty:
-                continue
-            for session, value in history.get("Dividends", pd.Series(dtype=float)).items():
+            history = _yahoo_with_retries(lambda: yf.Ticker(ticker).history(
+                start=start, end=_inclusive_yahoo_end(end), auto_adjust=False,
+                actions=True, raise_errors=True,
+            ), description=f"actions for {ticker}")
+            history.index = pd.DatetimeIndex(history.index).tz_localize(None).normalize()
+            history = _closed_interval(history, start, end)
+            if not {"Dividends", "Stock Splits"}.issubset(history.columns):
+                raise ProviderError(f"Yahoo actions unavailable for {ticker}: required event columns are missing.")
+            distributions = history["Dividends"].fillna(0.)
+            distributions = distributions.add(history.get("Capital Gains", pd.Series(0., index=history.index)).fillna(0.), fill_value=0.)
+            for session, value in distributions.items():
                 if pd.notna(value) and float(value) != 0.0:
                     actions.append(
                         CorporateAction(ticker, session, "dividend", cash_amount=float(value), source=self.name)
@@ -188,10 +235,12 @@ class TiingoMarketDataProvider(MarketDataProvider):
         return max(self.hourly_request_limit - self._request_count, 0)
 
     def _get(self, url: str, **kwargs):  # noqa: ANN003, ANN201
+        return _get_with_retries(self.session, url, reserve_request=self._reserve_request, **kwargs)
+
+    def _reserve_request(self) -> None:
         if self.remaining_request_budget <= 0:
             raise ProviderRateLimitError(self.name, retry_after="next hourly reset")
         self._request_count += 1
-        return self.session.get(url, **kwargs)
 
     def fetch(self, tickers, start, end):  # noqa: ANN001
         unique_tickers = tuple(dict.fromkeys(str(ticker).upper() for ticker in tickers))
@@ -247,7 +296,7 @@ class TiingoMarketDataProvider(MarketDataProvider):
             frame["date"] = pd.to_datetime(frame["date"], utc=True).dt.tz_localize(None).dt.normalize()
             frame = frame.set_index("date").sort_index().rename(columns=_OHLCV_RENAME)
             columns = [name for name in ("Open", "High", "Low", "Close", "Volume") if name in frame]
-            result[ticker] = frame[columns].apply(pd.to_numeric, errors="coerce").dropna(how="all")
+            result[ticker] = _closed_interval(frame[columns].apply(pd.to_numeric, errors="coerce").dropna(how="all"), start, end)
         return result
 
     def fetch_actions(self, tickers, start, end):  # noqa: ANN001
@@ -256,7 +305,9 @@ class TiingoMarketDataProvider(MarketDataProvider):
             if ticker.startswith("^"):
                 continue
             for row in self._prices(ticker, start, end):
-                session = pd.Timestamp(row["date"])
+                session = pd.Timestamp(row["date"]).tz_localize(None).normalize()
+                if (start is not None and session < pd.Timestamp(start)) or (end is not None and session > pd.Timestamp(end)):
+                    continue
                 dividend = float(row.get("divCash") or 0.0)
                 split = float(row.get("splitFactor") or 1.0)
                 if dividend != 0.0:
@@ -321,7 +372,7 @@ class TiingoMarketDataProvider(MarketDataProvider):
     def _load_bulk_catalog(self) -> pd.DataFrame:
         if self._catalog_cache is not None:
             return self._catalog_cache
-        response = self.session.get(
+        response = _get_with_retries(self.session,
             self.bulk_metadata_url,
             timeout=self.timeout_seconds,
         )
@@ -361,7 +412,7 @@ class CboeVixProvider:
         self.timeout_seconds = timeout_seconds
 
     def fetch(self, start: str | None = None, end: str | None = None) -> pd.DataFrame:
-        response = self.session.get(self.history_url, timeout=self.timeout_seconds)
+        response = _get_with_retries(self.session, self.history_url, timeout=self.timeout_seconds)
         if response.status_code != 200:
             raise ProviderError(f"CBOE VIX history failed: HTTP {response.status_code}")
         frame = pd.read_csv(StringIO(response.text))
@@ -389,7 +440,7 @@ class FredVixProvider:
         self.timeout_seconds = timeout_seconds
 
     def fetch(self, start: str | None = None, end: str | None = None) -> pd.DataFrame:
-        response = self.session.get(self.csv_url, timeout=self.timeout_seconds)
+        response = _get_with_retries(self.session, self.csv_url, timeout=self.timeout_seconds)
         if response.status_code != 200:
             raise ProviderError(f"FRED VIXCLS failed: HTTP {response.status_code}")
         frame = pd.read_csv(StringIO(response.text))
@@ -419,7 +470,7 @@ class FredRiskFreeProvider:
         self.timeout_seconds = timeout_seconds
 
     def fetch_daily_returns(self, start: str | None = None, end: str | None = None) -> pd.Series:
-        response = self.session.get(self.csv_url, timeout=self.timeout_seconds)
+        response = _get_with_retries(self.session, self.csv_url, timeout=self.timeout_seconds)
         if response.status_code != 200:
             raise ProviderError(f"FRED DGS3MO failed: HTTP {response.status_code}")
         frame = pd.read_csv(StringIO(response.text))

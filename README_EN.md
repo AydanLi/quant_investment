@@ -8,8 +8,8 @@ research conclusion traceable to a code commit, immutable data snapshot, ETF
 universe version, preregistered parameters, cost assumptions, and execution
 records. If any critical evidence is missing, the system fails closed.
 
-> Current status (2026-09-22): the pre-change baseline passed 283 tests; see
-> [economic workflow remediation](docs/remediation_status_en.md) for this change's evidence.
+> Current status (2026-09-23): see the
+> [second remediation record](docs/remediation_round2_en.md) for the new evidence.
 > All five data snapshots remain `BLOCKED`, with 706
 > unresolved blocking issues in the latest snapshot. `UV-001` remains a
 > `draft`, and there are no strategy versions, admission runs, or local replay
@@ -25,6 +25,7 @@ records. If any critical evidence is missing, the system fails closed.
 | [Economic workflow remediation](docs/remediation_status_en.md) | Finding/change/test mapping, migration, and external gates |
 | [Architecture](quant_system_architecture_overview_en.md) | Data flow, governance state machines, storage model, and execution boundaries |
 | [Operations runbook](docs/upgrade_v3_runbook.md) | Data incidents, admission, local replay, halts, and recovery |
+| [Second remediation](docs/remediation_round2_en.md) | 48 dispositions, payment evidence, policy versions, account liquidation and regressions |
 | [Personal research operating profile](docs/personal_research_operating_profile.md) | Account, tax, data-source, alerting, and historical-universe constraints |
 | [Historical audit dated 2026-07-28](reports/quant_system_audit_2026-07-28.md) | Historical findings and corrections; not the current admission status |
 
@@ -124,7 +125,7 @@ Open Quant Dashboard.cmd
 
 The formal entry point is
 `streamlit_dashboard_db_v1_1_save_experiment.py`. Its defaults are sample
-covariance and a 35% cap on risky assets. `dynamic_factor` appears only when
+covariance and a 35% cap per risky asset. `dynamic_factor` appears only when
 the database contains a formal risk-model admission record bound to a frozen
 strategy. Daily and weekly experiments are always marked `exploratory_only`.
 
@@ -153,8 +154,9 @@ changes.
 
 ## Research Admission
 
-Run this workflow only after an actionable snapshot, a manually approved
-universe version, and a pre-freeze research protocol exist:
+Prepare this workflow only after an actionable snapshot and a manually approved
+universe exist. A template cannot authorize research: independently review and
+approve the concrete policy, then bind a new protocol to it:
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.approve_universe `
@@ -168,8 +170,17 @@ $commit = git rev-parse HEAD
   --universe-version <universe-version> `
   --output .runtime\core_protocol.json
 
+.\.venv\Scripts\python.exe -m scripts.research_policy create `
+  --version <policy-version> --protocol .runtime\core_protocol.json
+.\.venv\Scripts\python.exe -m scripts.research_policy approve `
+  --version <policy-version> --approved-by <operator>
+.\.venv\Scripts\python.exe -m scripts.create_research_protocol `
+  --version <protocol-version> --code-commit $commit `
+  --dataset-snapshot-id <snapshot-id> --universe-version <universe-version> `
+  --policy-version <policy-version> --output .runtime\core_protocol_approved.json
+
 .\.venv\Scripts\python.exe -m scripts.run_core_admission `
-  --protocol .runtime\core_protocol.json `
+  --protocol .runtime\core_protocol_approved.json `
   --strategy-version <strategy-version>
 ```
 
@@ -218,10 +229,9 @@ fractional-share routing.
 .\.venv\Scripts\python.exe -m alembic check
 ```
 
-The pre-change baseline on 2026-09-22 passed 283 tests. See
-[remediation and acceptance](docs/remediation_status_en.md) for this change's checks;
-the final full suite passed **368 tests**.
-The new migration is `6b2e1d9a4f30`; the readiness command reports the actual
+The measured baseline on 2026-09-23 passed 368 tests. See
+[second remediation and acceptance](docs/remediation_round2_en.md) for final validation.
+The new migration is `7c3f2a0b5e41`; the readiness command reports the actual
 schema and blockers. Earlier test results are not this change's acceptance evidence.
 
 ## Repository Layout

@@ -67,10 +67,11 @@ class PortfolioLedger:
         if self.settled_cash_balance < 0.:
             self.settled_cash_balance = 0.  # Floating-point dust, never financing.
 
-    def apply_corporate_actions(self, actions: Iterable[CorporateAction], session: object) -> None:
+    def apply_corporate_actions(self, actions: Iterable[CorporateAction], session: object,
+                                *, phase: str = "OPEN") -> None:
         current = replace(self.corporate_action_state, quantities=dict(self.quantities),
                           average_costs=dict(self.average_costs), settled_cash=self.settled_cash_balance)
-        result = apply_corporate_actions(current, actions, session)
+        result = apply_corporate_actions(current, actions, session, phase=phase)
         self.quantities = dict(result.quantities)
         self.average_costs = dict(result.average_costs)
         self.settled_cash_balance = result.settled_cash
@@ -83,7 +84,10 @@ class PortfolioLedger:
     @property
     def cash(self) -> float:
         """Spendable claim under the declared cash-account settlement policy."""
-        return float(self.settled_cash_balance + self.unsettled_cash)
+        session = self.corporate_action_state.last_session
+        restricted = (self.corporate_action_state.settled_cash
+                      - self.corporate_action_state.available_cash(session)) if session else 0.0
+        return float(self.settled_cash_balance - restricted + self.unsettled_cash)
 
     @property
     def dividend_receivable(self) -> float:
@@ -100,7 +104,7 @@ class PortfolioLedger:
                   for ticker, quantity in self.quantities.items() if quantity > 1e-12}
         # Both cash and receivables are non-market exposure. Sizing separately
         # uses cash only, so this reporting weight never creates buying power.
-        cash_weight = (self.cash + self.dividend_receivable) / nav
+        cash_weight = (self.settled_cash_balance + self.unsettled_cash + self.dividend_receivable) / nav
         if cash_weight > 1e-12:
             result[self.config.synthetic_cash_asset] = cash_weight
         return result

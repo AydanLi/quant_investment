@@ -12,7 +12,8 @@ from typing import Mapping
 import pandas as pd
 
 
-DATA_QUALITY_MODEL_VERSION = "raw_ohlcv_actions_v2"
+DATA_QUALITY_MODEL_VERSION = "raw_ohlcv_actions_v3"
+RAW_DATA_HASH_MODEL_VERSION = "canonical_daily_v2"
 
 
 class QualitySeverity(StrEnum):
@@ -41,6 +42,8 @@ class CorporateAction:
     payment_source: str | None = None
 
     def normalized(self) -> "CorporateAction":
+        if pd.isna(self.ex_date) or (self.payment_date is not None and pd.isna(self.payment_date)):
+            raise ValueError("Corporate action dates must be valid.")
         return CorporateAction(
             ticker=self.ticker.upper(),
             ex_date=pd.Timestamp(self.ex_date).tz_localize(None).normalize(),
@@ -129,6 +132,9 @@ class DataQualityDecision:
     reason: str
     decided_by: str
     decided_at: datetime
+    dependency_spec: Mapping[str, object] | None = None
+    dependency_hash: str | None = None
+    inherited_from_decision_id: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "source_snapshot_id", int(self.source_snapshot_id))
@@ -141,6 +147,14 @@ class DataQualityDecision:
         object.__setattr__(self, "disposition", DataQualityDisposition(self.disposition))
         object.__setattr__(self, "normalization", _freeze_json(self.normalization))
         object.__setattr__(self, "evidence", _freeze_json(self.evidence))
+        if self.dependency_spec is not None:
+            object.__setattr__(self, "dependency_spec", _freeze_json(self.dependency_spec))
+        if (self.dependency_spec is None) != (self.dependency_hash is None):
+            raise ValueError("Decision dependencies require both a specification and hash.")
+        if self.dependency_hash is not None and (
+            len(self.dependency_hash) != 64 or any(c not in "0123456789abcdef" for c in self.dependency_hash)
+        ):
+            raise ValueError("dependency_hash must be a SHA-256 hex digest.")
         decided_at = pd.Timestamp(self.decided_at)
         if decided_at.tzinfo is None:
             raise ValueError("Data quality decisions require a timezone-aware decided_at.")
@@ -246,6 +260,12 @@ class DataQualityDecision:
             "decided_by": self.decided_by.strip(),
             "decided_at": self.decided_at.isoformat(),
         }
+        # Omit absent new fields so old decisions retain their exact signed hash.
+        if self.dependency_spec is not None:
+            payload["dependency_spec_json"] = _thaw_json(self.dependency_spec)
+            payload["dependency_hash"] = self.dependency_hash
+        if self.inherited_from_decision_id is not None:
+            payload["inherited_from_decision_id"] = self.inherited_from_decision_id
         if include_hash:
             payload["decision_hash"] = self.decision_hash
         return payload
@@ -269,6 +289,9 @@ class DataQualityDecision:
             reason=str(row["reason"]),
             decided_by=str(row["decided_by"]),
             decided_at=decided_at.to_pydatetime(),
+            dependency_spec=row.get("dependency_spec_json"),
+            dependency_hash=row.get("dependency_hash"),
+            inherited_from_decision_id=row.get("inherited_from_decision_id"),
         )
 
 
@@ -287,6 +310,7 @@ class DataQualityReport:
     decision_set_hash: str | None = None
     adjudicated_issue_fingerprints: tuple[str, ...] = field(default_factory=tuple)
     quality_model_version: str | None = None
+    raw_hash_model: str | None = None
 
     @property
     def actionable(self) -> bool:
@@ -324,6 +348,7 @@ class DataQualityReport:
             "source_snapshot_id": self.source_snapshot_id,
             "decision_set_hash": self.decision_set_hash,
             "quality_model_version": self.quality_model_version,
+            "raw_hash_model": self.raw_hash_model,
             "adjudicated_issue_fingerprints": list(
                 self.adjudicated_issue_fingerprints
             ),
@@ -393,6 +418,7 @@ class DataQualityReport:
                 None if payload.get("quality_model_version") is None
                 else str(payload["quality_model_version"])
             ),
+            raw_hash_model=payload.get("raw_hash_model"),
         )
 
 

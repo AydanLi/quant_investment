@@ -224,7 +224,7 @@ def _jsonable(value: object) -> object:
 
 def main() -> None:
     from research.risk_admission import build_risk_protocol, run_risk_admission
-    from research.runtime import canonical_hash
+    from research.runtime import protocol_hash
     from scripts.run_core_admission import load_immutable_snapshot
 
     parser = argparse.ArgumentParser(description="Evaluate a risk extension against untouched post-core evidence.")
@@ -233,6 +233,8 @@ def main() -> None:
     parser.add_argument("--candidate-version", help="New child version; never edits the parent")
     parser.add_argument("--database", default="quant_research.db")
     parser.add_argument("--holdout-start", required=True)
+    parser.add_argument("--policy-version", help="Previously approved risk research policy")
+    parser.add_argument("--write-protocol", type=Path, help="Write an unapproved policy template and exit before evaluation")
     parser.add_argument("--diagnostic-only", action="store_true")
     args = parser.parse_args()
     engine = create_db_engine(_database_url(args.database))
@@ -254,6 +256,15 @@ def main() -> None:
         parser.error("The child version must differ from the frozen parent.")
     protocol = build_risk_protocol(parent, dataset_snapshot_id=args.snapshot_id,
                                    holdout_start=args.holdout_start)
+    if args.write_protocol:
+        if args.write_protocol.exists():
+            raise ValueError("Protocol template path already exists.")
+        args.write_protocol.write_text(json.dumps(protocol, indent=2), encoding="utf-8")
+        print("Wrote research policy template; no holdout was evaluated.")
+        return
+    if not args.policy_version:
+        parser.error("Formal risk research requires --policy-version approved before the attempt.")
+    protocol = governance.bind_research_policy(protocol, args.policy_version)
     run_id = None
     if not args.diagnostic_only:
         governance.create_strategy_version(
@@ -263,7 +274,7 @@ def main() -> None:
         )
         run_id = governance.start_admission(
             strategy_version=child, methodology="nested_risk_extension_v1",
-            protocol_hash=canonical_hash(protocol),
+            protocol_hash=protocol_hash(protocol),
             results={"parent_runtime_hash": parent.runtime_hash,
                      "evidence_role": "post_core_holdout"},
         )

@@ -17,7 +17,9 @@ def _excess_returns(
         if not np.isfinite(aligned).all():
             raise ValueError("Risk-free returns must cover every return observation.")
         return ret - aligned
-    return ret - float(rf) / periods_per_year
+    if not np.isfinite(rf) or float(rf) <= -1 or periods_per_year <= 0:
+        raise ValueError("Annual risk-free rate must be finite and above -100%.")
+    return ret - ((1. + float(rf)) ** (1. / periods_per_year) - 1.)
 
 
 def annualized_volatility(returns: pd.Series, periods_per_year: int = 252) -> float:
@@ -63,7 +65,7 @@ def sortino_ratio(
     negative observations.
     """
     excess = _excess_returns(returns, rf, periods_per_year)
-    if excess.empty:
+    if len(excess) < 2:
         return np.nan
     downside = np.minimum(excess.to_numpy(dtype=float), 0.0)
     downside_deviation = float(np.sqrt(np.mean(np.square(downside))))
@@ -77,6 +79,8 @@ def cagr(equity_curve: pd.Series, periods_per_year: int = 252) -> float:
     curve = equity_curve.dropna()
     if len(curve) < 2:
         return np.nan
+    if not np.isfinite(curve).all() or (curve <= 0).any():
+        raise ValueError("CAGR requires finite, positive equity.")
     total_return = curve.iloc[-1] / curve.iloc[0]
     if isinstance(curve.index, pd.DatetimeIndex):
         elapsed_days = (curve.index[-1] - curve.index[0]).total_seconds() / 86_400

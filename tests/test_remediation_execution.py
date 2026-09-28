@@ -118,7 +118,14 @@ def test_dividend_is_receivable_before_payment_and_journal_is_idempotent():
     restarted = ExecutionRepository(engine=engine)
     for _ in range(2):
         paid = restarted.process_corporate_actions("audit", actions=[action], session="2026-08-04", at=datetime(2026, 8, 4, 9, tzinfo=ET))
-    assert paid.dividend_receivable == 0
+    assert paid.dividend_receivable == 100
+    assert paid.available_cash == 0
+    closed = restarted.process_corporate_actions("audit", actions=[action], session="2026-08-04",
+        at=datetime(2026, 8, 4, 21, tzinfo=ET), phase="CLOSE")
+    assert closed.dividend_receivable == 0
+    assert closed.available_cash == 0
+    paid = restarted.process_corporate_actions("audit", actions=[action], session="2026-08-05",
+        at=datetime(2026, 8, 5, 9, tzinfo=ET))
     assert paid.available_cash == 100
     with engine.connect() as conn:
         phases = conn.execute(select(paper_account_actions.c.phase)).scalars().all()
@@ -200,7 +207,7 @@ def _submitted_fill(repo):
     at = datetime(2026, 8, 3, 9, 31, tzinfo=ET)
     intent = OrderIntent("cas-fill", BrokerEnvironment.PAPER, "SV-001", "2026-07-31",
         "SPY", Side.SELL, 10, 100, Quote("SPY", 100, 100, at), .001, 0,
-        state=OrderState.SUBMITTED, created_at=at)
+        state=OrderState.SUBMITTED, created_at=at, account_id=1)
     order_id = repo.save_intent(intent)
     fill = ExecutionFill("cas-fill", "cas-execution", at, 10, 100, 1, 0, "2026-08-04")
     return order_id, fill
@@ -263,7 +270,7 @@ def test_formal_close_requires_observed_raw_close_and_is_immutable():
         recorded_at=datetime(2026, 8, 3, 21, tzinfo=ET), source_snapshot_id=snapshot_id)
     first = repo.record_session_close("audit", **args)
     assert repo.record_session_close("audit", **args) == first
-    assert repo.get_account("audit").version == before.version + 1
+    assert repo.get_account("audit").version == before.version + 2
 
 
 def test_no_order_baseline_does_not_reapply_prior_company_actions():
@@ -273,7 +280,7 @@ def test_no_order_baseline_does_not_reapply_prior_company_actions():
     engine, repo = _risk_repo(diversified=True)
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit",
                        notifier=lambda *_: "test")
-    stored = cycle.persist_decision(_decision(), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET))
+    stored = cycle.persist_decision(_decision(repo.get_account("audit")), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET))
     actions = [
         CorporateAction("BIL", pd.Timestamp("2026-08-03"), "split", split_factor=2),
         CorporateAction("SPY", pd.Timestamp("2026-08-03"), "dividend", cash_amount=1,
@@ -285,10 +292,10 @@ def test_no_order_baseline_does_not_reapply_prior_company_actions():
     account = _mark(repo, "2026-08-03", 9, marks)
     repo.save_draft_batch([], account=account, paper_cycle_id=stored.paper_cycle_id)
     repo.process_corporate_actions("audit", actions=actions, session="2026-08-04",
-        at=datetime(2026, 8, 4, 9, tzinfo=ET))
-    actual = _mark(repo, "2026-08-04", 9, marks)
+        at=datetime(2026, 8, 4, 21, tzinfo=ET), phase="CLOSE")
+    actual = _mark(repo, "2026-08-04", 21, marks)
     expected = repo.expected_account_from_cycle(account_ref="audit", paper_cycle_id=stored.paper_cycle_id,
-        mark_prices=marks, at=datetime(2026, 8, 4, 10, tzinfo=ET))
+        mark_prices=marks, at=datetime(2026, 8, 4, 21, tzinfo=ET))
     assert expected.positions == actual.positions
     assert expected.settled_cash == actual.settled_cash == 35
     assert expected.dividend_receivable == actual.dividend_receivable == 0

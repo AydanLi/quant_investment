@@ -101,6 +101,8 @@ def _validate_and_align(
         )
         if numeric.isna().any().any():
             raise ValueError(f"{label} contains non-numeric or missing values.")
+        if not np.isfinite(numeric.to_numpy(dtype=float)).all():
+            raise ValueError(f"{label} requires finite returns, NAV, turnover, and costs.")
         if (numeric["daily_return"] <= -1.0).any():
             raise ValueError(f"{label} contains a return at or below -100%.")
         if (
@@ -359,10 +361,12 @@ def evaluate_monte_carlo_robustness(
     perturbation_passes = {
         label: _variant_passes(result)
         for label, result in block_perturbations.items()
+        if result.block_length != main_result.block_length
     }
     start_passes = {
         label: _variant_passes(result)
         for label, result in start_date_results.items()
+        if result.summary["source_totals"].get("dates") != source.get("dates")
     }
     perturbation_pass_rate = (
         sum(perturbation_passes.values()) / len(perturbation_passes)
@@ -375,7 +379,7 @@ def evaluate_monte_carlo_robustness(
         else 0.0
     )
     gates = {
-        "median_oos_sharpe": (
+        "median_sample_sharpe": (
             paired["sharpe_improvement"]["median"]
             >= thresholds.minimum_median_sharpe_improvement
         ),
@@ -406,6 +410,9 @@ def evaluate_monte_carlo_robustness(
         "admitted_as_trading_model": False,
         "affects_weights": False,
         "signal_independence": "not_applicable_no_signal",
+        "evidence_role": "CONDITIONAL_HISTORICAL_RESAMPLING",
+        "source_dates": source.get("dates"),
+        "main_result_excluded_from_sensitivity": True,
         "thresholds": asdict(thresholds),
         "gates": gates,
         "block_length_pass_rate": perturbation_pass_rate,

@@ -28,6 +28,10 @@ class MonteCarloMonitorResult:
     warnings: tuple[str, ...]
     status: str
     affects_weights: bool = False
+    seed: int = 0
+    sample_start: str = ""
+    sample_end: str = ""
+    evidence_role: str = "CONDITIONAL_HISTORICAL_RESAMPLING"
 
 
 def _normalized_portfolio(
@@ -198,7 +202,7 @@ def build_monte_carlo_monitor(
     if len(frame) < 252:
         warnings.append("历史数据少于252个交易日，年度尾部估计可信度有限。")
     if probability_of_loss >= 0.25:
-        warnings.append(f"未来{horizon}日模拟亏损概率达到 {probability_of_loss:.1%}。")
+        warnings.append(f"历史重采样的{horizon}日条件亏损比例达到 {probability_of_loss:.1%}。")
     if tail_max_drawdown <= -0.20:
         warnings.append(f"5%尾部路径最大回撤达到 {tail_max_drawdown:.1%}。")
     if median_total_return <= 0.0:
@@ -228,4 +232,7 @@ def build_monte_carlo_monitor(
         warnings=tuple(warnings),
         status="watch" if warnings else "normal",
         affects_weights=False,
+        seed=seed,
+        sample_start=str(frame.index[0].date()),
+        sample_end=str(frame.index[-1].date()),
     )

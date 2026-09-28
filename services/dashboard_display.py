@@ -4,6 +4,45 @@ import pandas as pd
 import numpy as np
 
 from data.calendar import NyseCalendar
+from utils.metrics import annualized_volatility, cagr, max_drawdown, sharpe_ratio, sortino_ratio
+
+
+def evidence_period_metrics(portfolio: pd.DataFrame, *, opening_nav: float,
+                            research_cutoff: str | None = None,
+                            evidence_role: str | None = None) -> pd.DataFrame:
+    """Recompute each evidence segment including its own opening NAV.
+
+    A date after research is a necessary, not sufficient, independence condition.
+    These displayed Sharpe/Sortino statistics explicitly use zero RF.
+    """
+    frame = portfolio.copy()
+    data_role = evidence_role or portfolio.attrs.get("evidence_role", "UNCLASSIFIED_FULL_SAMPLE")
+    if "date" in frame:
+        frame = frame.set_index("date")
+    frame.index = pd.to_datetime(frame.index)
+    if frame.empty or not frame.index.is_unique or not frame.index.is_monotonic_increasing:
+        raise ValueError("Evidence periods require unique increasing portfolio sessions.")
+    if not np.isfinite(opening_nav) or opening_nav <= 0:
+        raise ValueError("Evidence periods require known positive opening NAV.")
+    cutoff = None if not research_cutoff else pd.Timestamp(research_cutoff)
+    groups = [("UNCLASSIFIED_FULL_SAMPLE", frame)] if cutoff is None else [
+        ("DEVELOPMENT_SAMPLE", frame.loc[frame.index <= cutoff]),
+        ("POST_RESEARCH_SAMPLE", frame.loc[frame.index > cutoff]),
+    ]
+    rows = []
+    for role, period in groups:
+        if period.empty:
+            continue
+        prior = frame.loc[frame.index < period.index[0], "equity"]
+        initial = opening_nav if prior.empty else float(prior.iloc[-1])
+        equity = pd.concat([pd.Series([initial], index=[NyseCalendar().previous_session(period.index[0])]), period["equity"]])
+        returns = period["daily_return"]
+        rows.append({"Evidence Role": role, "Data Evidence Role": data_role, "Period Start": str(period.index[0].date()),
+                     "Period End": str(period.index[-1].date()), "Observations": len(period),
+                     "Total Return": float(equity.iloc[-1] / initial - 1.), "CAGR": cagr(equity),
+                     "Sharpe (rf=0)": sharpe_ratio(returns), "Sortino (rf=0)": sortino_ratio(returns),
+                     "Annual Vol": annualized_volatility(returns), "Max Drawdown": max_drawdown(equity)})
+    return pd.DataFrame(rows)
 
 
 def runtime_is_verified(value: object) -> bool:

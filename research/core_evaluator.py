@@ -19,7 +19,20 @@ METRIC_POLICY = {
     "selection_sharpe": "sqrt(252) * mean(daily portfolio return - BIL return) / sample_std(excess return)",
     "risk_free_input": "observed BIL return, not the dashboard FRED risk-free series; zero additional rate after subtraction",
     "max_drawdown": "peak-to-trough NAV including initial capital before the first evaluated session",
+    "initialization": "cash account; only a legal preceding month-end signal executes on the first session",
+    "weight_policy": "raw risky normalization -> 10% filter -> defensive cash -> 35% cap -> volatility scale; no re-expansion",
+    "sample_covariance": "last 60 sessions, at least 20 common observations, finite symmetric PSD covariance",
+    "high_water": "initial capital and official closes only; drawdown checked at every open and close valuation",
 }
+
+
+def dataset_evidence_role(data: Mapping[str, pd.DataFrame]) -> str:
+    for frame in data.values():
+        metadata = frame.attrs.get("security_metadata", {})
+        restatement = metadata.get("research_restatement", {})
+        if restatement.get("use_scope") == "research_only" or restatement.get("role") == "RESTATED_RESEARCH":
+            return "RESTATED_RESEARCH"
+    return "IMMUTABLE_PROVIDER_HISTORY"
 
 
 class CoreStrategyEvaluator:
@@ -72,6 +85,9 @@ def evaluate_config_path(
         data[ticker] = data[ticker][~data[ticker].index.duplicated(keep="last")]
         if actions_declared:
             data[ticker].attrs["corporate_actions"] = tuple(ticker_actions.values())
+        for source in (training.get(ticker), validation.get(ticker)):
+            if source is not None and "security_metadata" in source.attrs:
+                data[ticker].attrs["security_metadata"] = dict(source.attrs["security_metadata"])
     engineer = FeatureEngineer(data, config)
     prices = engineer.make_price_frame()
     opens = engineer.make_open_frame().reindex(prices.index)
@@ -110,6 +126,7 @@ def evaluate_config_path(
         )
     portfolio = portfolio.copy()
     portfolio["benchmark_return"] = bil_returns
+    portfolio.attrs["evidence_role"] = dataset_evidence_role(data)
     return {**result, "portfolio": portfolio,
             "metrics": path_metrics(portfolio, config)}
 

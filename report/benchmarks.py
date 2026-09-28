@@ -15,6 +15,7 @@ def build_benchmark_returns(prices: pd.DataFrame) -> dict[str, pd.Series]:
     if {"SPY", "IEF"}.issubset(returns.columns):
         pair = returns[["SPY", "IEF"]].dropna()
         calendar = NyseCalendar()
+        month_ends = set(calendar.rebalance_sessions(pair.index, "M"))
         weights = {"SPY": 0.60, "IEF": 0.40}
         values: dict[pd.Timestamp, float] = {}
         for session, row in pair.iterrows():
@@ -24,7 +25,7 @@ def build_benchmark_returns(prices: pd.DataFrame) -> dict[str, pd.Series]:
             gross_ief = weights["IEF"] * (1.0 + float(row["IEF"]))
             total = gross_spy + gross_ief
             weights = {"SPY": gross_spy / total, "IEF": gross_ief / total}
-            if calendar.is_month_end_session(session):
+            if session in month_ends:
                 weights = {"SPY": 0.60, "IEF": 0.40}
         result["60/40 SPY/IEF"] = pd.Series(values, name="60/40 SPY/IEF")
     return result

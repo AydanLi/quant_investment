@@ -7,12 +7,13 @@ from sqlalchemy import func, select
 
 from config.settings import Config
 from data.models import DATA_QUALITY_MODEL_VERSION
-from research.runtime import build_runtime_manifest, capture_code_identity, canonical_hash, config_payload
+from research.runtime import build_runtime_manifest, capture_code_identity, protocol_hash, config_payload
 from config.universe import EligibilityRules, INITIAL_ETF_UNIVERSE, UniverseVersion
 from execution.models import (
     BrokerEnvironment,
     ExecutionFill,
     OrderIntent,
+    OrderState,
     Quote,
     Side,
 )
@@ -37,6 +38,16 @@ def _engine():
     engine = create_db_engine("sqlite:///:memory:")
     create_all(engine)
     return engine
+
+
+def _approved_protocol(repository, snapshot_id):
+    from research.protocol import build_protocol
+    from research.policy import policy_definition
+    protocol = build_protocol(protocol_version="governance-test", code_commit=capture_code_identity()["code_commit"],
+        dataset_snapshot_id=snapshot_id, universe_version="UV-001", base_config=Config(strategy_version="SV-001")).to_dict()
+    repository.create_research_policy(policy_version="P-GOV", research_family="core_momentum_rotation", policy=policy_definition(protocol))
+    repository.approve_research_policy("P-GOV", approved_by="reviewer")
+    return repository.bind_research_policy(protocol, "P-GOV")
 
 
 def _strategy_draft(engine):
@@ -79,7 +90,7 @@ def _strategy_draft(engine):
     repository.create_strategy_version(
         version="SV-001",
         universe_version="UV-001",
-        protocol={"hash": "one", "base_config": config_payload(Config(strategy_version="SV-001"))},
+        protocol=_approved_protocol(repository, snapshot_id),
         dataset_snapshot_id=snapshot_id,
         code_commit=capture_code_identity()["code_commit"],
     )
@@ -87,40 +98,25 @@ def _strategy_draft(engine):
 
 
 def _admit_and_freeze(repository):
+    from tests.test_core_admission_cli import _result
+    from research.protocol import ResearchProtocol, apply_candidate
+    from research.admission_service import build_nested_admission_payload
     with repository.engine.connect() as connection:
-        strategy = connection.execute(select(strategy_versions).where(
-            strategy_versions.c.version == "SV-001")).mappings().one()
-    manifest = build_runtime_manifest(
-        Config(strategy_version="SV-001"), code_identity=capture_code_identity(),
-        research_cutoff="2026-07-17", dataset_snapshot_id=int(strategy["dataset_snapshot_id"]),
-        protocol_hash=canonical_hash(strategy["protocol_json"]),
-    )
-    admission_id = repository.start_admission(
-        strategy_version="SV-001",
-        methodology="nested_expanding_v3",
-    )
-    for index in range(135):
-        repository.save_admission_trial(
-            admission_id,
-            stage="final_selection_summary",
-            fold_key="aggregate",
-            label=f"candidate-{index:03d}",
-            parameters={"index": index},
-            folds=[],
-            status="evaluated",
-            score=float(index),
-        )
-    repository.finish_admission(
-        admission_id,
-        status="admitted",
-        results={
-            "selection_uses_future_holdout": False,
-            "admitted": True,
-            "gates": {"historical": True},
-            "runtime_manifest": manifest.to_dict(),
-            "runtime_hash": manifest.runtime_hash,
-        },
-    )
+        strategy = connection.execute(select(strategy_versions).where(strategy_versions.c.version == "SV-001")).mappings().one()
+    protocol = ResearchProtocol.from_dict(strategy["protocol_json"])
+    result = _result(protocol)
+    selected = next(item for item in protocol.candidates if item.label == result["final_selected_label"])
+    manifest = build_runtime_manifest(apply_candidate(protocol.make_base_config(), selected),
+        code_identity=capture_code_identity(), research_cutoff="2026-07-17",
+        dataset_snapshot_id=int(strategy["dataset_snapshot_id"]), protocol_hash=protocol.content_hash, selected_label=selected.label)
+    result.update(runtime_manifest=manifest.to_dict(), runtime_hash=manifest.runtime_hash)
+    payload, trials, admitted = build_nested_admission_payload(result=result, protocol=protocol)
+    assert admitted
+    admission_id = repository.start_admission(strategy_version="SV-001", methodology="nested_expanding_v3")
+    for trial in trials:
+        repository.save_admission_trial(admission_id, stage="final_selection_summary", fold_key="aggregate",
+            label=trial["label"], parameters=trial["parameters"], folds=trial["folds"], status=trial["status"], score=trial["score"])
+    repository.finish_admission(admission_id, status="admitted", results=payload)
     repository.freeze_strategy_version("SV-001", admission_run_id=admission_id, approved_by="reviewer")
     return admission_id
 
@@ -186,7 +182,7 @@ def test_universe_strategy_and_admission_lifecycle_is_fail_closed():
     repository.create_strategy_version(
         version="SV-001",
         universe_version="UV-001",
-        protocol={"hash": "one", "base_config": config_payload(Config(strategy_version="SV-001"))},
+        protocol=_approved_protocol(repository, snapshot_id),
         dataset_snapshot_id=snapshot_id,
         code_commit=capture_code_identity()["code_commit"],
     )
@@ -300,7 +296,7 @@ def test_experiment_admissibility_is_derived_from_governed_references():
 
     run_id = repository.save_run(
         scenario_name="governed",
-        config=Config(strategy_version="SV-001"),
+        config=governance.load_frozen_runtime("SV-001").to_config(),
         summary=pd.Series({"Start Equity": 10_000.0, "End Equity": 10_100.0}),
         latest_signal={"date": "2026-07-17", "regime": "neutral"},
         dataset_snapshot_id=snapshot_id,
@@ -398,6 +394,7 @@ def test_execution_repository_is_environment_scoped_and_fill_idempotent():
         arrival_quote=quote,
         adv_fraction=0.0001,
         estimated_impact_bps=0.0,
+        state=OrderState.SUBMITTED,
         created_at=NOW,
     )
     intent_id = repository.save_intent(intent)

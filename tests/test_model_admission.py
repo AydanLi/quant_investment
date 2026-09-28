@@ -63,6 +63,8 @@ def test_admission_requires_every_gate_and_accepts_robust_candidate():
         },
     )
 
-    assert result["admitted"] is True
+    assert result["admitted"] is False
+    assert result["diagnostic_gates_passed"] is True
+    assert result["evidence_role"] == "conditional_period_diagnostic"
     assert all(result["gates"].values())
     assert result["window_win_rate"] == 1.0

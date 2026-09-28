@@ -121,10 +121,8 @@ def walk_forward_comparisons(
         comparison = compare_period(baseline, candidate, test_start, test_end)
         comparison.update(
             {
-                "training_start": str(
-                    (test_start - pd.DateOffset(years=training_years)).date()
-                ),
-                "training_end": str((test_start - pd.Timedelta(days=1)).date()),
+                "methodology": "calendar_period_diagnostic",
+                "independent_oos": False,
                 "test_year": test_year,
             }
         )
@@ -283,10 +281,12 @@ def evaluate_admission(
     }
 
     return {
-        "admitted": all(gates.values()),
+        "admitted": False,
+        "diagnostic_gates_passed": all(gates.values()),
+        "evidence_role": "conditional_period_diagnostic",
         "thresholds": asdict(thresholds),
         "gates": gates,
-        "overall_oos": overall,
+        "comparison_period": overall,
         "window_win_rate": window_win_rate,
         "walk_forward_folds": folds,
         "parameter_robustness": parameter_results,

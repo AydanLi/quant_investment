@@ -22,6 +22,7 @@ from storage.schema import (
     dataset_snapshots,
     dataset_snapshot_bars,
     execution_fills,
+    execution_batch_events,
     order_intents,
     parameter_trials,
     paper_accounts,
@@ -104,6 +105,16 @@ def _engine():
     manifest = _test_runtime()
     engine = create_db_engine("sqlite:///:memory:")
     create_all(engine)
+    from research.protocol import build_protocol
+    from research.policy import policy_definition
+    from storage.repositories.governance import GovernanceRepository
+    protocol = build_protocol(protocol_version="paper-test", code_commit="fixture", dataset_snapshot_id=1,
+        universe_version="UV-001", base_config=Config(strategy_version="SV-001")).to_dict()
+    protocol["candidates"] = [{**protocol["candidates"][0], "label": "candidate-000"}]
+    governance = GovernanceRepository(engine=engine)
+    governance.create_research_policy(policy_version="paper-policy", research_family="core_momentum_rotation", policy=policy_definition(protocol))
+    governance.approve_research_policy("paper-policy", approved_by="policy-reviewer")
+    protocol = governance.bind_research_policy(protocol, "paper-policy")
     with engine.begin() as conn:
         conn.execute(
             dataset_snapshots.insert().values(
@@ -155,7 +166,8 @@ def _engine():
                 approved_at=datetime(2026, 7, 29, 13, 0, tzinfo=ET),
                 universe_version="UV-001",
                 dataset_snapshot_id=1,
-                protocol_json={"name": "paper-test", "candidate_count": 1},
+                protocol_json=protocol,
+                research_policy_version="paper-policy",
                 local_sim_start=datetime(2026, 7, 29, 14, 0, tzinfo=ET),
             )
         )
@@ -188,10 +200,14 @@ def _engine():
     return engine
 
 
-def _decision() -> SignalDecision:
+def _decision(account=None) -> SignalDecision:
     return SignalDecision(
         strategy_version="SV-001",
         runtime_hash=_test_runtime().runtime_hash,
+        account_ref=account.account_ref if account else "local-paper",
+        account_version=account.version if account else 3,
+        account_captured_at=account.captured_at.isoformat() if account else "2026-07-31T20:00:00-04:00",
+        account_nav=account.nav if account else 10000.,
         universe_version="UV-001",
         dataset_snapshot_id=1,
         signal_session="2026-07-31",
@@ -223,9 +239,12 @@ def _execution_snapshot(engine, session, prices):
             status="TRUSTED", quality_json=_quality_payload(session, content_hash=content_hash),
         )).inserted_primary_key[0])
         if prices:
+            import pandas as pd
+            from data.calendar import NyseCalendar
+            history = NyseCalendar().schedule(pd.Timestamp(session) - pd.Timedelta(days=120), session).index[-61:]
             conn.execute(dataset_snapshot_bars.insert(), [dict(snapshot_id=snapshot_id, ticker=ticker,
-                date=session, role="primary", source="tiingo", open=price, high=price,
-                low=price, close=price, volume=1000000) for ticker, price in prices.items()])
+                date=str(date.date()), role="primary", source="tiingo", open=price, high=price,
+                low=price, close=price, volume=1000000) for ticker, price in prices.items() for date in history])
     return snapshot_id
 
 
@@ -248,6 +267,14 @@ def _materialize_liquidation_open(cycle, decision_id, **kwargs):
 def _value_account(cycle, **kwargs):
     snapshot_id = _execution_snapshot(cycle.execution.engine, kwargs["valuation_session"], kwargs["prices"])
     return cycle.value_account(source_snapshot_id=snapshot_id, **kwargs)
+
+
+def _initialize_fixture_account(engine):
+    from storage.repositories.execution import ExecutionRepository
+    repo = ExecutionRepository(engine=engine)
+    repo.initialize_account(account_ref="local-paper", strategy_version="SV-001", initial_cash=10000,
+        at=datetime(2026, 7, 31, 15, tzinfo=ET))
+    repo.record_session_close("local-paper", session="2026-07-31", prices={}, recorded_at=datetime(2026, 7, 31, 20, tzinfo=ET))
 
 
 def _prepare_cycle(engine, *, notifier=lambda _message, _title: "request-id"):
@@ -317,13 +344,12 @@ def _trigger_drawdown(engine):
         approved_by="operator",
         approved_at=datetime(2026, 8, 3, 9, 24, tzinfo=ET),
     )
-    halted = _materialize_open(cycle,
-        decision_id,
-        open_prices={"SPY": 80.0, "BIL": 100.0},
-        published_at=datetime(2026, 8, 3, 9, 31, tzinfo=ET),
-    )
-    assert halted.status == PaperCycleStatus.HALTED
-    assert halted.account.risk_state == "DRAWDOWN_HALTED"
+    prices = {"SPY": 80.0, "BIL": 100.0}
+    snapshot_id = _execution_snapshot(engine, "2026-08-03", prices)
+    halted = cycle.value_account(decision_id=decision_id, prices=prices,
+        valuation_session="2026-08-03", at=datetime(2026, 8, 3, 21, tzinfo=ET), source_snapshot_id=snapshot_id)
+    cycle.record_close(session="2026-08-03", prices=prices, at=datetime(2026, 8, 3, 21, tzinfo=ET), source_snapshot_id=snapshot_id)
+    assert halted.risk_state == "DRAWDOWN_HALTED"
     return cycle, decision_id
 
 
@@ -401,7 +427,7 @@ def test_event_replay_reconciliation_detects_persisted_account_drift_after_resta
                 risk_incidents.c.code == "PAPER_RECONCILIATION_LOCK"
             )
         ).mappings().one()
-        assert incident["notification_status"] == "SENT"
+        assert incident["notification_status"] == "PENDING"
 
 
 def test_late_approval_is_missed_and_notification_retries_without_duplication():
@@ -437,7 +463,12 @@ def test_late_approval_is_missed_and_notification_retries_without_duplication():
             approved_by="operator",
             approved_at=datetime(2026, 8, 3, 9, 25, tzinfo=ET),
         )
+    assert sender_calls == []
+    assert list(cycle.flush_notifications().values()) == ["FAILED"]
     assert sender_calls == [1]
+    assert cycle.flush_notifications() == {}
+    with engine.begin() as conn:
+        conn.execute(risk_incidents.update().values(notification_next_attempt_at=datetime(2026, 1, 1)))
 
     restarted = PaperCycle(
         Config(strategy_version="SV-001"),
@@ -571,6 +602,8 @@ def test_drawdown_recovery_waits_until_next_month_end_and_resets_high_water():
         )
     cycle.execution.record_session_close("local-paper", session="2026-08-28", prices={},
         recorded_at=datetime(2026, 8, 28, 20, tzinfo=ET))
+    cycle.record_close(session="2026-08-31", prices={}, at=datetime(2026, 8, 31, 20, 30, tzinfo=ET),
+        source_snapshot_id=_execution_snapshot(engine, "2026-08-31", {}))
     reconciliation = cycle.reconcile_halted_account(decision_id, prices={},
         at=datetime(2026, 8, 31, 20, 30, tzinfo=ET),
         source_snapshot_id=_execution_snapshot(engine, "2026-08-31", {}))
@@ -653,8 +686,8 @@ def test_halted_cross_day_retry_reuses_liquidation_and_missed_requires_explicit_
             "2026-08-05",
         }
         assert conn.execute(
-            select(func.count()).select_from(risk_incidents).where(
-                risk_incidents.c.code == "PAPER_LIQUIDATION_REDRAFTED"
+            select(func.count()).select_from(execution_batch_events).where(
+                execution_batch_events.c.operation == "REDRAFT"
             )
         ).scalar_one() == 1
 
@@ -762,10 +795,10 @@ def test_daily_loss_halt_persists_without_automatic_liquidation_or_completion():
         open_prices={"SPY": 94.0, "BIL": 100.0},
         published_at=datetime(2026, 8, 3, 9, 31, tzinfo=ET),
     )
-    assert result.status == PaperCycleStatus.HALTED
+    assert result.status == PaperCycleStatus.CANCELED
     assert result.account.risk_state == "DAILY_LOSS_HALTED"
     with engine.connect() as conn:
-        assert conn.execute(select(func.count()).select_from(execution_fills)).scalar_one() == 0
+        assert conn.execute(select(func.count()).select_from(execution_fills)).scalar_one() == 1
         assert conn.execute(
             select(func.count()).select_from(order_intents).where(
                 order_intents.c.order_type == "REPLAY_OPEN_LIQUIDATION"
@@ -806,7 +839,7 @@ def test_daily_loss_halt_persists_without_automatic_liquidation_or_completion():
         note="Daily loss and account reconciliation reviewed.",
         at=datetime(2026, 8, 4, 9, 0, tzinfo=ET),
     )
-    assert recovered.risk_state == "DRIFT_REVIEW"
+    assert recovered.risk_state in {"NORMAL", "WARNING"}
     assert recovered.halt_reasons == ()
     assert recovered.high_water == pytest.approx(10_000.0)
 
@@ -890,7 +923,8 @@ def test_invalid_governance_cannot_create_paper_account_or_cycle(mutation, error
     )
     with pytest.raises(ValueError, match=error):
         cycle.initialize_account(strategy_version="SV-001", at=datetime(2026, 7, 31, 15, tzinfo=ET))
-    with pytest.raises(ValueError, match=error):
+    decision_error = "trusted-data gate" if "snapshot_status" in mutation else error
+    with pytest.raises(ValueError, match=decision_error):
         cycle.persist_decision(
             _decision(), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
         )
@@ -924,6 +958,7 @@ def test_explicit_account_initialization_starts_validation_after_human_approval(
 def test_direct_ensure_cycle_rechecks_governance_after_decision_persistence():
     engine = _engine()
     repository = SignalRepository(engine=engine)
+    _initialize_fixture_account(engine)
     decision = repository.save_decision(_decision(), environment="PAPER")
     with engine.begin() as conn:
         row = conn.execute(select(dataset_snapshots)).mappings().one()
@@ -967,7 +1002,7 @@ def test_actionable_timing_and_snapshot_session_are_enforced_at_cycle_boundary()
         (replace(_decision(), data_as_of="2026-07-30"), "data_as_of"),
         (
             replace(_decision(), generated_at="2026-07-31T20:29:59-04:00"),
-            "T 20:30",
+            "future or timezone-ambiguous snapshot",
         ),
         (
             replace(_decision(), generated_at="2026-08-03T09:25:00-04:00"),
@@ -976,6 +1011,7 @@ def test_actionable_timing_and_snapshot_session_are_enforced_at_cycle_boundary()
     )
     for decision, message in invalid:
         engine = _engine()
+        _initialize_fixture_account(engine)
         cycle = PaperCycle(
             Config(strategy_version="SV-001"),
             engine=engine,
@@ -1010,6 +1046,7 @@ def test_actionable_timing_and_snapshot_session_are_enforced_at_cycle_boundary()
 
 def test_later_actionable_snapshot_is_allowed_but_blocked_snapshot_is_rejected():
     engine = _engine()
+    _initialize_fixture_account(engine)
     with engine.begin() as conn:
         _insert_snapshot(conn, snapshot_id=2, hash_character="e")
     current = replace(_decision(), dataset_snapshot_id=2)
@@ -1026,7 +1063,7 @@ def test_later_actionable_snapshot_is_allowed_but_blocked_snapshot_is_rejected()
         _insert_snapshot(
             conn, snapshot_id=2, status="BLOCKED", hash_character="f"
         )
-    with pytest.raises(ValueError, match="current dataset snapshot"):
+    with pytest.raises(ValueError, match="trusted-data gate"):
         PaperCycle(
             Config(strategy_version="SV-001"),
             engine=blocked_engine,
@@ -1039,6 +1076,7 @@ def test_later_actionable_snapshot_is_allowed_but_blocked_snapshot_is_rejected()
 
 def test_compatible_later_universe_is_allowed_and_policy_change_is_rejected():
     engine = _engine()
+    _initialize_fixture_account(engine)
     with engine.begin() as conn:
         conn.execute(
             universe_versions.insert().values(

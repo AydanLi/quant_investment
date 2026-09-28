@@ -16,7 +16,7 @@ from data.models import (
     ProviderPayload,
     QualitySeverity,
 )
-from data.quality import apply_data_quality_decisions
+from data.quality import apply_data_quality_decisions, verify_raw_market_data_hash
 from storage.repositories.base import BaseRepository, upsert
 from storage.schema import (
     corporate_actions,
@@ -51,61 +51,93 @@ def _different(left: float | None, right: float | None) -> bool:
 class TrustedMarketDataRepository(BaseRepository):
     def save_quality_decision(self, decision: DataQualityDecision) -> int:
         """Insert one immutable decision after exact source-issue validation."""
-        with self.engine.begin() as conn:
-            snapshot = conn.execute(
-                select(dataset_snapshots).where(
-                    dataset_snapshots.c.id == decision.source_snapshot_id
-                )
-            ).mappings().one_or_none()
-            if snapshot is None:
-                raise ValueError(
-                    f"Unknown source dataset snapshot {decision.source_snapshot_id}."
-                )
-            report = DataQualityReport.from_dict(snapshot["quality_json"])
-            if report.status != DataQualityStatus.BLOCKED:
-                raise ValueError("Only a blocked source snapshot can be adjudicated.")
-            if report.source_snapshot_id is not None:
-                raise ValueError("Derived snapshots cannot be adjudication sources.")
-            if report.raw_data_hash != decision.raw_data_hash:
-                raise ValueError("Decision raw_data_hash does not match the source snapshot.")
-            issue = next(
-                (
-                    item
-                    for item in report.issues
-                    if item.severity == QualitySeverity.BLOCK
-                    and item.fingerprint == decision.issue_fingerprint
-                ),
-                None,
+        return self.save_quality_decisions([decision])[0]
+
+    def save_quality_decisions(self, decisions: Sequence[DataQualityDecision]) -> list[int]:
+        """Validate each immutable source once and insert one atomic review batch."""
+        source_ids = {item.source_snapshot_id for item in decisions if item.dependency_spec is not None}
+        verified_sources = {identifier: self.verified_snapshot_sources(identifier) for identifier in source_ids}
+        with self.engine.begin() as connection:
+            return [self._save_quality_decision(connection, decision,
+                verified_sources.get(decision.source_snapshot_id)) for decision in decisions]
+
+    def _save_quality_decision(self, conn, decision: DataQualityDecision, verified_sources) -> int:
+        snapshot = conn.execute(
+            select(dataset_snapshots).where(
+                dataset_snapshots.c.id == decision.source_snapshot_id
             )
-            if issue is None:
-                raise ValueError("Decision fingerprint is not a blocking source issue.")
-            if (
-                issue.code != decision.issue_code
-                or issue.ticker != decision.ticker
-                or issue.session is None
-                or not decision.start_date <= issue.session <= decision.end_date
-            ):
-                raise ValueError("Decision code, ticker, or date scope does not match.")
+        ).mappings().one_or_none()
+        if snapshot is None:
+            raise ValueError(
+                f"Unknown source dataset snapshot {decision.source_snapshot_id}."
+            )
+        report = DataQualityReport.from_dict(snapshot["quality_json"])
+        if report.status != DataQualityStatus.BLOCKED:
+            raise ValueError("Only a blocked source snapshot can be adjudicated.")
+        if report.source_snapshot_id is not None:
+            raise ValueError("Derived snapshots cannot be adjudication sources.")
+        if report.raw_data_hash != decision.raw_data_hash:
+            raise ValueError("Decision raw_data_hash does not match the source snapshot.")
+        issue = next(
+            (
+                item
+                for item in report.issues
+                if item.severity == QualitySeverity.BLOCK
+                and item.fingerprint == decision.issue_fingerprint
+            ),
+            None,
+        )
+        if issue is None:
+            raise ValueError("Decision fingerprint is not a blocking source issue.")
+        if (
+            issue.code != decision.issue_code
+            or issue.ticker != decision.ticker
+            or issue.session is None
+            or not decision.start_date <= issue.session <= decision.end_date
+        ):
+            raise ValueError("Decision code, ticker, or date scope does not match.")
 
-            existing = conn.execute(
-                select(data_quality_decisions).where(
-                    data_quality_decisions.c.source_snapshot_id
-                    == decision.source_snapshot_id,
-                    data_quality_decisions.c.issue_fingerprint
-                    == decision.issue_fingerprint,
+        if decision.dependency_spec is not None:
+            from data.decision_dependencies import decision_dependency_spec, dependency_hash
+            spec_config = Config(**dict(decision.dependency_spec["thresholds"]))
+            spec = decision_dependency_spec(decision, spec_config)
+            if (report.quality_model_version != spec["quality_model_version"]
+                    or report.raw_hash_model != spec["raw_hash_model"]):
+                raise ValueError("Reusable decisions require current-model source evidence.")
+            if (spec != decision.to_dict(include_hash=False)["dependency_spec_json"]
+                    or dependency_hash(spec, verified_sources) != decision.dependency_hash):
+                raise ValueError("Decision dependencies do not match the source evidence.")
+        if decision.inherited_from_decision_id is not None:
+            parent_row = conn.execute(select(data_quality_decisions).where(
+                data_quality_decisions.c.id == decision.inherited_from_decision_id)).mappings().one_or_none()
+            if parent_row is None:
+                raise ValueError("Inherited decision requires an existing immutable parent.")
+            parent = DataQualityDecision.from_record(parent_row)
+            if (parent.decision_hash != parent_row["decision_hash"] or parent.dependency_spec is None
+                    or parent.dependency_hash != decision.dependency_hash
+                    or parent.dependency_spec != decision.dependency_spec
+                    or parent.disposition != decision.disposition):
+                raise ValueError("Inherited decision differs from its approved parent dependencies.")
+
+        existing = conn.execute(
+            select(data_quality_decisions).where(
+                data_quality_decisions.c.source_snapshot_id
+                == decision.source_snapshot_id,
+                data_quality_decisions.c.issue_fingerprint
+                == decision.issue_fingerprint,
+            )
+        ).mappings().one_or_none()
+        if existing is not None:
+            if existing["decision_hash"] != decision.decision_hash:
+                raise ValueError(
+                    "Data quality decisions are immutable; create a new source snapshot."
                 )
-            ).mappings().one_or_none()
-            if existing is not None:
-                if existing["decision_hash"] != decision.decision_hash:
-                    raise ValueError(
-                        "Data quality decisions are immutable; create a new source snapshot."
-                    )
-                return int(existing["id"])
+            return int(existing["id"])
 
-            values = decision.to_dict()
-            values["decided_at"] = decision.decided_at
-            result = conn.execute(data_quality_decisions.insert().values(**values))
-            return int(result.inserted_primary_key[0])
+        values = decision.to_dict()
+        values["decided_at"] = decision.decided_at
+        result = conn.execute(data_quality_decisions.insert().values(**values))
+        return int(result.inserted_primary_key[0])
 
     def quality_decisions(
         self, source_snapshot_id: int
@@ -415,6 +447,7 @@ class TrustedMarketDataRepository(BaseRepository):
         actions: Iterable[CorporateAction],
         source_by_ticker: Mapping[str, str],
         secondary_payload: ProviderPayload | None = None,
+        primary_metadata: Mapping[str, Mapping[str, object]] | None = None,
     ) -> int:
         if not report.content_hash:
             raise ValueError("A dataset snapshot requires a content hash.")
@@ -437,6 +470,11 @@ class TrustedMarketDataRepository(BaseRepository):
                     status=report.status.value,
                     decision_set_hash=report.decision_set_hash,
                     quality_json=report.to_dict(),
+                    source_metadata_json={
+                        "primary": {ticker: dict(item) for ticker, item in (primary_metadata or {}).items()},
+                        "secondary": None if secondary_payload is None else {
+                            ticker: dict(item) for ticker, item in secondary_payload.metadata.items()},
+                    },
                 )
             )
             snapshot_id = int(result.inserted_primary_key[0])
@@ -573,6 +611,9 @@ class TrustedMarketDataRepository(BaseRepository):
             )
             for row in action_rows
         )
+        frozen_metadata = snapshot.get("source_metadata_json")
+        if frozen_metadata is not None:
+            metadata = dict(frozen_metadata.get(role) or {})
         return ProviderPayload(
             bars=bars,
             actions=actions,
@@ -588,6 +629,21 @@ class TrustedMarketDataRepository(BaseRepository):
                 .distinct()
             ).scalars().all()
         return {role: self.load_snapshot(snapshot_id, role=role) for role in roles}
+
+    def verified_snapshot_sources(self, snapshot_id: int, *, require_actionable: bool = False) -> dict[str, ProviderPayload]:
+        """Verify the recorded version without changing historical QA or hashes."""
+        with self.engine.connect() as connection:
+            quality = connection.execute(select(dataset_snapshots.c.quality_json).where(
+                dataset_snapshots.c.id == snapshot_id)).scalar_one()
+        payloads = self.load_snapshot_sources(snapshot_id)
+        if "primary" not in payloads:
+            raise ValueError("Snapshot has no immutable primary evidence.")
+        if require_actionable and not DataQualityReport.from_dict(quality).actionable:
+            raise ValueError("Snapshot is not actionable under the current quality model.")
+        if not verify_raw_market_data_hash(payloads["primary"], payloads.get("secondary"),
+            expected_hash=quality.get("raw_data_hash"), hash_model=quality.get("raw_hash_model")):
+            raise ValueError("Immutable snapshot raw content hash no longer matches its evidence.")
+        return payloads
 
     def revisions(self, ticker: str | None = None) -> pd.DataFrame:
         stmt = select(data_revisions).order_by(data_revisions.c.id)

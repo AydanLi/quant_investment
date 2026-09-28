@@ -22,5 +22,5 @@ def test_nan_regime_input_is_not_silently_relabelled_neutral():
         "drawdown_200": pd.DataFrame({"SPY": [0.01]}, index=[date]),
     }
 
-    with pytest.raises(ValueError, match="missing values"):
+    with pytest.raises(ValueError, match="finite|missing"):
         RegimeDetector(Config()).classify(date, prices, features)

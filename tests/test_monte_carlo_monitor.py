@@ -64,7 +64,7 @@ def test_monte_carlo_monitor_warns_on_loss_dominated_history():
 
     assert result.status == "watch"
     assert result.probability_of_loss >= 0.25
-    assert any("亏损概率" in warning for warning in result.warnings)
+    assert any("条件亏损比例" in warning for warning in result.warnings)
 
 
 def test_monte_carlo_monitor_rejects_invalid_inputs():

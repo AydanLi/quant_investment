@@ -57,7 +57,7 @@ def test_research_drawdown_includes_first_loss_from_initial_capital():
 
 def _risk_fixture():
     from research.risk_admission import build_risk_protocol
-    parent = build_runtime_manifest(Config(strategy_version="PARENT"),
+    parent = build_runtime_manifest(Config(strategy_version="PARENT", start_date="2000-01-01"),
         code_identity=capture_code_identity(), research_cutoff="2004-12-31", dataset_snapshot_id=1)
     dates = pd.bdate_range("2000-01-03", "2010-12-31")
     data = {"SPY": pd.DataFrame({"Close": 100.0}, index=dates)}
@@ -94,6 +94,8 @@ def test_risk_holdout_mutation_cannot_choose_final_parameters_and_outer_state_is
     changed["SPY"].loc["2009-01-01":, "Close"] = -100.0
     shocked = run_risk_admission(parent, changed, protocol, **kwargs)
     assert original["admitted"] is True
+    assert len(original["parameter_neighbor_labels"]) == 3
+    assert original["selected_label"] not in original["parameter_neighbor_labels"]
     assert shocked["admitted"] is False
     assert original["selected_label"] == shocked["selected_label"]
     assert continuations
@@ -141,6 +143,14 @@ def _paper_evidence_database():
     from storage.schema import universe_versions, dataset_snapshots, strategy_versions, validation_runs
     engine = create_db_engine("sqlite:///:memory:")
     create_all(engine)
+    from research.policy import policy_definition
+    from research.protocol import build_protocol
+    from storage.repositories.governance import GovernanceRepository
+    protocol = build_protocol(protocol_version="paper-test", code_commit=capture_code_identity()["code_commit"], dataset_snapshot_id=1, universe_version="UV-001").to_dict()
+    repository = GovernanceRepository(engine=engine)
+    repository.create_research_policy(policy_version="paper-policy", research_family="core_momentum_rotation", policy=policy_definition(protocol))
+    repository.approve_research_policy("paper-policy", approved_by="reviewer")
+    protocol = repository.bind_research_policy(protocol, "paper-policy")
     manifest = build_runtime_manifest(Config(strategy_version="PAPER-TEST"),
         code_identity=capture_code_identity(), research_cutoff="2020-01-01", dataset_snapshot_id=1)
     start = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=1)
@@ -153,10 +163,10 @@ def _paper_evidence_database():
         conn.execute(strategy_versions.insert().values(version="PAPER-TEST", universe_version="UV-001",
             dataset_snapshot_id=1, status="frozen", frozen_at=start - timedelta(days=800),
             approved_by="reviewer", approved_at=start - timedelta(days=800),
-            protocol_json={}, runtime_hash=manifest.runtime_hash, runtime_manifest_json=manifest.to_dict()))
+            protocol_json=protocol, research_policy_version="paper-policy", runtime_hash=manifest.runtime_hash, runtime_manifest_json=manifest.to_dict()))
         conn.execute(validation_runs.insert().values(id=1, strategy_version="PAPER-TEST",
             runtime_hash=manifest.runtime_hash, environment="PAPER", execution_model="REPLAY_OPEN",
-            account_ref="ACCOUNT", started_at=start, status="active"))
+            account_ref="ACCOUNT", started_at=start, status="active", observation_mode="HISTORICAL_REPLAY"))
     return engine, manifest, start
 
 
@@ -207,16 +217,21 @@ def test_failed_or_running_risk_attempt_reserves_holdout_across_child_names():
     from storage.schema import dataset_snapshots, strategy_versions
     from storage.repositories.governance import GovernanceRepository
     from research.risk_admission import build_risk_protocol
-    from research.runtime import canonical_hash
+    from research.runtime import protocol_hash
+    from research.policy import policy_definition
     engine, parent, _ = _paper_evidence_database()
     protocol = build_risk_protocol(parent, dataset_snapshot_id=1, holdout_start="2024-01-01")
+    repository = GovernanceRepository(engine=engine)
+    repository.create_research_policy(policy_version="risk-policy", research_family="core_momentum_risk_extension", policy=policy_definition(protocol))
+    repository.approve_research_policy("risk-policy", approved_by="reviewer")
+    protocol = repository.bind_research_policy(protocol, "risk-policy")
     with engine.begin() as conn:
         conn.execute(dataset_snapshots.update().values(end_date="2025-12-31"))
         for child in ("RISK-ONE", "RISK-TWO"):
             conn.execute(strategy_versions.insert().values(version=child, universe_version="UV-001",
                 dataset_snapshot_id=1, status="draft", protocol_json=protocol))
     repository = GovernanceRepository(engine=engine)
-    kwargs = {"methodology": "nested_risk_extension_v1", "protocol_hash": canonical_hash(protocol),
+    kwargs = {"methodology": "nested_risk_extension_v1", "protocol_hash": protocol_hash(protocol),
               "results": {"parent_runtime_hash": parent.runtime_hash, "evidence_role": "post_core_holdout"}}
     run_id = repository.start_admission(strategy_version="RISK-ONE", **kwargs)
     assert repository.start_admission(strategy_version="RISK-ONE", **kwargs) == run_id
@@ -313,6 +328,9 @@ def test_dynamic_admission_cli_persists_research_without_approving(monkeypatch, 
     class Governance:
         def load_frozen_runtime(self, version):
             return parent
+        def bind_research_policy(self, protocol, version):
+            assert version == "POLICY"
+            return protocol
         def create_strategy_version(self, **kwargs):
             completed.append("draft")
         def start_admission(self, **kwargs):
@@ -322,7 +340,7 @@ def test_dynamic_admission_cli_persists_research_without_approving(monkeypatch, 
         def freeze_strategy_version(self, *args, **kwargs):
             raise AssertionError("Research may not approve a strategy version.")
     monkeypatch.setattr(sys, "argv", ["validate_dynamic_factor_model", "--strategy-version", "PARENT",
-        "--candidate-version", "CHILD", "--snapshot-id", "2", "--holdout-start", "2009-01-01"])
+        "--candidate-version", "CHILD", "--snapshot-id", "2", "--holdout-start", "2009-01-01", "--policy-version", "POLICY"])
     monkeypatch.setattr(dynamic_cli, "create_db_engine", lambda *args: object())
     monkeypatch.setattr(dynamic_cli, "GovernanceRepository", lambda **kwargs: Governance())
     monkeypatch.setattr("scripts.run_core_admission.load_immutable_snapshot", lambda *args: {})

@@ -13,6 +13,7 @@ from data.models import DATA_QUALITY_MODEL_VERSION, DataQualityReport, DataQuali
 from services.models import SignalStatus
 from services.signal_service import SignalService
 from research.runtime import build_runtime_manifest
+from execution.models import AccountSnapshot
 
 
 def _frozen_config():
@@ -80,6 +81,10 @@ def _signal_fixture():
                 "Adjusted High": close,
                 "Adjusted Low": close,
                 "Adjusted Close": close,
+                "Open": close,
+                "High": close,
+                "Low": close,
+                "Close": close,
                 "Volume": 1_000_000.0,
             }
         )
@@ -93,12 +98,16 @@ def _signal_fixture():
     return config, data
 
 
+def _account(at):
+    return AccountSnapshot("signal-unit", 10000., 10000., 10000., 10000., {},
+                           pd.Timestamp(at, tz="America/New_York").to_pydatetime(), version=1)
+
+
 def test_month_end_after_cutoff_produces_versioned_actionable_decision():
     config, data = _signal_fixture()
     decision = SignalService(config, loader=_TrustedLoader(data)).generate_decision(
         as_of=pd.Timestamp("2024-12-31 20:31", tz="America/New_York"),
-        current_weights={"BIL": 1.0},
-        nav=10_000.0,
+        account=_account("2024-12-31 20:30"),
     )
 
     assert decision.status == SignalStatus.ACTIONABLE
@@ -130,7 +139,8 @@ def test_month_end_signal_can_be_caught_up_only_before_t1_0925_et():
     service = SignalService(config, loader=_TrustedLoader(data))
 
     caught_up = service.generate_decision(
-        as_of=pd.Timestamp("2025-01-02 09:24", tz="America/New_York")
+        as_of=pd.Timestamp("2025-01-02 09:24", tz="America/New_York"),
+        account=_account("2025-01-02 09:20"),
     )
     too_late = service.generate_decision(
         as_of=pd.Timestamp("2025-01-02 09:25", tz="America/New_York")

@@ -7,8 +7,8 @@
 预注册参数、成本假设和执行记录；任一关键证据缺失时，系统默认失败关闭
 （fail closed）。
 
-> 当前状态（2026-09-22）：本轮修改前基线为 283 项测试通过，修复与验收见
-> [经济链路修复记录](docs/remediation_status.md)。5 个数据
+> 当前状态（2026-09-23）：第二轮软件修复与完整验证见
+> [第二轮修复记录](docs/remediation_round2.md)。5 个数据
 > 快照仍全部为 `BLOCKED`，最新快照还有 706 个未裁决阻断问题；`UV-001`
 > 为 `draft`，策略版本、准入运行和本地模拟成交均为 0。因此项目当前可以
 > 做诊断和工程验证，不能声称策略已准入、broker paper 已验证或可以实盘。
@@ -20,6 +20,7 @@
 | [项目简介](PROJECT_OVERVIEW.md) | 项目定位、策略轮廓、成熟度和当前结论 |
 | [架构说明](quant_system_architecture_overview.md) | 数据流、治理状态机、存储模型和执行边界 |
 | [经济链路修复与验收](docs/remediation_status.md) | 问题—修改—测试对应、迁移与外部关卡 |
+| [第二轮修复与验收](docs/remediation_round2.md) | 48 项处置、付款证据、政策版本、账户清算与回归 |
 | [运行手册](docs/upgrade_v3_runbook.md) | 数据事故、准入、本地模拟、停机和恢复流程 |
 | [个人研究运行档案](docs/personal_research_operating_profile.md) | 账户、税务、数据源、告警和历史宇宙约束 |
 | [2026-07-28 历史审计](reports/quant_system_audit_2026-07-28.md) | 历史问题与修正记录，不代表当前准入状态 |
@@ -105,7 +106,7 @@ Open Quant Dashboard.cmd
 ```
 
 正式入口是 `streamlit_dashboard_db_v1_1_save_experiment.py`，默认使用 sample
-covariance 和 35% 风险资产上限。只有数据库存在绑定冻结策略的正式风险模型准入
+covariance 和单只风险资产 35% 上限。只有数据库存在绑定冻结策略的正式风险模型准入
 记录时，才会显示 `dynamic_factor`。日频/周频实验始终标记为
 `exploratory_only`。
 
@@ -130,7 +131,8 @@ Open Robinhood Mirror.cmd
 
 ## 研究准入
 
-只有在存在可执行快照、人工批准的宇宙版本和冻结前研究协议时，才应运行以下流程：
+只有在存在可执行快照和人工批准的宇宙版本时，才准备以下流程。模板不授予运行资格；
+政策须由操作人独立审阅后批准，新协议再绑定该政策：
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.approve_universe `
@@ -144,8 +146,17 @@ $commit = git rev-parse HEAD
   --universe-version <universe-version> `
   --output .runtime\core_protocol.json
 
+.\.venv\Scripts\python.exe -m scripts.research_policy create `
+  --version <policy-version> --protocol .runtime\core_protocol.json
+.\.venv\Scripts\python.exe -m scripts.research_policy approve `
+  --version <policy-version> --approved-by <operator>
+.\.venv\Scripts\python.exe -m scripts.create_research_protocol `
+  --version <protocol-version> --code-commit $commit `
+  --dataset-snapshot-id <snapshot-id> --universe-version <universe-version> `
+  --policy-version <policy-version> --output .runtime\core_protocol_approved.json
+
 .\.venv\Scripts\python.exe -m scripts.run_core_admission `
-  --protocol .runtime\core_protocol.json `
+  --protocol .runtime\core_protocol_approved.json `
   --strategy-version <strategy-version>
 ```
 
@@ -187,8 +198,8 @@ $commit = git rev-parse HEAD
 .\.venv\Scripts\python.exe -m alembic check
 ```
 
-2026-09-22 修改前基线为 283 项测试通过；本轮验证和迁移记录见
-[修复与验收](docs/remediation_status.md)，最终全量 **368 项通过**。新迁移版本为 `6b2e1d9a4f30`，
+2026-09-23 修改前基线为 368 项测试通过；本轮最终验证和迁移记录见
+[第二轮修复与验收](docs/remediation_round2.md)。新迁移版本为 `7c3f2a0b5e41`，
 运行就绪检查可读取实际版本和阻断条件；旧版本的测试结果不用于本轮验收。
 
 ## 目录结构

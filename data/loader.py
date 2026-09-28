@@ -21,12 +21,13 @@ _CACHE_TO_TITLE = {
 
 
 class MarketDataLoader:
-    """Legacy adjusted-price cache kept only for compatibility and migration.
+    """Deprecated adjusted-price cache for legacy inspection and migration only.
 
     On first use the requested range is downloaded from yfinance and written to
     the ``market_data`` table; subsequent loads are served from the cache, with
-    only the recent tail re-downloaded to stay fresh. This makes backtests
-    reproducible and avoids hammering the upstream API.
+    only the recent tail re-downloaded to stay fresh. Those cache rows are not
+    governed evidence and must not feed research admission, signals, or factor
+    monitoring. Use TrustedMarketDataLoader for those paths.
 
     Caching is best-effort: any cache read/write failure falls back to a plain
     download. Completeness is strict: all requested tickers must cover the

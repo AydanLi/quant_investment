@@ -117,6 +117,12 @@ class ReportGenerator:
                 "Max Drawdown": max_drawdown(equity_with_initial),
                 "Calmar": calmar_ratio(equity_with_initial),
                 "Avg Turnover": float(portfolio["turnover"].mean()),
+                "Annualized Two-sided Turnover": float(portfolio["turnover"].mean() * 252),
+                "Turnover Basis": "BUY_PLUS_SELL_NOTIONAL_OVER_NAV",
+                "Gross Return Basis": "DAILY_COMPOUND_APPROXIMATION",
+                "Benchmark Cost Basis": "FRICTIONLESS_MONTH_END_REBALANCE",
+                "Execution Skip Counts": portfolio.get("execution_skip_reason", pd.Series(dtype=str)).replace("", np.nan).dropna().value_counts().to_dict(),
+                "Evidence Role": portfolio.attrs.get("evidence_role", "UNCLASSIFIED_FULL_SAMPLE"),
                 "Total Cost Dollars": cost_dollars,
                 "Cost / Gross Profit": (
                     cost_dollars / gross_profit if gross_profit > 0.0 else float("nan")

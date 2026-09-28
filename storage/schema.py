@@ -23,6 +23,7 @@ from sqlalchemy import (
     Table,
     UniqueConstraint,
     func,
+    text,
 )
 
 # Explicit naming convention so every constraint/index has a deterministic name.
@@ -314,6 +315,7 @@ dataset_snapshots = Table(
     Column("status", String(20), nullable=False),
     Column("decision_set_hash", String(64)),
     Column("quality_json", JSON, nullable=False),
+    Column("source_metadata_json", JSON),
     Index("ix_dataset_snapshots_content_hash", "content_hash"),
 )
 
@@ -377,6 +379,9 @@ data_quality_decisions = Table(
     Column("decided_by", String(100), nullable=False),
     Column("decided_at", DateTime, nullable=False, server_default=func.now()),
     Column("decision_hash", String(64), nullable=False, unique=True),
+    Column("dependency_spec_json", JSON),
+    Column("dependency_hash", String(64)),
+    Column("inherited_from_decision_id", Integer, ForeignKey("data_quality_decisions.id")),
     UniqueConstraint(
         "source_snapshot_id",
         "issue_fingerprint",
@@ -436,6 +441,7 @@ strategy_versions = Table(
     Column("paper_start", DateTime),
     Column("local_sim_start", DateTime),
     Column("paper_clock_restart_reason", String),
+    Column("research_policy_version", String(80), ForeignKey("research_policies.policy_version")),
 )
 
 admission_runs = Table(
@@ -459,6 +465,14 @@ admission_runs = Table(
     Column("runtime_hash", String(64)),
     Column("parent_runtime_hash", String(64)),
     Column("evidence_role", String(40), nullable=False, server_default="research_selector"),
+    Column("research_policy_version", String(80), ForeignKey("research_policies.policy_version")),
+    Column("research_family", String(100), index=True),
+    Column("protocol_hash", String(64)),
+    Column("research_start", String(20)),
+    Column("research_end", String(20)),
+    Column("holdout_start", String(20)),
+    Column("holdout_end", String(20)),
+    Column("resumed_from_run_id", Integer, ForeignKey("admission_runs.id")),
     Index("ix_admission_runs_strategy_version", "strategy_version"),
 )
 
@@ -518,11 +532,16 @@ signal_decisions = Table(
     Column("decision_json", JSON, nullable=False),
     Column("runtime_hash", String(64)),
     Column("executed_at", DateTime),
+    Column("account_ref", String(80)),
+    Column("revision", Integer, nullable=False, server_default="0"),
+    Column("supersedes_decision_id", Integer, ForeignKey("signal_decisions.id")),
     UniqueConstraint(
         "environment",
         "strategy_version",
         "signal_session",
-        name="uq_signal_decisions_environment_strategy_session",
+        "account_ref",
+        "revision",
+        name="uq_signal_decisions_account_session_revision",
     ),
 )
 
@@ -551,12 +570,8 @@ paper_cycles = Table(
     Column("execution_payload_json", JSON),
     Column("created_at", DateTime, nullable=False, server_default=func.now()),
     Column("updated_at", DateTime, nullable=False, server_default=func.now()),
-    UniqueConstraint(
-        "environment",
-        "strategy_version",
-        "signal_session",
-        name="uq_paper_cycles_environment_strategy_session",
-    ),
+    Column("account_ref", String(80)),
+    UniqueConstraint("signal_decision_id", name="uq_paper_cycles_signal_decision_id"),
 )
 
 paper_accounts = Table(
@@ -580,6 +595,8 @@ paper_accounts = Table(
     Column("halt_reasons_json", JSON, nullable=False, server_default="[]"),
     Column("drift_state", String(30), nullable=False, server_default="NORMAL"),
     Column("accounting_state_json", JSON, nullable=False, server_default="{}"),
+    Column("high_water_close_id", Integer),
+    Column("risk_epoch", Integer, nullable=False, server_default="0"),
     Column("last_valuation_session", String(20)),
     Column("version", Integer, nullable=False, server_default="1"),
     Column("updated_at", DateTime, nullable=False, server_default=func.now()),
@@ -630,6 +647,7 @@ validation_runs = Table(
     Column("ended_at", DateTime),
     Column("status", String(30), nullable=False),
     Column("restart_reason", String),
+    Column("observation_mode", String(30)),
 )
 Index("uq_validation_runs_active", validation_runs.c.strategy_version,
       validation_runs.c.environment, validation_runs.c.execution_model,
@@ -690,6 +708,11 @@ order_intents = Table(
     Column("broker_order_id", String(100)),
     Column("submitted_at", DateTime),
     Column("metadata_json", JSON),
+    Column("account_id", Integer, ForeignKey("paper_accounts.id")),
+    Column("liquidation_batch_id", Integer, ForeignKey("risk_liquidation_batches.id")),
+    Column("approved_received_at", DateTime),
+    Column("created_received_at", DateTime, server_default=func.now()),
+    Column("version", Integer, nullable=False, server_default="1"),
     UniqueConstraint("environment", "client_order_id"),
 )
 
@@ -722,6 +745,7 @@ reconciliations = Table(
     Column("nav", Float),
     Column("difference_value", Float),
     Column("details_json", JSON, nullable=False),
+    Column("liquidation_batch_id", Integer, ForeignKey("risk_liquidation_batches.id")),
 )
 
 risk_incidents = Table(
@@ -753,6 +777,79 @@ risk_incidents = Table(
     Column("notification_request_id", String(100)),
     Column("notification_attempts", Integer, nullable=False, server_default="0"),
     Column("notification_last_error", String),
+    Column("notification_next_attempt_at", DateTime),
+    Column("notification_claimed_until", DateTime),
+    Column("notification_claim_token", String(64)),
+    Column("incident_key", String(64), unique=True),
+)
+
+
+payment_evidence = Table(
+    "payment_evidence", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("event_key", String(100), nullable=False),
+    Column("entitlement_hash", String(64), nullable=False),
+    Column("payment_date", String(20)),
+    Column("status", String(20), nullable=False),
+    Column("evidence_json", JSON, nullable=False),
+    Column("record_hash", String(64), nullable=False, unique=True),
+    Column("recorded_by", String(100), nullable=False),
+    Column("recorded_at", DateTime, nullable=False, server_default=func.now()),
+    Column("supersedes_evidence_id", Integer, ForeignKey("payment_evidence.id")),
+)
+
+research_policies = Table(
+    "research_policies", metadata,
+    Column("policy_version", String(80), primary_key=True),
+    Column("research_family", String(100), nullable=False, index=True),
+    Column("policy_hash", String(64), nullable=False, unique=True),
+    Column("policy_json", JSON, nullable=False),
+    Column("status", String(20), nullable=False, server_default="draft"),
+    Column("created_at", DateTime, nullable=False, server_default=func.now()),
+    Column("approved_by", String(100)),
+    Column("approved_at", DateTime),
+)
+
+risk_liquidation_batches = Table(
+    "risk_liquidation_batches", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("account_id", Integer, ForeignKey("paper_accounts.id"), nullable=False),
+    # The incident can itself reference an order or reconciliation in this
+    # batch. Name the deferred DDL edge so metadata can sort that real cycle.
+    Column("risk_incident_id", Integer, ForeignKey("risk_incidents.id", use_alter=True,
+           name="fk_risk_liquidation_batches_risk_incident_id_risk_incidents")),
+    Column("strategy_version", String(40), ForeignKey("strategy_versions.version"), nullable=False),
+    Column("runtime_hash", String(64), nullable=False),
+    Column("execution_session", String(20), nullable=False),
+    Column("approval_deadline", DateTime, nullable=False),
+    Column("status", String(32), nullable=False),
+    Column("version", Integer, nullable=False, server_default="1"),
+    Column("generation", Integer, nullable=False, server_default="1"),
+    Column("supersedes_batch_id", Integer, ForeignKey("risk_liquidation_batches.id")),
+    Column("account_before_json", JSON, nullable=False),
+    Column("execution_payload_json", JSON),
+    Column("created_at", DateTime, nullable=False),
+    Column("recorded_at", DateTime, nullable=False, server_default=func.now()),
+    Column("terminal_reason", String),
+    Index("uq_risk_liquidation_active_account", "account_id", unique=True,
+          sqlite_where=text("status IN ('DRAFTED','APPROVED','PARTIAL')"),
+          postgresql_where=text("status IN ('DRAFTED','APPROVED','PARTIAL')")),
+)
+
+execution_batch_events = Table(
+    "execution_batch_events", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("account_id", Integer, ForeignKey("paper_accounts.id"), nullable=False),
+    Column("paper_cycle_id", Integer, ForeignKey("paper_cycles.id")),
+    Column("liquidation_batch_id", Integer, ForeignKey("risk_liquidation_batches.id")),
+    Column("operation", String(40), nullable=False),
+    Column("from_status", String(32)),
+    Column("to_status", String(32)),
+    Column("event_at", DateTime, nullable=False),
+    Column("received_at", DateTime, nullable=False, server_default=func.now()),
+    Column("actor", String(100)),
+    Column("reason", String),
+    Column("idempotency_key", String(200), nullable=False, unique=True),
 )
 
 # Read-only snapshots imported from an external brokerage.  This is deliberately
@@ -827,6 +924,10 @@ __all__ = [
     "execution_fills",
     "reconciliations",
     "risk_incidents",
+    "payment_evidence",
+    "research_policies",
+    "risk_liquidation_batches",
+    "execution_batch_events",
     "brokerage_mirror_snapshots",
     "brokerage_mirror_positions",
 ]

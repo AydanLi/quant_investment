@@ -23,7 +23,9 @@ from data.providers import (
     TiingoMarketDataProvider,
     YahooMarketDataProvider,
 )
-from data.quality import assess_market_data_quality
+from data.quality import assess_market_data_quality, report_actionable_at
+from data.payment_evidence import resolve_payment_evidence
+from data.decision_dependencies import inherit_quality_decisions
 from storage.db import create_all
 from storage.repositories import GovernanceRepository, TrustedMarketDataRepository
 
@@ -159,6 +161,7 @@ class TrustedMarketDataLoader:
                 result[ticker] = frame
             else:
                 result[ticker] = locally_adjust_ohlcv(frame, actions.get(ticker, ()))
+            result[ticker].attrs["security_metadata"] = dict(payload.metadata.get(ticker, {}))
         return result
 
     def load(
@@ -180,6 +183,9 @@ class TrustedMarketDataLoader:
             if self.secondary_provider is None
             else self._provider_payload(self.secondary_provider)
         )
+        if self.repository is not None:
+            known_at = pd.Timestamp.now(tz="UTC") if self.as_of is None else self.as_of
+            primary = resolve_payment_evidence(self.repository, primary, known_at=known_at)
         required = sorted(
             set(self.config.universe + [self.config.benchmark, self.config.fear_gauge])
         )
@@ -236,8 +242,10 @@ class TrustedMarketDataLoader:
                 actions=primary.actions,
                 source_by_ticker=source_by_ticker,
                 secondary_payload=secondary,
+                primary_metadata=primary.metadata,
             )
             self.dataset_snapshot_id = source_snapshot_id
+            inherit_quality_decisions(self.repository, source_snapshot_id, config=self.config)
             decisions = self.repository.quality_decisions(source_snapshot_id)
             if decisions:
                 adjudicated = self.repository.adjudicated_report(
@@ -253,6 +261,7 @@ class TrustedMarketDataLoader:
                         actions=primary.actions,
                         source_by_ticker=source_by_ticker,
                         secondary_payload=secondary,
+                        primary_metadata=primary.metadata,
                     )
                     report = adjudicated
             if report.latest_session is not None:
@@ -301,7 +310,8 @@ class TrustedMarketDataLoader:
 
     @property
     def actionable(self) -> bool:
-        return bool(self.quality_report and self.quality_report.actionable)
+        now = pd.Timestamp.now(tz="UTC") if self.as_of is None else self.as_of
+        return bool(self.quality_report and report_actionable_at(self.quality_report, as_of=now, calendar=self.calendar))
 
     def _raise_if_not_actionable(self, require_actionable: bool) -> None:
         if require_actionable and not self.actionable:

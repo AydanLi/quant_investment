@@ -18,9 +18,10 @@ if __package__ in {None, ""}:
 from config.settings import Config
 from data.adjustments import locally_adjust_ohlcv
 from data.models import DATA_QUALITY_MODEL_VERSION
-from data.quality import raw_market_data_hash
-from research.admission_service import build_nested_admission_payload
-from research.core_evaluator import CoreStrategyEvaluator, METRIC_POLICY
+from data.quality import verify_raw_market_data_hash
+from research.admission_service import (build_nested_admission_payload, _compound_outer,
+    _elapsed_outer_years, _replacement_hurdle_metrics)
+from research.core_evaluator import CoreStrategyEvaluator, METRIC_POLICY, dataset_evidence_role
 from research.nested_walk_forward import (
     NestedExpandingAdmissionRunner,
     fixed_current_baseline_candidate,
@@ -108,8 +109,9 @@ def load_immutable_snapshot(
     payload = sources.get("primary")
     if payload is None:
         raise ValueError("Immutable snapshot contains no primary market bars.")
-    actual_raw_hash = raw_market_data_hash(payload, sources.get("secondary"))
-    if not quality.get("raw_data_hash") or actual_raw_hash != quality["raw_data_hash"]:
+    if not quality.get("raw_data_hash") or not verify_raw_market_data_hash(
+        payload, sources.get("secondary"), expected_hash=quality["raw_data_hash"],
+        hash_model=quality.get("raw_hash_model")):
         raise ValueError("Snapshot bars/actions do not match the stored raw_data_hash.")
     actions_by_ticker: dict[str, list[object]] = {}
     for action in payload.actions:
@@ -118,6 +120,8 @@ def load_immutable_snapshot(
         ticker: locally_adjust_ohlcv(frame, actions_by_ticker.get(ticker, ()))
         for ticker, frame in payload.bars.items()
     }
+    for ticker, frame in data.items():
+        frame.attrs["security_metadata"] = dict(payload.metadata.get(ticker, {}))
     if not data:
         raise ValueError("Immutable snapshot contains no primary market bars.")
     return data
@@ -226,126 +230,6 @@ def _trial_cache(
     return cache
 
 
-def _compound_outer(
-    outer_results: list[dict[str, object]],
-    cost_bps: float,
-    metric: str,
-) -> float:
-    values = [
-        float(item["cost_scenarios"][str(cost_bps)][metric])
-        for item in outer_results
-    ]
-    if not values or any(not np.isfinite(value) or value <= -1.0 for value in values):
-        return float("-inf")
-    return float(np.prod(np.asarray(values) + 1.0) - 1.0)
-
-
-def _elapsed_outer_years(outer_results: list[dict[str, object]]) -> float:
-    days = sum(
-        (
-            pd.Timestamp(item["fold"]["validation_end"])
-            - pd.Timestamp(item["fold"]["validation_start"])
-        ).days
-        + 1
-        for item in outer_results
-    )
-    return days / 365.2425
-
-
-def _replacement_hurdle_metrics(
-    result: Mapping[str, object],
-    protocol: ResearchProtocol,
-) -> dict[str, object]:
-    expected = fixed_current_baseline_candidate(protocol)
-    if result.get("replacement_baseline_label") != expected.label:
-        raise ValueError("Replacement baseline does not match the fixed protocol candidate.")
-
-    outer_results = list(result.get("outer_folds", []))
-    baseline_results = list(result.get("replacement_baseline_folds", []))
-    if not outer_results or len(outer_results) != len(baseline_results):
-        raise ValueError("Every outer fold requires a paired replacement baseline fold.")
-
-    candidate_sharpes: list[float] = []
-    baseline_sharpes: list[float] = []
-    candidate_drawdowns: list[float] = []
-    baseline_drawdowns: list[float] = []
-    candidate_valid = True
-    for candidate_fold, baseline_fold in zip(outer_results, baseline_results):
-        if (
-            candidate_fold.get("outer_fold") != baseline_fold.get("outer_fold")
-            or candidate_fold.get("fold") != baseline_fold.get("fold")
-            or baseline_fold.get("baseline_label") != expected.label
-        ):
-            raise ValueError("Replacement baseline folds are not aligned to outer folds.")
-        candidate = candidate_fold["cost_scenarios"]["7.0"]
-        baseline = baseline_fold["cost_scenarios"]["7.0"]
-        if baseline.get("evaluation_status") != "evaluated" or bool(
-            baseline.get("degenerate_all_cash", False)
-        ):
-            raise ValueError("Fixed replacement baseline evaluation is not usable.")
-        baseline_values = (
-            float(baseline["excess_sharpe"]),
-            float(baseline["max_drawdown"]),
-        )
-        if not all(np.isfinite(value) for value in baseline_values):
-            raise ValueError("Fixed replacement baseline metrics must be finite.")
-        baseline_sharpes.append(baseline_values[0])
-        baseline_drawdowns.append(baseline_values[1])
-
-        if candidate.get("evaluation_status") != "evaluated" or bool(
-            candidate.get("degenerate_all_cash", False)
-        ):
-            candidate_valid = False
-            continue
-        candidate_values = (
-            float(candidate["excess_sharpe"]),
-            float(candidate["max_drawdown"]),
-        )
-        if not all(np.isfinite(value) for value in candidate_values):
-            candidate_valid = False
-            continue
-        candidate_sharpes.append(candidate_values[0])
-        candidate_drawdowns.append(candidate_values[1])
-
-    candidate_median_sharpe = (
-        float(np.median(candidate_sharpes))
-        if candidate_valid and len(candidate_sharpes) == len(outer_results)
-        else float("-inf")
-    )
-    baseline_median_sharpe = float(np.median(baseline_sharpes))
-    candidate_worst_drawdown = (
-        float(min(candidate_drawdowns))
-        if candidate_valid and len(candidate_drawdowns) == len(outer_results)
-        else float("nan")
-    )
-    baseline_worst_drawdown = float(min(baseline_drawdowns))
-    continuous = result.get("continuous_outer_metrics", {})
-    if continuous:
-        candidate_worst_drawdown = float(continuous["outer_evaluation/7.0"]["max_drawdown"])
-        baseline_worst_drawdown = float(continuous["replacement_baseline/7.0"]["max_drawdown"])
-    baseline_drawdown_depth = abs(baseline_worst_drawdown)
-    drawdown_improvement = (
-        (baseline_drawdown_depth - abs(candidate_worst_drawdown))
-        / baseline_drawdown_depth
-        if candidate_valid and baseline_drawdown_depth > 0.0
-        else float("-inf")
-    )
-    return {
-        "baseline_label": expected.label,
-        "cost_bps": 7.0,
-        "paired_outer_windows": len(outer_results),
-        "candidate_evaluations_valid": candidate_valid,
-        "candidate_median_excess_sharpe": candidate_median_sharpe,
-        "baseline_median_excess_sharpe": baseline_median_sharpe,
-        "excess_sharpe_improvement": (
-            candidate_median_sharpe - baseline_median_sharpe
-        ),
-        "candidate_worst_max_drawdown": candidate_worst_drawdown,
-        "baseline_worst_max_drawdown": baseline_worst_drawdown,
-        "drawdown_improvement": drawdown_improvement,
-    }
-
-
 def execute_core_admission(
     *,
     protocol: ResearchProtocol,
@@ -396,6 +280,7 @@ def execute_core_admission(
             "gates": stored.get("gates", {}),
             "reused_terminal_run": True,
             "strategy_approval": "SEPARATE_MANUAL_STEP",
+            "code_identity": dict(protocol.code_identity),
         }
 
     admission_run_id = _start_admission(
@@ -454,38 +339,14 @@ def execute_core_admission(
             protocol_hash=protocol.content_hash, selected_label=selected_candidate.label,
         )
         result.update(runtime_manifest=manifest.to_dict(), runtime_hash=manifest.runtime_hash,
+                       data_evidence_role=dataset_evidence_role(data),
                       metric_policy=METRIC_POLICY,
                       evidence_role="research_selector",
                       deployment_policy="fixed_parameters_until_manually_approved_new_version",
                       final_candidate_independent_oos=False)
-        outer_results = list(result["outer_folds"])
-        robustness = result["robustness"]
-        gates = historical_admission_gates(
-            outer_results,
-            protocol,
-            aggregate_net_return=_compound_outer(outer_results, 7.0, "net_return"),
-            aggregate_bil_return=_compound_outer(
-                outer_results, 7.0, "benchmark_return"
-            ),
-            neighbor_pass_rate=float(robustness["neighbor_pass_rate"]),
-            start_date_pass_rate=float(robustness["start_date_pass_rate"]),
-            elapsed_years=_elapsed_outer_years(outer_results),
-            replacement_excess_sharpe_improvement=float(
-                replacement["excess_sharpe_improvement"]
-            ),
-            replacement_drawdown_improvement=float(
-                replacement["drawdown_improvement"]
-            ),
-        )
-        gates["continuous_outer_account"] = result.get("continuous_outer_account") is True
-        gates["confirmed_cash_flows"] = all(
-            item.get("confirmed_cash_flows", False) is True
-            for item in result.get("continuous_outer_metrics", {}).values()
-        ) and bool(result.get("continuous_outer_metrics"))
         payload, final_trials, admitted = build_nested_admission_payload(
-            result=result,
-            gates=gates,
-        )
+            result=result, protocol=protocol)
+        gates = payload["gates"]
         for trial in final_trials:
             _governance_call(
                 repository,
@@ -513,6 +374,7 @@ def execute_core_admission(
             "final_selected_label": result["final_selected_label"],
             "gates": gates,
             "strategy_approval": "SEPARATE_MANUAL_STEP",
+            "code_identity": dict(protocol.code_identity),
         }
     except Exception as exc:
         if not finished:

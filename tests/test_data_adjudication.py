@@ -264,7 +264,9 @@ def test_bounded_corporate_action_normalization_resolves_only_derivative_closes(
     assert resolved.status == DataQualityStatus.BLOCKED
     open_blocking = {issue.fingerprint for issue in report.issues if issue.code == "CROSS_SOURCE_OPEN_MISMATCH" and issue.severity == QualitySeverity.BLOCK}
     assert open_blocking
-    assert set(resolved.adjudicated_issue_fingerprints) == blocking - open_blocking
+    unexplained = {issue.fingerprint for issue in report.issues if issue.code == "UNCONFIRMED_EXTREME_RETURN"}
+    assert unexplained  # Incompatible vendor action types need their own return explanation.
+    assert set(resolved.adjudicated_issue_fingerprints) == blocking - open_blocking - unexplained
 
 
 def test_loader_fails_closed_then_uses_snapshot_bound_decisions_and_saves_draft():

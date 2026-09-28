@@ -194,9 +194,9 @@ def test_drift_review_blocks_new_buys_but_keeps_risk_reducing_sells():
         verification=VERIFIED,
     )
 
-    assert [intent.ticker for intent in drafts] == ["QQQ", "BIL"]
+    assert [intent.ticker for intent in drafts] == ["QQQ"]
     assert drafts[0].side.value == "SELL"
-    assert oms.last_draft_warnings == ("BUY_BLOCKED_DRIFT_REVIEW:SPY",)
+    assert set(oms.last_draft_warnings) == {"BUY_BLOCKED_DRIFT_REVIEW:SPY", "BUY_BLOCKED_DRIFT_REVIEW:BIL"}
 
 
 def test_oms_uses_configured_impact_coefficient_and_0935_execution_gate():
@@ -223,7 +223,7 @@ def test_oms_uses_configured_impact_coefficient_and_0935_execution_gate():
         verification=VERIFIED,
     )
     for intent in drafts:
-        expected = 25.0 * (intent.adv_fraction / .001) ** .5 if intent.adv_fraction >= .001 else 0.0
+        expected = 25.0 * (intent.adv_fraction / .001) ** .5
         assert intent.estimated_impact_bps == pytest.approx(expected)
 
 

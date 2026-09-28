@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict, dataclass
+from hashlib import sha256
+import pickle
 from typing import Callable, Mapping
 
 import numpy as np
@@ -42,9 +45,21 @@ class EvaluationMetrics:
 
     @property
     def selection_score(self) -> float:
-        if self.degenerate_all_cash or not self.confirmed_cash_flows or not np.isfinite(self.excess_sharpe):
+        if evaluation_status(self) != "evaluated":
             return float("-inf")
         return float(self.excess_sharpe)
+
+
+def evaluation_status(metric: EvaluationMetrics) -> str:
+    """Separate legitimate cash degeneracy from incomplete or invalid evidence."""
+    if not metric.confirmed_cash_flows:
+        return "PROVISIONAL_CASH_FLOWS"
+    if metric.degenerate_all_cash:
+        return "DEGENERATE_ALL_CASH"
+    if not all(np.isfinite(value) for value in (metric.excess_sharpe, metric.net_return,
+                                               metric.benchmark_return, metric.max_drawdown)):
+        return "DEGENERATE_RETURN"
+    return "evaluated"
 
 
 Evaluator = Callable[
@@ -64,11 +79,7 @@ def _evaluation_record(
     try:
         metric = evaluator(candidate, training, validation, cost_bps)
         return {
-            "status": (
-                "DEGENERATE_ALL_CASH"
-                if metric.degenerate_all_cash
-                else "evaluated" if metric.confirmed_cash_flows else "PROVISIONAL_CASH_FLOWS"
-            ),
+            "status": evaluation_status(metric),
             "metrics": asdict(metric),
         }
     except Exception as exc:  # individual trial failure must remain auditable
@@ -99,10 +110,12 @@ def _trial_status(records: list[Mapping[str, object]]) -> str:
     statuses = {str(item.get("status")) for item in records}
     if "failed" in statuses:
         return "failed"
-    if "DEGENERATE_ALL_CASH" in statuses:
-        return "DEGENERATE_ALL_CASH"
     if "PROVISIONAL_CASH_FLOWS" in statuses:
         return "PROVISIONAL_CASH_FLOWS"
+    if "DEGENERATE_ALL_CASH" in statuses:
+        return "DEGENERATE_ALL_CASH"
+    if "DEGENERATE_RETURN" in statuses:
+        return "DEGENERATE_RETURN"
     return "evaluated"
 
 
@@ -122,20 +135,27 @@ def build_nested_folds(
     outer_test_months: int = 12,
     minimum_outer_training_years: int = 5,
     minimum_inner_training_years: int = 3,
+    research_start: object | None = None,
 ) -> tuple[NestedOuterFold, ...]:
     dates = pd.DatetimeIndex(index).dropna().sort_values().unique()
     if dates.empty:
         raise ValueError("Cannot build folds without sessions.")
-    first_outer = _first_on_or_after(
-        dates, pd.Timestamp(dates[0]) + pd.DateOffset(years=minimum_outer_training_years)
-    )
+    anchor = (pd.Timestamp(research_start).normalize() if research_start is not None
+              else pd.Timestamp(dates[0]).to_period("M").start_time)
+    dates = dates[dates >= anchor]
+    if dates.empty:
+        raise ValueError("Research start has no covered sessions.")
+    if dates[0] > anchor + pd.Timedelta(days=7):
+        raise ValueError("Research history does not cover the preregistered start.")
+    outer_anchor = anchor + pd.DateOffset(years=minimum_outer_training_years)
+    first_outer = _first_on_or_after(dates, outer_anchor)
     if first_outer is None:
         raise ValueError("At least five years of training history are required.")
 
     result: list[NestedOuterFold] = []
     outer_start = first_outer
     while outer_start <= dates[-1]:
-        outer_end_exclusive = outer_start + pd.DateOffset(months=outer_test_months)
+        outer_end_exclusive = outer_anchor + pd.DateOffset(months=outer_test_months)
         if dates[-1] < outer_end_exclusive - pd.Timedelta(days=7):
             break
         outer_end = _last_before(dates, outer_end_exclusive)
@@ -144,12 +164,11 @@ def build_nested_folds(
             break
 
         inner: list[ExpandingFold] = []
-        inner_start = _first_on_or_after(
-            dates, pd.Timestamp(dates[0]) + pd.DateOffset(years=minimum_inner_training_years)
-        )
+        inner_anchor = anchor + pd.DateOffset(years=minimum_inner_training_years)
+        inner_start = _first_on_or_after(dates, inner_anchor)
         while inner_start is not None and inner_start <= training_end:
             inner_end_exclusive = min(
-                inner_start + pd.DateOffset(months=12), outer_start
+                inner_anchor + pd.DateOffset(months=12), outer_anchor
             )
             inner_end = _last_before(dates, inner_end_exclusive)
             inner_training_end = _last_before(dates, inner_start)
@@ -168,6 +187,7 @@ def build_nested_folds(
                 )
             if inner_end_exclusive >= outer_start:
                 break
+            inner_anchor = inner_end_exclusive
             inner_start = _first_on_or_after(dates, inner_end_exclusive)
 
         if not inner:
@@ -186,6 +206,7 @@ def build_nested_folds(
         next_start = _first_on_or_after(dates, outer_end_exclusive)
         if next_start is None or next_start <= outer_start:
             break
+        outer_anchor = outer_end_exclusive
         outer_start = next_start
     if not result:
         raise ValueError("No complete outer evaluation window was available.")
@@ -239,8 +260,10 @@ class NestedExpandingAdmissionRunner:
         self.calendar_key = calendar_key
         self.trial_callback = trial_callback
         self.trial_cache = dict(trial_cache or {})
+        self._independent_cache: dict[str, dict[str, object]] = {}
         self._outer_states: dict[tuple[str, float], object] = {}
         self._outer_paths: dict[tuple[str, float], list[pd.DataFrame]] = {}
+        self._feature_history = None
 
     def _notify_trial(
         self,
@@ -276,6 +299,11 @@ class NestedExpandingAdmissionRunner:
         validation: Mapping[str, pd.DataFrame],
         cost_bps: float,
     ) -> dict[str, object]:
+        # Parameter fitting/scoring boundaries remain in fold metadata. Earlier
+        # observations supply causal feature/eligibility warmup only.
+        if self._feature_history is not None:
+            end = max(frame.index.max() for frame in training.values() if not frame.empty)
+            training = {name: frame.loc[:end].copy() for name, frame in self._feature_history.items()}
         continuous = stage in {"outer_evaluation", "replacement_baseline"} and hasattr(
             self.evaluator, "evaluate_path"
         )
@@ -306,6 +334,25 @@ class NestedExpandingAdmissionRunner:
             ):
                 raise ValueError("Persisted admission trial is incomplete or malformed.")
             return dict(cached)
+        content_key = None
+        if stage in {"inner_selection", "final_selection", "start_date_robustness"}:
+            try:
+                # Hash every supplied frame, including index, columns, dtypes
+                # and attrs (corporate actions/evidence). No scores or account
+                # paths are reused on a merely matching date range or label.
+                payload = (self.protocol.content_hash, candidate.to_dict(), float(cost_bps),
+                    tuple((name, training[name]) for name in sorted(training)),
+                    tuple((name, validation[name]) for name in sorted(validation)))
+                content_key = sha256(pickle.dumps(payload, protocol=5)).hexdigest()
+            except (pickle.PicklingError, TypeError, AttributeError):
+                # Unsupported metadata is still evaluated; a partial identity
+                # would be unsafe, so this request simply cannot use the cache.
+                content_key = None
+        if content_key is not None and content_key in self._independent_cache:
+            record = deepcopy(self._independent_cache[content_key])
+            self._notify_trial(stage=stage, fold_key=fold_key, candidate=candidate,
+                               cost_bps=cost_bps, record=record)
+            return record
         record = _evaluation_record(
             self.evaluator,
             candidate,
@@ -313,6 +360,8 @@ class NestedExpandingAdmissionRunner:
             validation,
             cost_bps,
         )
+        if content_key is not None:
+            self._independent_cache[content_key] = deepcopy(record)
         self._notify_trial(
             stage=stage,
             fold_key=fold_key,
@@ -323,6 +372,7 @@ class NestedExpandingAdmissionRunner:
         return record
 
     def run(self, data: Mapping[str, pd.DataFrame]) -> dict[str, object]:
+        self._independent_cache.clear()
         self._outer_states.clear()
         self._outer_paths.clear()
         if not data:
@@ -333,10 +383,13 @@ class NestedExpandingAdmissionRunner:
             else next(iter(data.values()))
         )
         shared_index = pd.DatetimeIndex(calendar_frame.index)
+        self._feature_history = data
+        research_start = pd.Timestamp(self.protocol.make_base_config().start_date)
         folds = build_nested_folds(
             shared_index,
             outer_test_months=self.protocol.outer_test_months,
             minimum_outer_training_years=self.protocol.minimum_outer_training_years,
+            research_start=research_start,
         )
         baseline_candidate = fixed_current_baseline_candidate(self.protocol)
 
@@ -451,29 +504,7 @@ class NestedExpandingAdmissionRunner:
         # every completed historical year. Future paper rows are not part of
         # ``data`` and therefore cannot affect this decision.
         dates = shared_index.sort_values().unique()
-        selection_start = _first_on_or_after(
-            dates,
-            pd.Timestamp(dates[0])
-            + pd.DateOffset(years=self.protocol.minimum_outer_training_years),
-        )
-        final_folds: list[ExpandingFold] = []
-        while selection_start is not None:
-            end_exclusive = selection_start + pd.DateOffset(months=12)
-            if dates[-1] < end_exclusive - pd.Timedelta(days=7):
-                break
-            validation_end = _last_before(dates, end_exclusive)
-            training_end = _last_before(dates, selection_start)
-            if validation_end is None or training_end is None:
-                break
-            final_folds.append(
-                ExpandingFold(
-                    training_start=pd.Timestamp(dates[0]),
-                    training_end=training_end,
-                    validation_start=selection_start,
-                    validation_end=validation_end,
-                )
-            )
-            selection_start = _first_on_or_after(dates, end_exclusive)
+        final_folds = [item.outer for item in folds]
         if not final_folds:
             raise ValueError("Final freeze-date selection requires completed annual folds.")
 
@@ -532,27 +563,23 @@ class NestedExpandingAdmissionRunner:
 
         start_date_results: list[dict[str, object]] = []
         for offset in self.protocol.start_date_offsets_months:
-            shifted_start = pd.Timestamp(dates[0]) + pd.DateOffset(months=offset)
-            shifted_dates = dates[dates >= shifted_start]
-            if len(shifted_dates) == 0:
+            shifted_start = research_start + pd.DateOffset(months=offset)
+            try:
+                shifted_folds = build_nested_folds(dates, research_start=shifted_start,
+                    outer_test_months=self.protocol.outer_test_months,
+                    minimum_outer_training_years=self.protocol.minimum_outer_training_years)
+            except ValueError as exc:
+                if str(exc) != "No complete outer evaluation window was available.":
+                    raise
+                start_date_results.append({"offset_months": offset, "passed": False,
+                    "evaluations": [], "status": "INSUFFICIENT_EVIDENCE", "reason": str(exc)})
                 continue
-            validation_start = _first_on_or_after(
-                shifted_dates,
-                pd.Timestamp(shifted_dates[0])
-                + pd.DateOffset(
-                    years=self.protocol.minimum_outer_training_years
-                ),
-            )
             scores: list[float] = []
             evaluations: list[dict[str, object]] = []
-            while validation_start is not None:
-                end_exclusive = validation_start + pd.DateOffset(months=12)
-                if shifted_dates[-1] < end_exclusive - pd.Timedelta(days=7):
-                    break
-                training_end = _last_before(shifted_dates, validation_start)
-                validation_end = _last_before(shifted_dates, end_exclusive)
-                if training_end is None or validation_end is None:
-                    break
+            for shifted in shifted_folds:
+                validation_start = shifted.outer.validation_start
+                validation_end = shifted.outer.validation_end
+                training_end = shifted.outer.training_end
                 record = self._evaluate(
                     stage="start_date_robustness",
                     fold_key=(
@@ -560,7 +587,7 @@ class NestedExpandingAdmissionRunner:
                         f"validation-{pd.Timestamp(validation_start).date()}"
                     ),
                     candidate=selected_candidate,
-                    training=_slice_data(data, shifted_dates[0], training_end),
+                    training=_slice_data(data, shifted.outer.training_start, training_end),
                     validation=_slice_data(
                         data, validation_start, validation_end
                     ),
@@ -570,14 +597,13 @@ class NestedExpandingAdmissionRunner:
                 scores.append(score)
                 evaluations.append(
                     {
-                        "training_start": shifted_dates[0],
+                        "training_start": shifted.outer.training_start,
                         "training_end": training_end,
                         "validation_start": validation_start,
                         "validation_end": validation_end,
                         **record,
                     }
                 )
-                validation_start = _first_on_or_after(shifted_dates, end_exclusive)
             start_date_results.append(
                 {
                     "offset_months": offset,

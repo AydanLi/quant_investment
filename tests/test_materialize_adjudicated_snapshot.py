@@ -74,6 +74,7 @@ def test_materialization_creates_derived_snapshot_without_refetch_or_mutation():
         actions=(),
         source_by_ticker={"SPY": "tiingo", "^VIX": "cboe"},
         secondary_payload=secondary,
+        primary_metadata=primary.metadata,
     )
     blocking = [item for item in report.issues if item.severity == QualitySeverity.BLOCK]
     assert [item.code for item in blocking] == ["CROSS_SOURCE_CLOSE_MISMATCH"]

@@ -2,28 +2,30 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from functools import partial
+from hashlib import sha256
 import re
 from typing import Union
 
 import pandas as pd
 import streamlit as st
-from sqlalchemy import select
+from sqlalchemy import select, func
 
 from backtest.engine import Backtester
 from config.settings import Config
 from data.features import FeatureEngineer
+from data.adjustments import locally_adjust_ohlcv
 from data.trusted_loader import TrustedMarketDataLoader
 from data.providers import FredRiskFreeProvider, ProviderError
 from report.benchmarks import build_benchmark_returns
 from report.reporter import ReportGenerator
 from risk.engine import RiskEngine
-from services.dashboard_display import equity_chart, eligible_comparison_runs, format_parameter_display_value, runtime_is_verified
+from services.dashboard_display import equity_chart, eligible_comparison_runs, format_parameter_display_value, runtime_is_verified, evidence_period_metrics
 from services.dashboard_i18n import localize_frame, translate, translate_warning
 from services.experiment_validation import validate_experiment_parameters
 from services.factor_monitor import FACTOR_LABELS, build_factor_monitor
 from services.monte_carlo_monitor import build_monte_carlo_monitor
 from services.signal_service import SignalService
-from storage.schema import admission_runs, strategy_versions
+from storage.schema import admission_runs, dataset_snapshots, strategy_versions
 from storage.store import ResearchStore
 from strategy.momentum_rotation import MomentumRotationStrategy
 from strategy.regime import RegimeDetector
@@ -200,14 +202,45 @@ def load_runs(limit: int) -> pd.DataFrame:
     try:
         df = store.get_experiment_runs(limit)
         verified_versions = {}
+        cutoffs = {}
+        attempts = {}
+        snapshot_roles = {}
+        snapshot_ids = df.get("dataset_snapshot_id", pd.Series(dtype=object)).dropna().astype(int).unique().tolist()
+        if snapshot_ids:
+            with store.engine.connect() as conn:
+                snapshots = conn.execute(select(dataset_snapshots.c.id, dataset_snapshots.c.source_metadata_json)
+                    .where(dataset_snapshots.c.id.in_(snapshot_ids))).all()
+            for snapshot_id, metadata in snapshots:
+                primary = metadata.get("primary") if isinstance(metadata, dict) else None
+                if not isinstance(primary, dict) or not primary:
+                    snapshot_roles[snapshot_id] = "LEGACY_UNVERIFIED"
+                    continue
+                restated = any(
+                    item.get("research_restatement", {}).get("role") == "RESTATED_RESEARCH"
+                    or item.get("research_restatement", {}).get("use_scope") == "research_only"
+                    for item in primary.values()
+                )
+                snapshot_roles[snapshot_id] = "RESTATED_RESEARCH" if restated else "IMMUTABLE_PROVIDER_HISTORY"
         for version in df.get("strategy_version", pd.Series(dtype=object)).dropna().unique():
             try:
-                verified_versions[version] = store.governance.load_frozen_runtime(version).runtime_hash
+                manifest = store.governance.load_frozen_runtime(version)
+                verified_versions[version] = manifest.runtime_hash
+                cutoffs[version] = manifest.research_cutoff
             except ValueError:
                 verified_versions[version] = None
+            with store.engine.connect() as conn:
+                families = select(admission_runs.c.research_family).where(
+                    admission_runs.c.strategy_version == version,
+                    admission_runs.c.research_family.is_not(None))
+                attempts[version] = conn.scalar(select(func.count()).select_from(admission_runs).where(
+                    admission_runs.c.research_family.in_(families)))
         if not df.empty:
             df["runtime_verified"] = df.apply(lambda row: bool(
                 row.get("runtime_hash") and verified_versions.get(row.get("strategy_version")) == row.get("runtime_hash")), axis=1)
+            df["research_cutoff"] = df["strategy_version"].map(cutoffs)
+            df["research_attempts"] = df["strategy_version"].map(attempts)
+            df["data_evidence_role"] = df.get("dataset_snapshot_id", pd.Series(index=df.index, dtype=object)).map(
+                snapshot_roles).fillna("LEGACY_UNVERIFIED")
     finally:
         store.close()
     return df
@@ -230,9 +263,16 @@ def load_factor_monitor(run_id: int):
     store = ResearchStore()
     try:
         portfolio = store.get_run_portfolio(run_id)
-        prices = store.market_data.get_close_frame(
-            ["SPY", "QQQ", "IWM", "TLT", "GLD", "XLE", "XLV", "BIL"]
-        )
+        run = store.experiments.get_run(run_id)
+        if run is None or pd.isna(run.get("dataset_snapshot_id")):
+            raise ValueError("Factor monitoring requires the experiment's trusted snapshot.")
+        payload = store.trusted_market_data.verified_snapshot_sources(
+            int(run["dataset_snapshot_id"]), require_actionable=True)["primary"]
+        proxies = ("SPY", "QQQ", "IWM", "TLT", "GLD", "XLE", "XLV", "BIL")
+        if set(proxies) - set(payload.bars):
+            raise ValueError("The experiment snapshot does not cover every factor proxy.")
+        prices = pd.DataFrame({ticker: locally_adjust_ohlcv(payload.bars[ticker],
+            [action for action in payload.actions if action.ticker == ticker])["Adjusted Close"] for ticker in proxies})
     finally:
         store.close()
     return build_factor_monitor(portfolio, prices)
@@ -243,6 +283,8 @@ def load_monte_carlo_monitor(run_id: int):
     store = ResearchStore()
     try:
         portfolio = store.get_run_portfolio(run_id)
+        run = store.experiments.get_run(run_id)
+        identity = f"{run.get('config_hash')}|{run.get('dataset_snapshot_id')}|{run.get('runtime_hash')}"
     finally:
         store.close()
     return build_monte_carlo_monitor(
@@ -250,7 +292,7 @@ def load_monte_carlo_monitor(run_id: int):
         simulations=3000,
         horizon=252,
         block_length=20,
-        seed=20260715 + int(run_id),
+        seed=int(sha256(identity.encode()).hexdigest()[:8], 16),
     )
 
 
@@ -693,7 +735,8 @@ def main() -> None:
         return
 
     st.subheader(t("最近实验记录"))
-    st.dataframe(localize_frame(runs, language), width="stretch")
+    history_columns = [name for name in ("id", "scenario_name", "created_at", "status", "strategy_version", "runtime_verified", "research_attempts", "data_evidence_role") if name in runs]
+    st.dataframe(localize_frame(runs[history_columns], language, value_columns=("data_evidence_role",)), width="stretch")
 
     run_id_list = runs["id"].tolist()
     selected_run_id = st.selectbox(
@@ -714,6 +757,7 @@ def main() -> None:
     if selected_row.get("invalidated_reason"):
         st.caption(str(selected_row["invalidated_reason"]))
     st.caption(t("收益为税前估计；卖出订单胜率不等同于完整往返交易胜率。当前投资池回溯不代表已消除幸存者偏差。"))
+    st.caption(t("下列摘要覆盖所选实验的完整样本，可能包含开发期；按证据区间重新计算的结果见下方。"))
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric(t("Scenario"), str(selected_row.get("scenario_name", "N/A")))
     c2.metric(t("CAGR"), format_pct(selected_row.get("cagr")))
@@ -723,7 +767,7 @@ def main() -> None:
 
     c6, c7, c8, c9, c10 = st.columns(5)
     c6.metric(t("Annual Vol"), format_pct(selected_row.get("annual_vol")))
-    c7.metric(t("Avg Turnover"), f"{selected_row['avg_turnover']:.4f}" if pd.notna(selected_row.get("avg_turnover")) else "N/A")
+    c7.metric(t("Annualized Two-sided Turnover"), format_pct(selected_row.get("avg_turnover") * 252) if pd.notna(selected_row.get("avg_turnover")) else "N/A")
     c8.metric(t("Rebalance"), str(selected_row.get("rebalance_frequency", "N/A")))
     c9.metric(t("Top N"), str(selected_row.get("top_n", "N/A")))
     c10.metric(t("Latest Regime"), str(selected_row.get("latest_regime", "N/A")))
@@ -780,6 +824,14 @@ def main() -> None:
         portfolio = portfolio.copy()
         portfolio["date"] = pd.to_datetime(portfolio["date"])
         portfolio = portfolio.sort_values("date")
+        if metric_snapshot.get("Metric Schema Version") == 2 and metric_snapshot.get("Start Equity") is not None:
+            cutoff = selected_row.get("research_cutoff")
+            periods = evidence_period_metrics(portfolio, opening_nav=float(metric_snapshot["Start Equity"]),
+                research_cutoff=None if pd.isna(cutoff) else str(cutoff),
+                evidence_role=selected_row.get("data_evidence_role", metric_snapshot.get("Evidence Role")))
+            st.subheader(t("按证据区间重算"))
+            st.caption(t("研究截止后的日期不自动构成独立样本；区间 Sharpe 与 Sortino 使用 rf=0。"))
+            st.dataframe(localize_frame(periods, language, value_columns=("Evidence Role", "Data Evidence Role")), width="stretch")
 
     tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
         [
@@ -920,9 +972,13 @@ def main() -> None:
             except Exception as exc:
                 st.warning(t("暂时无法生成蒙特卡洛监控：{error}", error=exc))
             else:
+                st.caption(t("基于历史样本的条件重采样，可能包含开发期，不是真实未来亏损概率。"))
+                st.caption(t("采样区间：{start} 至 {end}；区块：{block}；随机种子：{seed}",
+                    start=getattr(monte_carlo, "sample_start", "N/A"), end=getattr(monte_carlo, "sample_end", "N/A"),
+                    block=monte_carlo.block_length, seed=getattr(monte_carlo, "seed", "N/A")))
                 c1, c2, c3, c4, c5 = st.columns(5)
                 c1.metric(
-                    t("未来{horizon}日亏损概率", horizon=monte_carlo.horizon),
+                    t("历史重采样{horizon}日亏损比例", horizon=monte_carlo.horizon),
                     format_pct(monte_carlo.probability_of_loss),
                 )
                 c2.metric(

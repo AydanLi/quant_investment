@@ -122,13 +122,18 @@ def test_backtest_requires_explicit_open_prices():
         ).run()
 
 
-def test_start_waits_for_bil_close_and_open_after_warmup():
+def test_start_keeps_internal_cash_without_waiting_for_bil_listing():
     index = NyseCalendar().sessions("2023-01-01", "2024-05-31")[:270]
     prices = pd.DataFrame({"SPY": 100.0, "BIL": float("nan")}, index=index)
     opens = prices.copy()
     prices.loc[index[254]:, "BIL"] = 91.0
     opens.loc[index[255]:, "BIL"] = 91.0
 
+    from risk.engine import RiskEngine
+    class CashOnly:
+        def raw_risk_weights(self, *args):
+            return {}
+    config = Config(universe=["SPY", "BIL"], rebalance_frequency="D", min_asset_weight=0., max_asset_weight=1.)
     result = Backtester(
         config=Config(
             universe=["SPY", "BIL"],
@@ -142,11 +147,11 @@ def test_start_waits_for_bil_close_and_open_after_warmup():
         returns=prices.pct_change(fill_method=None),
         features={},
         regime_detector=_Neutral(),
-        strategy=_ProbeStrategy(),
-        risk_engine=_Risk(),
+        strategy=CashOnly(),
+        risk_engine=RiskEngine(config),
     ).run()
 
-    assert result["portfolio"].index[0] == index[255]
+    assert result["portfolio"].index[0] == index[252]
     assert result["portfolio"].iloc[0]["w_BIL"] == 0.0
     assert result["portfolio"].iloc[0]["w_CASH_USD"] == 1.0
 

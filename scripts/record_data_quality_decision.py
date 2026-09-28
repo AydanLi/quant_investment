@@ -5,9 +5,12 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import json
+import hashlib
 from pathlib import Path
 
 from sqlalchemy import select
+from config.settings import Config
+from data.decision_dependencies import bind_decision_dependencies
 
 from data.models import (
     DataQualityDecision,
@@ -43,6 +46,9 @@ def record_decision(
     evidence: dict[str, object],
     reason: str,
     decided_by: str,
+    disposition: DataQualityDisposition = DataQualityDisposition.ACCEPTED_EXCEPTION,
+    reusable: bool = False,
+    config: Config | None = None,
 ) -> int:
     with repository.engine.connect() as connection:
         quality = connection.execute(
@@ -65,13 +71,15 @@ def record_decision(
         start_date=start_date,
         end_date=end_date,
         raw_data_hash=report.raw_data_hash,
-        disposition=DataQualityDisposition.ACCEPTED_EXCEPTION,
+        disposition=disposition,
         normalization=normalization,
         evidence=evidence,
         reason=reason,
         decided_by=decided_by,
         decided_at=datetime.now(timezone.utc),
     )
+    if reusable:
+        decision = bind_decision_dependencies(repository, decision, config=config or Config())
     return repository.save_quality_decision(decision)
 
 
@@ -84,15 +92,24 @@ def main() -> int:
     parser.add_argument("--ticker", required=True)
     parser.add_argument("--start-date", required=True)
     parser.add_argument("--end-date", required=True)
-    parser.add_argument("--normalization-json", required=True)
+    parser.add_argument("--normalization-json", default="{}")
     parser.add_argument("--evidence-json", required=True)
+    parser.add_argument("--evidence-document", type=Path, help="Local reviewed evidence; its SHA-256 is bound to reusable decisions.")
     parser.add_argument("--reason", required=True)
     parser.add_argument("--decided-by", required=True)
+    parser.add_argument("--disposition", choices=[item.value for item in DataQualityDisposition], default="ACCEPTED_EXCEPTION")
+    parser.add_argument("--reusable", action="store_true", help="Authorize reuse only when the declared evidence dependencies remain identical.")
     args = parser.parse_args()
 
     repository = TrustedMarketDataRepository(
         engine=create_db_engine(_database_url(args.database))
     )
+    evidence = _json_object(args.evidence_json, "evidence-json")
+    if args.evidence_document is not None:
+        document_hash = hashlib.sha256(args.evidence_document.read_bytes()).hexdigest()
+        if evidence.get("document_sha256", document_hash) != document_hash:
+            raise ValueError("Evidence document does not match the declared SHA-256.")
+        evidence["document_sha256"] = document_hash
     decision_id = record_decision(
         repository,
         snapshot_id=args.snapshot_id,
@@ -102,9 +119,11 @@ def main() -> int:
         start_date=args.start_date,
         end_date=args.end_date,
         normalization=_json_object(args.normalization_json, "normalization-json"),
-        evidence=_json_object(args.evidence_json, "evidence-json"),
+        evidence=evidence,
         reason=args.reason,
         decided_by=args.decided_by,
+        disposition=DataQualityDisposition(args.disposition),
+        reusable=args.reusable,
     )
     print(f"Recorded immutable data-quality decision {decision_id}.")
     return 0
@@ -112,4 +131,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

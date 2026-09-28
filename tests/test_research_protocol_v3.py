@@ -20,6 +20,7 @@ def _protocol():
         code_commit="a" * 40,
         dataset_snapshot_id=1,
         universe_version="UV-001",
+        base_config=Config(start_date="2010-01-01"),
     )
 
 

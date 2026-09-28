@@ -2,7 +2,9 @@
 
 Language: [中文](PROJECT_OVERVIEW.md) | English
 
-Last updated: 2026-09-22
+Last updated: 2026-09-23
+
+See the [second remediation record](docs/remediation_round2_en.md) for behavior and validation. Tests do not grant strategy admission.
 
 ## Project Positioning
 
@@ -32,13 +34,14 @@ trading bot and has not been admitted for live trading.
 - Rebalancing: formal candidates are monthly. Signals are calculated after the
   close on T and executed at the raw open on T+1.
 - Portfolio: select the top three, four, or five ETFs; target 8%, 10%, or 12%
-  volatility; constrain each risky asset's target weight to 10%-35%. Unallocated
-  capital goes to `BIL` or `CASH_USD`.
+  volatility. The 10% floor applies only to raw normalized risk weights; defensive allocation
+  precedes the 35% cap and downward volatility scaling. Scaled weights may be below 10%.
+  Residual capital goes to available `BIL` or `CASH_USD`.
 - Regime: VIX and long-term trend determine defensive, baseline, or slow-risk
   allocation.
 - Baseline risk model: sample covariance. The dynamic-factor model requires a
   separate admission after the core strategy is frozen.
-- Research costs: 2/7/20 bp scenarios, square-root impact above 0.1% ADV, and a
+- Research costs: 2/7/20 bp scenarios, continuous `10bp × sqrt(notional/ADV/0.001)` impact, and a
   hard block above 1% ADV.
 
 These dimensions form a fixed grid of 135 core candidates. The system does not
@@ -81,11 +84,12 @@ Local `REPLAY_OPEN` stores immutable signals, manual approvals, orders, fills,
 accounts, settlements, reconciliations, and incident state in SQLite. Stable
 cycle, order, and execution IDs prevent duplicate fills after restart.
 
-A 15% drawdown from the high-water mark creates a liquidation draft for the
-next trading session. Re-entry must wait at least until the next monthly
-rebalance and requires reconciliation plus manual authorization. A 5% daily
-loss halts trading without automatic liquidation; manual recovery can occur no
-earlier than the next trading session.
+A 15% drawdown from formal-close high water can trigger at any trusted valuation
+and creates an account-level draft for the next session. Recovery requires the
+earliest allowed month-end formal close, independent reconciliation and human
+authorization, then a signal for next-session execution. Daily-loss/drift halts
+cancel all buys while permitting trusted reduction sells. Daily-loss recovery is
+no earlier than the next session and remains manual.
 
 ## Current Maturity
 
@@ -106,7 +110,7 @@ independent holdout return for the final fixed strategy. See the
 universe, new samples, and broker evidence remain separate gates;
 `CURRENT_UNIVERSE_BACKCAST` remains in effect.
 
-Database evidence rechecked read-only on 2026-09-22:
+Baseline database evidence (the second migration preserves these records; use readiness for current status):
 
 - Five data snapshots, all `BLOCKED`.
 - Two narrow XLF 2016 event decisions cover 2,640 derivative blocking issues.

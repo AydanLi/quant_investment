@@ -14,6 +14,18 @@ import pandas as pd
 # Chinese source text already supplies the Chinese display; only its English
 # counterpart is needed here. English labels have the inverse catalog below.
 _EN = {
+    "下列摘要覆盖所选实验的完整样本，可能包含开发期；按证据区间重新计算的结果见下方。":
+        "The summary covers the experiment's full sample and may include development data; recomputed evidence periods appear below.",
+    "按证据区间重算": "Metrics by evidence period",
+    "研究截止后的日期不自动构成独立样本；区间 Sharpe 与 Sortino 使用 rf=0。":
+        "Dates after research are not automatically independent evidence. Period Sharpe and Sortino use rf=0.",
+    "基于历史样本的条件重采样，可能包含开发期，不是真实未来亏损概率。":
+        "Conditional resampling of historical data, possibly including development data; this is not a real future loss probability.",
+    "采样区间：{start} 至 {end}；区块：{block}；随机种子：{seed}":
+        "Sample: {start} to {end}; block length: {block}; seed: {seed}",
+    "历史重采样{horizon}日亏损比例": "Historical resampling loss fraction over {horizon} days",
+    "历史重采样的{horizon}日条件亏损比例达到 {probability}。":
+        "The conditional historical-resampling loss fraction over {horizon} days reached {probability}.",
     "结果状态：{status}；指标状态：{metric_status}；运行身份：{runtime_status}":
         "Result status: {status}; metric status: {metric_status}; runtime identity: {runtime_status}",
     "该结果不满足有效比较条件：可能未准入、已失效、缺少运行身份或指标样本不足。":
@@ -234,6 +246,24 @@ _ZH = {
 # Database keys are translated for display only, never changed in result frames
 # used by calculations or persistence. The labels share the UI terminology.
 _COLUMN_LABELS = {
+    "Evidence Role": ("Evidence Role", "证据用途"),
+    "Data Evidence Role": ("Data Evidence Role", "数据证据用途"),
+    "data_evidence_role": ("Data Evidence Role", "数据证据用途"),
+    "IMMUTABLE_PROVIDER_HISTORY": ("Immutable provider history", "不可变供应商历史"),
+    "research_selector": ("Walk-forward selection procedure", "走步选参程序"),
+    "Period Start": ("Period Start", "区间起点"),
+    "Period End": ("Period End", "区间终点"),
+    "Observations": ("Observations", "有效观测数"),
+    "DEVELOPMENT_SAMPLE": ("Development sample", "开发样本"),
+    "POST_RESEARCH_SAMPLE": ("Post-research sample (independence not established)", "研究后样本（独立性尚未确立）"),
+    "UNCLASSIFIED_FULL_SAMPLE": ("Unclassified full sample", "未分类全样本"),
+    "RESTATED_RESEARCH": ("Restated historical research", "事后重建历史研究"),
+    "RESTATED_SHADOW_ACCOUNT": ("Restated shadow account", "事后重建影子账户"),
+    "Annualized Two-sided Turnover": ("Annualized Two-sided Turnover", "年化双边换手率"),
+    "research_attempts": ("Research family attempts", "同研究家族尝试次数"),
+    "research_cutoff": ("Research cutoff", "研究截止日"),
+    "Sharpe (rf=0)": ("Sharpe (rf=0)", "夏普比率（RF=0）"),
+    "Sortino (rf=0)": ("Sortino (rf=0)", "索提诺比率（RF=0）"),
     "summary_json": ("Complete Metric Snapshot", "完整指标快照"),
     "runtime_hash": ("Frozen Runtime Identity", "冻结运行身份"),
     "runtime_verified": ("Runtime Verified", "运行身份有效"),
@@ -372,6 +402,8 @@ _LABEL_PATTERN = "(?P<label>" + "|".join(map(re.escape, _NUMBER_LABELS)) + ")"
 _NUMBER_PATTERN = r"-?\d+(?:\.\d+)?"
 _FACTOR_PATTERN = r"(?P<factor>市场|成长|规模|久期|黄金|能源|防御)"
 _WARNING_PATTERNS = (
+    (re.compile(rf"历史重采样的(?P<horizon>\d+)日条件亏损比例达到 (?P<probability>{_NUMBER_PATTERN}%)。"),
+     "历史重采样的{horizon}日条件亏损比例达到 {probability}。"),
     (re.compile(_LABEL_PATTERN + r" 必须是数字。"), "{label} 必须是数字。"),
     (re.compile(_LABEL_PATTERN + r" 不能是 NaN 或无穷值。"), "{label} 不能是 NaN 或无穷值。"),
     (re.compile(_LABEL_PATTERN + rf" 必须在 (?P<minimum>{_NUMBER_PATTERN}) 到 (?P<maximum>{_NUMBER_PATTERN}) 之间。"),

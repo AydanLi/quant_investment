@@ -317,6 +317,7 @@ def evaluate_mirror_walk_forward(
 
     candidate_holdout = holdout["candidate"]
     baseline_holdout = holdout["baseline"]
+    selector_window_win_rate = sum(_comparison_passes(fold["winner_validation"]) for fold in fold_audit) / len(fold_audit)
     gates = {
         "same_interval_same_costs": True,
         "holdout_sharpe": (
@@ -328,7 +329,7 @@ def evaluate_mirror_walk_forward(
             >= thresholds.minimum_drawdown_reduction
         ),
         "rolling_windows": (
-            float(selected_summary["window_win_rate"])
+            selector_window_win_rate
             >= thresholds.minimum_window_win_rate
         ),
         "after_costs": (
@@ -346,7 +347,7 @@ def evaluate_mirror_walk_forward(
         "independent_information": bool(independent_signal),
         "historical_universe_integrity": bool(historical_universe_integrity),
     }
-    admitted = all(gates.values())
+    diagnostic_gates_passed = all(gates.values())
 
     ranking = []
     for label, summary in sorted(
@@ -370,6 +371,9 @@ def evaluate_mirror_walk_forward(
         "folds": fold_audit,
         "selected_validation_folds": selected_summary["comparisons"],
         "window_win_rate": selected_summary["window_win_rate"],
+        "development_selected_window_win_rate": selected_summary["window_win_rate"],
+        "selector_window_win_rate": selector_window_win_rate,
+        "evidence_role": "READ_ONLY_DIAGNOSTIC",
         "candidate_ranking": ranking,
         "final_holdout": holdout,
         "parameter_robustness": {
@@ -388,8 +392,9 @@ def evaluate_mirror_walk_forward(
         },
         "thresholds": asdict(thresholds),
         "gates": gates,
-        "admitted": admitted,
-        "position_changes_authorized": admitted,
+        "admitted": False,
+        "diagnostic_gates_passed": diagnostic_gates_passed,
+        "position_changes_authorized": False,
         "independent_signal": bool(independent_signal),
         "historical_universe_integrity": bool(historical_universe_integrity),
     }

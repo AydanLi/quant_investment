@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from data.models import CorporateAction
+from data.calendar import NyseCalendar
 
 
 _PRICE_COLUMNS = ("Open", "High", "Low", "Close")
@@ -36,6 +37,7 @@ def locally_adjust_ohlcv(
     dividends: dict[pd.Timestamp, float] = defaultdict(float)
     splits: dict[pd.Timestamp, float] = defaultdict(lambda: 1.0)
     seen_actions: set[str] = set()
+    valid_sessions = set(NyseCalendar().sessions(result.index.min(), result.index.max()))
     for raw_action in actions:
         action = raw_action.normalized()
         if action.action_key in seen_actions:
@@ -44,6 +46,9 @@ def locally_adjust_ohlcv(
         session = action.ex_date
         if action.status != "active":
             continue
+        if result.index.min() <= session <= result.index.max():
+            if session not in result.index or session not in valid_sessions:
+                raise ValueError(f"Corporate action date lacks a valid bar/session: {session.date()}.")
         if action.action_type == "dividend":
             dividends[session] += action.cash_amount
         elif action.action_type == "split":

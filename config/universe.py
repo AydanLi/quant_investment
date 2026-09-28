@@ -89,88 +89,45 @@ class UniversePolicy:
         sessions: pd.DatetimeIndex,
         metadata: Mapping[str, object] | None = None,
     ) -> UniverseEligibility:
+        from data.universe_policy import eligibility_history
+
         as_of = pd.Timestamp(as_of).normalize()
+        evaluation_sessions = sessions[sessions <= as_of]
+        if evaluation_sessions.empty:
+            evaluation_sessions = pd.DatetimeIndex([as_of])
+        values = eligibility_history(ticker, frame, evaluation_sessions,
+                                     rules=self.rules, metadata=metadata)
+        row = values.iloc[-1]
         reasons: list[str] = []
-        if ticker == CASH_ETF:
-            return UniverseEligibility(
-                ticker=ticker,
-                as_of=str(as_of.date()),
-                eligible=frame is not None and not frame.loc[:as_of].empty,
-                reasons=() if frame is not None and not frame.loc[:as_of].empty else ("no_data",),
-                history_sessions=0 if frame is None else len(frame.loc[:as_of]),
-                median_dollar_volume=None,
-                latest_price=None,
-                data_completeness=1.0,
-            )
-
-        if frame is None or frame.empty:
+        if frame is None or frame.loc[:as_of].empty:
             reasons.append("no_data")
-            history = pd.DataFrame()
-        else:
-            history = frame.loc[:as_of].copy()
-
-        required_columns = {"Close", "Volume"}
-        if not required_columns.issubset(history.columns):
-            reasons.append("missing_close_or_volume")
-
-        valid = history.dropna(subset=[c for c in required_columns if c in history])
-        history_sessions = len(valid)
-        if history_sessions < self.rules.minimum_history_sessions:
-            reasons.append("insufficient_history")
-
-        latest_price: float | None = None
-        median_dollar_volume: float | None = None
-        if not valid.empty and required_columns.issubset(valid.columns):
-            latest_price = float(valid["Close"].iloc[-1])
-            if latest_price < self.rules.minimum_price:
+        if ticker == CASH_ETF and not bool(row.eligible):
+            reasons.append("invalid_cash_etf_price")
+        if ticker != CASH_ETF:
+            if frame is None or not {"Close", "Volume"}.issubset(frame.columns):
+                reasons.append("missing_close_or_volume")
+            if row.history_sessions < self.rules.minimum_history_sessions:
+                reasons.append("insufficient_history")
+            if pd.isna(row.latest_price) or row.latest_price < self.rules.minimum_price:
                 reasons.append("price_below_minimum")
-            liquidity = (valid["Close"] * valid["Volume"]).tail(
-                self.rules.liquidity_window_sessions
-            )
-            if len(liquidity) < self.rules.liquidity_window_sessions:
+            if pd.isna(row.median_dollar_volume):
                 reasons.append("insufficient_liquidity_history")
-            else:
-                median_dollar_volume = float(liquidity.median())
-                if median_dollar_volume < self.rules.minimum_median_dollar_volume:
-                    reasons.append("insufficient_dollar_volume")
-
-        # Completeness is measured from the instrument's actual first observed
-        # session.  Counting pre-listing NYSE sessions would create an
-        # impossible hurdle for ETFs that legitimately joined later.
-        first_observed = (
-            pd.Timestamp(history.index.min()).normalize()
-            if not history.empty
-            else as_of
-        )
-        expected = sessions[(sessions >= first_observed) & (sessions <= as_of)]
-        if not history.empty and len(expected):
-            observed = pd.DatetimeIndex(history.index).normalize().intersection(expected)
-            data_completeness = len(observed) / len(expected)
-        else:
-            data_completeness = 0.0
-        if data_completeness < self.rules.minimum_data_completeness:
-            reasons.append("insufficient_data_completeness")
-
-        security_metadata = {
-            **INITIAL_SECURITY_CLASSIFICATION.get(ticker, {}),
-            **(metadata or {}),
-        }
-        if not self.rules.leveraged_and_inverse_allowed:
-            leverage_flag = security_metadata.get("leveraged_or_inverse")
-            if not isinstance(leverage_flag, bool):
-                reasons.append("leverage_classification_missing")
-            elif leverage_flag:
-                reasons.append("leveraged_or_inverse")
-
+            elif row.median_dollar_volume < self.rules.minimum_median_dollar_volume:
+                reasons.append("insufficient_dollar_volume")
+            if row.data_completeness < self.rules.minimum_data_completeness:
+                reasons.append("insufficient_data_completeness")
+            if not self.rules.leveraged_and_inverse_allowed:
+                flag = values.attrs["leverage_flag"]
+                if not isinstance(flag, bool):
+                    reasons.append("leverage_classification_missing")
+                elif flag:
+                    reasons.append("leveraged_or_inverse")
         return UniverseEligibility(
-            ticker=ticker,
-            as_of=str(as_of.date()),
-            eligible=not reasons,
-            reasons=tuple(dict.fromkeys(reasons)),
-            history_sessions=history_sessions,
-            median_dollar_volume=median_dollar_volume,
-            latest_price=latest_price,
-            data_completeness=float(data_completeness),
+            ticker=ticker, as_of=str(as_of.date()), eligible=bool(row.eligible),
+            reasons=tuple(reasons), history_sessions=int(row.history_sessions),
+            median_dollar_volume=None if pd.isna(row.median_dollar_volume) else float(row.median_dollar_volume),
+            latest_price=None if pd.isna(row.latest_price) else float(row.latest_price),
+            data_completeness=float(row.data_completeness),
         )
 
     @staticmethod

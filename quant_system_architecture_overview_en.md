@@ -2,7 +2,9 @@
 
 Language: [中文](quant_system_architecture_overview.md) | English
 
-Last updated: 2026-09-22
+Last updated: 2026-09-23
+
+See the [second remediation record](docs/remediation_round2_en.md) for interfaces, migration and the complete issue mapping.
 
 ## 1. Architecture Goals
 
@@ -151,7 +153,8 @@ algorithm. The system does not incrementally splice provider-adjusted history.
 Total-return prices serve signals only; execution and valuation require explicit
 raw Open/Close. `execution/accounting.py` shares corporate actions, NAV and fill
 accounting; `execution/budget.py` shares basket budgets including costs. Unpaid
-dividends enter NAV, not buying power; payment transfers receivables to cash.
+dividends enter NAV, not buying power. Date-only payments transfer to cash at the payment-date close and are usable next session.
+Immutable evidence/revisions bind entitlement and source-document hashes; restatements belong only to new research or read-only shadow accounts.
 Unknown cost basis remains unknown. Memory and database repositories persist
 separately with account version checks and transactions. Official prior closes
 live in `paper_account_closes`; independent halt reasons project to legacy `risk_state`.
@@ -225,10 +228,9 @@ The formal strategy is a monthly long-only rotation:
 - weighted raw momentum must be positive;
 - select the top three, four, or five risky ETFs;
 - target volatility is 8%, 10%, or 12%;
-- each risky asset has a 10%-35% target-weight constraint;
-- a risky weight below 10% exits, with residual capital assigned to `BIL`. If
-  BIL is unavailable, residual capital goes to `CASH_USD`; other risky weights
-  are not scaled up again;
+- normalize raw scores once and remove weights below 10%, without replacement or renormalization;
+- apply defensive cash, cap each risky asset at 35%, then scale the actual portfolio down for volatility;
+- scaled weights may be below 10%. Residual funds go to BIL with valid price and 60-session ADV, otherwise `CASH_USD`;
 - sample covariance is the default risk model.
 
 Daily and weekly frequencies may be explored but must remain
@@ -248,17 +250,14 @@ blocks the run. The engine does not fall back to Close or fill missing returns
 with zero. The ledger retains fractional shares, dollar cash, unsettled
 proceeds, trading costs, and order-level audit evidence.
 
-Research costs use 2/7/20 bp scenarios. Square-root impact starts at 0.1% ADV,
+Research costs use 2/7/20 bp scenarios. Impact is continuous: `10bp × sqrt(notional/ADV/0.001)`,
 and orders above 1% ADV are blocked. Risk-off transactions use at least the
 20 bp cost scenario.
 
 ### 5.4 Risk Controls
 
-- 15% drawdown from the high-water mark: create a T+1 liquidation draft;
-  recovery requires at least the next monthly rebalance, completed
-  reconciliation, and manual authorization.
-- 5% daily loss: halt without automatic liquidation; manual recovery is
-  possible no earlier than the next NYSE session.
+- 15% drawdown from formal-close high water: account-level T+1 liquidation. Recovery requires the earliest allowed month-end formal close, independent reconciliation and human authorization before a new signal.
+- Daily-loss/drift halts cancel every buy while retaining trusted sells. Daily-loss recovery is manual and no earlier than the next session.
 - Risky-position drift above 35% warns; above 40% requires manual review.
 - Negative cash, margin, shorts, unknown positions, account discrepancies,
   stale data, and orders above ADV limits all fail closed.
@@ -360,7 +359,7 @@ validation.
 Reconciliation covers position quantities; settled, unsettled, and available
 cash; the NAV identity; fills; commissions; unknown positions; and open orders.
 
-The system commits a `RiskIncident` before calling Pushover. Failed sends remain
+The financial transaction only persists a `RiskIncident`; an independent retry entry calls Pushover with claim leases and bounded backoff. Failed sends remain
 pending for retry, and a retry does not duplicate the incident. Receiving a
 notification does not mean the incident has been reconciled or recovered.
 
@@ -375,6 +374,9 @@ notification does not mean the incident has been reconciled or recovered.
 | Execution | `OrderIntent`, `ExecutionFill` | Idempotent client-order and execution IDs |
 | Account | `PaperAccount`, `PaperCashMovement` | Optimistic version and T+1 settlement key |
 | Control | `Reconciliation`, `RiskIncident` | Bound account, cycle, order, and recovery authorization |
+| Payment evidence | `payment_evidence` | Entitlement/document hashes, actual receipt time and revision/revocation lineage |
+| Research policy | `research_policies` | Immutable economics, separate approval, families and cross-protocol attempts |
+| Account exits | `risk_liquidation_batches`, `execution_batch_events` | Account/risk-event identity, atomic batch operations and actual residual positions |
 
 The current Alembic head is `5f74c1a9d2b0`. Legacy `market_data` and experiment
 tables remain for audit, but old experiments without a trusted snapshot

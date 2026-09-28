@@ -33,11 +33,12 @@ class AccountRiskAssessment:
 
 def evaluate_account_risk(*, config: Config, nav: float, high_water: float,
                           previous_close_nav: float | None, weights: Mapping[str, float],
-                          halt_reasons=()) -> AccountRiskAssessment:
+                          halt_reasons=(), is_official_close: bool = False) -> AccountRiskAssessment:
     """Financial halts latch independently; valuation never clears another lock."""
     if not all(isfinite(x) and x > 0 for x in (nav, high_water)):
         raise ValueError("Risk NAV and high water must be finite and positive.")
-    high_water = max(nav, high_water)
+    if is_official_close:
+        high_water = max(nav, high_water)
     drawdown = nav / high_water - 1
     daily_return = None
     before = set(halt_reasons)
@@ -134,6 +135,7 @@ class PortfolioRiskMonitor:
         nav: float,
         daily_return: float,
         weights: Mapping[str, float],
+        is_official_close: bool = True,
     ) -> tuple[RiskStatus, float, tuple[RiskEvent, ...]]:
         if not isfinite(daily_return) or daily_return <= -1:
             raise ValueError("Daily return must be finite and greater than -100%.")
@@ -141,6 +143,7 @@ class PortfolioRiskMonitor:
             config=self.config, nav=float(nav), high_water=self.high_water,
             previous_close_nav=float(nav) / (1 + daily_return), weights=weights,
             halt_reasons=("DRAWDOWN_HALTED",) if self.drawdown_halted else (),
+            is_official_close=is_official_close,
         )
         self.high_water = assessment.high_water
         events = []

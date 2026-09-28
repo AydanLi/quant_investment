@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Iterable
 
 from config.settings import Config
-from research.runtime import capture_code_identity, config_payload, assert_code_identity
+from research.runtime import capture_code_identity, config_payload, assert_code_identity, protocol_hash
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,10 @@ class ResearchProtocol:
     minimum_weight: float = 0.10
     maximum_weight: float = 0.35
     frozen: bool = True
+    schema_version: int = 2
+    policy_version: str | None = None
+    policy_hash: str | None = None
+    research_family: str | None = None
 
     def validate_runtime(self) -> None:
         if self.code_commit != self.code_identity.get("code_commit"):
@@ -107,6 +111,12 @@ class ResearchProtocol:
         return cls(**values)
 
     def __post_init__(self) -> None:
+        from research.policy import validate_thresholds
+        validate_thresholds(asdict(self.thresholds))
+        if self.schema_version != 2:
+            raise ValueError("Research requires the current economic-policy protocol version.")
+        if not self.start_date_offsets_months or any(not isinstance(value, int) or value < 0 for value in self.start_date_offsets_months):
+            raise ValueError("Start-date offsets must be nonnegative whole months.")
         if len(self.candidates) != 135:
             raise ValueError("The admitted core protocol must contain exactly 135 candidates.")
         if self.candidates != core_candidate_grid():
@@ -123,10 +133,7 @@ class ResearchProtocol:
 
     @property
     def content_hash(self) -> str:
-        encoded = json.dumps(
-            self.to_dict(), sort_keys=True, separators=(",", ":")
-        ).encode("utf-8")
-        return sha256(encoded).hexdigest()
+        return protocol_hash(self.to_dict())
 
     def write_once(self, path: str | Path) -> Path:
         """Persist a preregistration without permitting silent mutation."""

@@ -108,39 +108,16 @@ class FeatureEngineer:
         rules = EligibilityRules()
         result = pd.DataFrame(False, index=prices.index, columns=prices.columns)
         for ticker in prices.columns:
-            valid_price = prices[ticker].notna()
-            if ticker == CASH_ETF:
-                result[ticker] = valid_price
-                continue
+            from data.universe_policy import eligibility_history
+
             raw = self.data.get(ticker)
-            if raw is None or "Close" not in raw or "Volume" not in raw:
+            metadata = {} if raw is None else raw.attrs.get("security_metadata", {})
+            raw_eligible = eligibility_history(
+                ticker, raw, prices.index, rules=rules, metadata=metadata,
+            )["eligible"]
+            if ticker == CASH_ETF:
+                result[ticker] = raw_eligible
                 continue
-            close = raw["Close"].astype(float).reindex(prices.index)
-            volume = raw["Volume"].astype(float).reindex(prices.index)
-            observed = close.notna() & volume.notna()
-            observation_count = observed.astype(int).cumsum()
-            observed_positions = pd.Series(
-                range(len(prices.index)), index=prices.index, dtype=float
-            ).where(observed)
-            first_position = observed_positions.ffill().where(
-                observation_count == 1
-            ).ffill()
-            expected_count = (
-                pd.Series(range(len(prices.index)), index=prices.index, dtype=float)
-                - first_position
-                + 1.0
-            )
-            completeness = observation_count / expected_count
-            median_dollar_volume = (close * volume).rolling(
-                rules.liquidity_window_sessions,
-                min_periods=rules.liquidity_window_sessions,
-            ).median()
-            raw_eligible = (
-                (observation_count >= rules.minimum_history_sessions)
-                & (median_dollar_volume >= rules.minimum_median_dollar_volume)
-                & (close >= rules.minimum_price)
-                & (completeness >= rules.minimum_data_completeness)
-            )
 
             # Quarterly changes use information available before the quarter's
             # first session and remain fixed through that quarter.

@@ -18,6 +18,39 @@ class RiskEngine:
             pca_stress_multiplier=config.pca_stress_multiplier,
         )
 
+    def build_target_weights(self, *, date, regime, prices, features, returns,
+                             raw_close_prices, median_dollar_volume, strategy=None) -> Dict[str, float]:
+        """The shared, ordered economic policy for research and execution."""
+        if strategy is None:
+            from strategy.momentum_rotation import MomentumRotationStrategy
+            strategy = MomentumRotationStrategy(self.config)
+        raw = strategy.raw_risk_weights(date, regime, prices.loc[:date],
+            {name: frame.loc[:date] for name, frame in features.items()})
+        if any(self._is_cash(ticker) or not np.isfinite(weight) or weight < 0
+               for ticker, weight in raw.items()):
+            raise ValueError("Raw risky allocations must be finite, nonnegative, and exclude cash.")
+        if raw and not np.isclose(sum(raw.values()), 1.0):
+            raise ValueError("Raw risky allocations must sum to one before minimum-weight filtering.")
+        budget = (1.0 - self.config.risk_off_cash_weight if regime == "risk_off"
+                  else .7 if regime == "bear_high_vol" else 1.0)
+        weights = {ticker: min(weight * budget, self.config.max_asset_weight)
+                   for ticker, weight in raw.items()
+                   if weight >= self.config.min_asset_weight - 1e-12 and weight > 0.0}
+        cash = self.config.synthetic_cash_asset
+        if self.config.cash_asset in self.config.universe:
+            close = (raw_close_prices.loc[date].get(self.config.cash_asset)
+                     if raw_close_prices is not None and date in raw_close_prices.index else None)
+            adv = (median_dollar_volume.loc[date].get(self.config.cash_asset)
+                   if median_dollar_volume is not None and date in median_dollar_volume.index else None)
+            if all(value is not None and np.isfinite(value) and value > 0 for value in (close, adv)):
+                cash = self.config.cash_asset
+        weights[cash] = max(0.0, 1.0 - sum(weights.values()))
+        result = self.scale_to_target_vol(date, weights, returns.loc[:date], cash_bucket=cash)
+        ok, reason = self.pre_trade_check(result)
+        if not ok:
+            raise ValueError(reason)
+        return {ticker: weight for ticker, weight in result.items() if weight > 1e-12}
+
     def _cash_bucket(self) -> str:
         return (
             self.config.cash_asset
@@ -35,16 +68,19 @@ class RiskEngine:
             return {k: 0.0 for k in weights}
         return {k: max(v, 0.0) / total for k, v in weights.items()}
 
-    def scale_to_target_vol(self, date: pd.Timestamp, raw_weights: Dict[str, float], returns: pd.DataFrame) -> Dict[str, float]:
+    def scale_to_target_vol(self, date: pd.Timestamp, raw_weights: Dict[str, float], returns: pd.DataFrame,
+                            *, cash_bucket: str | None = None) -> Dict[str, float]:
         if not raw_weights:
             return raw_weights
 
         tickers = [
-            t for t in raw_weights
-            if t in returns.columns and not self._is_cash(t)
+            t for t, weight in raw_weights.items()
+            if weight > 0 and not self._is_cash(t)
         ]
         if not tickers:
             return raw_weights
+        if any(ticker not in returns for ticker in tickers):
+            raise ValueError("Missing return history for a selected risky asset.")
 
         history = returns[tickers].loc[:date]
         if self.config.risk_model == "dynamic_factor":
@@ -56,17 +92,32 @@ class RiskEngine:
                 ) from exc
             cov = estimate.covariance
         else:
-            hist = history.tail(60).dropna(how="all")
+            window = history.tail(60)
+            if np.isinf(window.to_numpy(dtype=float)).any():
+                raise ValueError("Selected asset returns contain infinite values.")
+            hist = window.dropna(how="any")
             if len(hist) < 20:
-                return raw_weights
+                raise ValueError("Sample covariance requires at least 20 common observations in the last 60 sessions.")
             cov = hist.cov().values * 252
 
         w = np.array([raw_weights[t] for t in tickers])
-        if not np.isfinite(cov).all():
-            return raw_weights
-
-        port_vol = float(np.sqrt(np.dot(w.T, np.dot(cov, w))))
-        if port_vol <= 0:
+        cov = np.asarray(cov, dtype=float)
+        if cov.shape != (len(tickers), len(tickers)) or not np.isfinite(cov).all():
+            raise ValueError("Covariance must have the selected shape and contain only finite values.")
+        tolerance = 1e-10 * max(1.0, float(np.max(np.abs(cov))))
+        if not np.allclose(cov, cov.T, atol=tolerance, rtol=0):
+            raise ValueError("Covariance must be symmetric.")
+        cov = (cov + cov.T) / 2
+        eigenvalues, eigenvectors = np.linalg.eigh(cov)
+        if eigenvalues.min() < -tolerance:
+            raise ValueError("Covariance must be positive semidefinite.")
+        if eigenvalues.min() < 0:
+            cov = (eigenvectors * np.maximum(eigenvalues, 0.0)) @ eigenvectors.T
+        variance = float(w @ cov @ w)
+        if not np.isfinite(variance) or variance < -tolerance:
+            raise ValueError("Portfolio variance must be finite and nonnegative.")
+        port_vol = float(np.sqrt(max(variance, 0.0)))
+        if port_vol == 0:
             return raw_weights
 
         scale = min(1.0, self.config.target_annual_vol / port_vol)
@@ -79,7 +130,7 @@ class RiskEngine:
             weight for ticker, weight in raw_weights.items() if self._is_cash(ticker)
         )
         residual = 1.0 - existing_cash - sum(scaled.values())
-        cash = self._cash_bucket()
+        cash = cash_bucket or self._cash_bucket()
         scaled[cash] = existing_cash + max(residual, 0.0)
 
         return scaled
@@ -143,14 +194,5 @@ class RiskEngine:
                     False,
                     f"{ticker} weight {weight:.4f} exceeds max_asset_weight "
                     f"{self.config.max_asset_weight:.4f}.",
-                )
-            if (
-                not is_cash_equivalent
-                and 1e-9 < weight < self.config.min_asset_weight - 1e-9
-            ):
-                return (
-                    False,
-                    f"{ticker} weight {weight:.4f} is below min_asset_weight "
-                    f"{self.config.min_asset_weight:.4f}.",
                 )
         return True, "OK"

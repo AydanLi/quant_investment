@@ -42,7 +42,7 @@ def materialize_adjudicated_snapshot(
     if not decisions:
         raise ValueError("The source snapshot has no data-quality decisions.")
 
-    payloads = repository.load_snapshot_sources(source_snapshot_id)
+    payloads = repository.verified_snapshot_sources(source_snapshot_id)
     primary = payloads.get("primary")
     secondary = payloads.get("secondary")
     if primary is None:
@@ -62,6 +62,7 @@ def materialize_adjudicated_snapshot(
         actions=primary.actions,
         source_by_ticker=source_by_ticker,
         secondary_payload=secondary,
+        primary_metadata=primary.metadata,
     )
     return snapshot_id, report
 

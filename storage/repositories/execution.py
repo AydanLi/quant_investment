@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from dataclasses import asdict, replace
 from contextlib import nullcontext
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from hashlib import sha256
 import json
 from typing import Mapping, Sequence
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, or_, case, func, select
+from uuid import uuid4
 
 from data.calendar import NEW_YORK, NyseCalendar
 from data.models import DATA_QUALITY_MODEL_VERSION
@@ -41,6 +42,10 @@ from storage.schema import (
     paper_cash_movements,
     reconciliations,
     risk_incidents,
+    risk_liquidation_batches,
+    execution_batch_events,
+    strategy_versions,
+    validation_runs,
 )
 
 
@@ -55,7 +60,7 @@ TERMINAL_ORDER_STATES = {
 def _utc_naive(value: datetime | None = None) -> datetime:
     value = value or datetime.now(timezone.utc)
     if value.tzinfo is None:
-        return value
+        raise ValueError("Execution timestamp must include a UTC offset.")
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
@@ -78,7 +83,7 @@ class ExecutionRepository(BaseRepository):
     def _intent_from_row(row: Mapping[str, object]) -> OrderIntent:
         metadata = dict(row.get("metadata_json") or {})
         captured = metadata.get("arrival_captured_at") or row.get("created_at")
-        captured_at = _aware_utc(captured) if isinstance(captured, datetime) else datetime.now(timezone.utc)
+        captured_at = _aware_utc(captured if isinstance(captured, datetime) else datetime.fromisoformat(str(captured)))
         return OrderIntent(
             client_order_id=str(row["client_order_id"]),
             environment=BrokerEnvironment(str(row["environment"])),
@@ -106,6 +111,11 @@ class ExecutionRepository(BaseRepository):
                 if row.get("paper_cycle_id") is not None
                 else None
             ),
+            account_id=row.get("account_id"),
+            liquidation_batch_id=row.get("liquidation_batch_id"),
+            version=int(row.get("version") or 1),
+            approved_received_at=(_aware_utc(row["approved_received_at"])
+                if row.get("approved_received_at") is not None else None),
             order_type=str(row.get("order_type") or "LMT"),
             execution_session=(
                 str(row["execution_session"])
@@ -154,9 +164,12 @@ class ExecutionRepository(BaseRepository):
             "strategy_version": intent.strategy_version,
             "signal_decision_id": intent.signal_decision_id,
             "paper_cycle_id": intent.paper_cycle_id,
+            "account_id": intent.account_id,
+            "liquidation_batch_id": intent.liquidation_batch_id,
             "created_at": _utc_naive(intent.created_at),
             "approved_at": _utc_naive(intent.approved_at) if intent.approved_at else None,
             "approved_by": intent.approved_by,
+            "approved_received_at": None,
             "status": intent.state.value,
             "ticker": intent.ticker,
             "side": intent.side.value,
@@ -193,6 +206,8 @@ class ExecutionRepository(BaseRepository):
                     "strategy_version",
                     "signal_decision_id",
                     "paper_cycle_id",
+                    "account_id",
+                    "liquidation_batch_id",
                     "ticker",
                     "side",
                     "quantity",
@@ -223,7 +238,12 @@ class ExecutionRepository(BaseRepository):
             )).mappings().one()
             if int(row["version"]) != account.version:
                 raise RuntimeError("Account changed while drafting orders.")
+            if paper_cycle_id is not None:
+                owner = conn.execute(select(paper_cycles.c.account_ref).where(paper_cycles.c.id == paper_cycle_id)).scalar_one()
+                if owner != account.account_ref:
+                    raise ValueError("Paper cycle belongs to another account or has unknown ownership.")
             for intent in intents:
+                intent.account_id = int(row["id"])
                 self.save_intent(intent, connection=conn)
             if paper_cycle_id is not None:
                 exists = conn.execute(select(reconciliations.c.id).where(
@@ -244,6 +264,267 @@ class ExecutionRepository(BaseRepository):
                 if result.rowcount != 1:
                     raise ValueError("Paper cycle cannot accept a draft batch.")
             self._update_account(conn, row)
+
+    @staticmethod
+    def _batch_table(paper_cycle_id=None, liquidation_batch_id=None):
+        if (paper_cycle_id is None) == (liquidation_batch_id is None):
+            raise ValueError("Exactly one execution batch identity is required.")
+        return ((paper_cycles, paper_cycle_id, order_intents.c.paper_cycle_id)
+                if paper_cycle_id is not None else
+                (risk_liquidation_batches, liquidation_batch_id, order_intents.c.liquidation_batch_id))
+
+    def _batch_event(self, conn, *, account_id, operation, before, after, at,
+                     actor=None, reason=None, paper_cycle_id=None, liquidation_batch_id=None):
+        conn.execute(execution_batch_events.insert().values(
+            account_id=account_id, paper_cycle_id=paper_cycle_id,
+            liquidation_batch_id=liquidation_batch_id, operation=operation,
+            from_status=before, to_status=after, event_at=_utc_naive(at),
+            actor=actor, reason=reason, idempotency_key=uuid4().hex))
+
+    def approve_batch(self, account_ref: str, *, approved_by: str, at: datetime,
+                      deadline: datetime, paper_cycle_id=None, liquidation_batch_id=None) -> tuple[str, ...]:
+        """Approve every leg or expire every unfilled leg in one transaction."""
+        if not approved_by.strip():
+            raise ValueError("An identifiable human approver is required.")
+        event_at = _utc_naive(at)
+        table, batch_id, order_column = self._batch_table(paper_cycle_id, liquidation_batch_id)
+        expired = False
+        with self.engine.begin() as conn:
+            account = conn.execute(select(paper_accounts).where(
+                paper_accounts.c.environment == self.environment,
+                paper_accounts.c.account_ref == account_ref)).mappings().one()
+            batch = conn.execute(select(table).where(table.c.id == batch_id)).mappings().one()
+            if (liquidation_batch_id is not None and batch["account_id"] != account["id"]) or (paper_cycle_id is not None and batch["account_ref"] != account_ref):
+                raise ValueError("Execution batch belongs to another account or has unknown ownership.")
+            rows = conn.execute(select(order_intents).where(order_column == batch_id,
+                order_intents.c.environment == self.environment)).mappings().all()
+            if any(row["account_id"] != account["id"] for row in rows):
+                raise ValueError("Execution batch belongs to another account or has unknown ownership.")
+            if batch["status"] == "APPROVED" and all(row["status"] in {"APPROVED", "SUBMITTED", "PARTIAL", "FILLED"} for row in rows):
+                return tuple(row["client_order_id"] for row in rows)
+            if batch["status"] != "DRAFTED" or any(row["status"] != "DRAFT" for row in rows):
+                raise ValueError("Only a complete DRAFT batch may receive approval.")
+            run = conn.execute(select(validation_runs).where(validation_runs.c.account_ref == account_ref,
+                validation_runs.c.strategy_version == account["strategy_version"],
+                validation_runs.c.status == "active")).mappings().one_or_none()
+            received_at = datetime.now(timezone.utc)
+            prospective = run is not None and run["observation_mode"] == "PROSPECTIVE"
+            expired = event_at >= _utc_naive(deadline) or (prospective and received_at >= _aware_utc(deadline))
+            target = "MISSED" if expired else "APPROVED"
+            values = {"status": target, "version": order_intents.c.version + 1}
+            if not expired:
+                values.update(approved_at=event_at, approved_by=approved_by.strip(), approved_received_at=func.now())
+            conn.execute(order_intents.update().where(order_column == batch_id,
+                order_intents.c.status == "DRAFT").values(**values))
+            changed = conn.execute(table.update().where(table.c.id == batch_id,
+                table.c.status == "DRAFTED").values(status=target))
+            if changed.rowcount != 1:
+                raise RuntimeError("Concurrent execution-batch approval detected.")
+            if expired:
+                conn.execute(risk_incidents.insert().values(environment=self.environment, account_ref=account_ref,
+                    strategy_version=account["strategy_version"], code="PAPER_APPROVAL_MISSED", severity="HIGH",
+                    paper_cycle_id=paper_cycle_id, incident_key=f"APPROVAL_EXPIRED|{table.name}|{batch_id}",
+                    details_json={"deadline": deadline.isoformat(), "valuation_session": at.astimezone(NEW_YORK).date().isoformat()},
+                    notification_status="PENDING", notification_attempts=0))
+            self._batch_event(conn, account_id=account["id"], operation="EXPIRE" if expired else "APPROVE",
+                before=batch["status"], after=target, at=at, actor=approved_by.strip(),
+                reason="APPROVAL_DEADLINE" if expired else None,
+                paper_cycle_id=paper_cycle_id, liquidation_batch_id=liquidation_batch_id)
+            self._update_account(conn, account)
+        if expired:
+            raise ValueError("REPLAY_OPEN approval deadline has passed (configured default 09:25 ET).")
+        return tuple(row["client_order_id"] for row in rows)
+
+    def terminate_batch(self, account_ref: str, *, target: str, reason: str, at: datetime,
+                        actor: str, paper_cycle_id=None, liquidation_batch_id=None,
+                        connection=None) -> tuple[str, ...]:
+        if target not in {"CANCELED", "MISSED", "HALTED"} or not reason.strip() or not actor.strip():
+            raise ValueError("Batch termination requires a terminal state, actor and explanation.")
+        table, batch_id, order_column = self._batch_table(paper_cycle_id, liquidation_batch_id)
+        with (nullcontext(connection) if connection is not None else self.engine.begin()) as conn:
+            account = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
+                paper_accounts.c.account_ref == account_ref)).mappings().one()
+            batch = conn.execute(select(table).where(table.c.id == batch_id)).mappings().one()
+            if (liquidation_batch_id is not None and batch["account_id"] != account["id"]) or (paper_cycle_id is not None and batch["account_ref"] != account_ref):
+                raise ValueError("Execution batch belongs to another account or has unknown ownership.")
+            rows = conn.execute(select(order_intents).where(order_column == batch_id)).mappings().all()
+            if any(row["account_id"] != account["id"] for row in rows):
+                raise ValueError("Execution batch belongs to another account or has unknown ownership.")
+            if batch["status"] in {"COMPLETED", "CANCELED", "MISSED"}:
+                return ()
+            ids = tuple(row["client_order_id"] for row in rows if row["status"] not in TERMINAL_ORDER_STATES)
+            conn.execute(order_intents.update().where(order_column == batch_id,
+                order_intents.c.status.not_in(TERMINAL_ORDER_STATES)).values(
+                    status="CANCELED" if target == "HALTED" else target, version=order_intents.c.version + 1))
+            values = {"status": target}
+            values["missed_reason" if paper_cycle_id is not None else "terminal_reason"] = reason.strip()
+            changed = conn.execute(table.update().where(table.c.id == batch_id,
+                table.c.status == batch["status"]).values(**values))
+            if changed.rowcount != 1:
+                raise RuntimeError("Concurrent execution-batch termination detected.")
+            self._batch_event(conn, account_id=account["id"], operation="TERMINATE", before=batch["status"],
+                after=target, at=at, actor=actor, reason=reason, paper_cycle_id=paper_cycle_id,
+                liquidation_batch_id=liquidation_batch_id)
+            self._update_account(conn, account)
+            return ids
+
+    def restrict_batch_to_sells(self, account_ref: str, *, paper_cycle_id: int, at: datetime) -> None:
+        """Cancel BUY remainders, including BIL, without changing approved SELL quantities."""
+        with self.engine.begin() as conn:
+            account = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
+                paper_accounts.c.account_ref == account_ref)).mappings().one()
+            positions = self._decode_positions(account["positions_json"])
+            rows = conn.execute(select(order_intents).where(order_intents.c.paper_cycle_id == paper_cycle_id,
+                order_intents.c.status.not_in(TERMINAL_ORDER_STATES))).mappings().all()
+            for row in rows:
+                if row["account_id"] != account["id"]:
+                    raise ValueError("Order ownership is unknown or differs from account.")
+                if row["side"] == "SELL" and float(row["quantity"]) - float(row["filled_quantity"]) > positions.get(row["ticker"], {}).get("quantity", 0) + 1e-8:
+                    raise ValueError("Risk-reduction SELL exceeds trusted holdings.")
+            conn.execute(order_intents.update().where(order_intents.c.paper_cycle_id == paper_cycle_id,
+                order_intents.c.side == "BUY", order_intents.c.status.not_in(TERMINAL_ORDER_STATES)).values(
+                    status="CANCELED", version=order_intents.c.version + 1))
+            self._batch_event(conn, account_id=account["id"], operation="SELL_ONLY", before="APPROVED",
+                after="APPROVED", at=at, actor="risk_policy", reason="FINANCIAL_HALT_OR_DRIFT",
+                paper_cycle_id=paper_cycle_id)
+            self._update_account(conn, account)
+
+    def list_liquidation_batches(self, account_ref: str) -> tuple[Mapping[str, object], ...]:
+        with self.engine.connect() as conn:
+            return tuple(conn.execute(select(risk_liquidation_batches).join(paper_accounts,
+                risk_liquidation_batches.c.account_id == paper_accounts.c.id).where(
+                paper_accounts.c.account_ref == account_ref, paper_accounts.c.environment == self.environment
+            ).order_by(risk_liquidation_batches.c.id)).mappings())
+
+    def freeze_liquidation_inputs(self, account_ref: str, *, batch_id: int, prices,
+                                  source_snapshot_id: int, at: datetime) -> None:
+        inputs, digest = self._replay_inputs("REPLAY_OPEN_LIQUIDATION", prices, source_snapshot_id)
+        with self.engine.begin() as conn:
+            account = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
+                paper_accounts.c.account_ref == account_ref)).mappings().one()
+            batch = conn.execute(select(risk_liquidation_batches).where(
+                risk_liquidation_batches.c.id == batch_id,
+                risk_liquidation_batches.c.account_id == account["id"])).mappings().one()
+            existing = dict(batch["execution_payload_json"] or {})
+            if existing:
+                if existing.get("input_hash") != digest:
+                    raise ValueError("Replay inputs differ from the immutable approved replay batch.")
+                return
+            snapshot_as_of = conn.execute(select(dataset_snapshots.c.as_of).where(
+                dataset_snapshots.c.id == source_snapshot_id)).scalar_one()
+            changed = conn.execute(risk_liquidation_batches.update().where(
+                risk_liquidation_batches.c.id == batch_id, risk_liquidation_batches.c.version == batch["version"]
+            ).values(execution_payload_json={**inputs, "input_hash": digest,
+                "snapshot_as_of": str(snapshot_as_of), "event_at": at.isoformat()}, version=int(batch["version"]) + 1))
+            if changed.rowcount != 1:
+                raise RuntimeError("Concurrent liquidation input update.")
+            self._batch_event(conn, account_id=account["id"], operation="FREEZE_INPUTS", before=batch["status"],
+                after=batch["status"], at=at, actor="replay", liquidation_batch_id=batch_id)
+            self._update_account(conn, account)
+
+    def complete_liquidation(self, account_ref: str, *, batch_id: int, at: datetime) -> None:
+        with self.engine.begin() as conn:
+            account = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
+                paper_accounts.c.account_ref == account_ref)).mappings().one()
+            batch = conn.execute(select(risk_liquidation_batches).where(risk_liquidation_batches.c.id == batch_id,
+                risk_liquidation_batches.c.account_id == account["id"])).mappings().one()
+            if batch["status"] == "COMPLETED":
+                return
+            remaining = conn.execute(select(func.count()).select_from(order_intents).where(
+                order_intents.c.liquidation_batch_id == batch_id, order_intents.c.status != "FILLED")).scalar_one()
+            if remaining or self._decode_positions(account["positions_json"]):
+                raise ValueError("Liquidation completion requires every approved fill and zero holdings.")
+            changed = conn.execute(risk_liquidation_batches.update().where(risk_liquidation_batches.c.id == batch_id,
+                risk_liquidation_batches.c.version == batch["version"], risk_liquidation_batches.c.status == "APPROVED"
+            ).values(status="COMPLETED", version=int(batch["version"]) + 1))
+            if changed.rowcount != 1:
+                raise RuntimeError("Concurrent liquidation completion.")
+            self._batch_event(conn, account_id=account["id"], operation="COMPLETE", before=batch["status"],
+                after="COMPLETED", at=at, actor="replay", liquidation_batch_id=batch_id)
+            self._update_account(conn, account)
+
+    def ensure_account_liquidation(self, account_ref: str, *, prices: Mapping[str, float], at: datetime,
+                                   config: Config, source_snapshot_id: int | None = None, connection=None) -> int | None:
+        """Reserve only current residual holdings after terminating monthly orders."""
+        with (nullcontext(connection) if connection is not None else self.engine.begin()) as conn:
+            row = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
+                paper_accounts.c.account_ref == account_ref)).mappings().one()
+            reasons = set(row["halt_reasons_json"] or ())
+            if "DRAWDOWN_HALTED" not in reasons or reasons & {"RECONCILIATION_HALTED", "VALUATION_HALTED", "EXECUTION_HALTED"}:
+                return None
+            active = conn.execute(select(risk_liquidation_batches.c.id).where(
+                risk_liquidation_batches.c.account_id == row["id"],
+                risk_liquidation_batches.c.status.in_(["DRAFTED", "APPROVED", "FILLED", "RECONCILED"]))).scalar_one_or_none()
+            if active is not None:
+                return int(active)
+            positions = self._decode_positions(row["positions_json"])
+            if not positions:
+                return None
+            cycles = conn.execute(select(order_intents.c.paper_cycle_id).where(order_intents.c.account_id == row["id"],
+                order_intents.c.paper_cycle_id.is_not(None), order_intents.c.liquidation_batch_id.is_(None),
+                order_intents.c.status.not_in(TERMINAL_ORDER_STATES)).distinct()).scalars().all()
+            for cycle_id in cycles:
+                self.terminate_batch(account_ref, target="CANCELED", reason="ACCOUNT_DRAWDOWN_LIQUIDATION",
+                    at=at, actor="risk_policy", paper_cycle_id=cycle_id, connection=conn)
+            row = conn.execute(select(paper_accounts).where(paper_accounts.c.id == row["id"])).mappings().one()
+            account = self.get_account(account_ref, connection=conn)
+            prior = conn.execute(select(risk_liquidation_batches).where(
+                risk_liquidation_batches.c.account_id == row["id"]).order_by(risk_liquidation_batches.c.id.desc()).limit(1)).mappings().one_or_none()
+            incident_id = conn.execute(select(risk_incidents.c.id).where(risk_incidents.c.account_ref == account_ref,
+                risk_incidents.c.environment == self.environment, risk_incidents.c.code == "DRAWDOWN_HALTED",
+                risk_incidents.c.status == "open").order_by(risk_incidents.c.id.desc()).limit(1)).scalar_one_or_none()
+            runtime_hash = conn.execute(select(strategy_versions.c.runtime_hash).where(
+                strategy_versions.c.version == row["strategy_version"])).scalar_one()
+            session = str(NyseCalendar().next_session(at.astimezone(NEW_YORK).date()).date())
+            from datetime import time
+            deadline = datetime.combine(datetime.fromisoformat(session).date(),
+                time.fromisoformat(config.approval_deadline_time_et), tzinfo=NEW_YORK)
+            batch_id = int(conn.execute(risk_liquidation_batches.insert().values(account_id=row["id"],
+                risk_incident_id=incident_id, strategy_version=row["strategy_version"], runtime_hash=runtime_hash,
+                execution_session=session, approval_deadline=_utc_naive(deadline), status="DRAFTED",
+                generation=int(prior["generation"]) + 1 if prior else 1,
+                supersedes_batch_id=prior["id"] if prior else None,
+                account_before_json=self._account_payload(account), created_at=_utc_naive(at))).inserted_primary_key[0])
+            schedule = NyseCalendar().schedule(at.astimezone(NEW_YORK).date(), at.astimezone(NEW_YORK).date())
+            cutoff = at.astimezone(NEW_YORK).date().isoformat()
+            if schedule.empty or at.astimezone(timezone.utc) < schedule.iloc[0]["market_close"].to_pydatetime():
+                cutoff = str(NyseCalendar().previous_session(cutoff).date())
+            if source_snapshot_id is None:
+                source_snapshot_id = conn.execute(select(paper_account_closes.c.source_snapshot_id).where(
+                    paper_account_closes.c.account_id == row["id"], paper_account_closes.c.session <= cutoff,
+                    paper_account_closes.c.source_snapshot_id.is_not(None)).order_by(paper_account_closes.c.session.desc()).limit(1)).scalar_one_or_none()
+            for ticker, position in sorted(positions.items()):
+                price = finite_number(prices.get(ticker), f"{ticker} liquidation mark", positive=True)
+                values = conn.execute(select(dataset_snapshot_bars.c.close, dataset_snapshot_bars.c.volume,
+                    dataset_snapshot_bars.c.date).where(dataset_snapshot_bars.c.snapshot_id == source_snapshot_id,
+                    dataset_snapshot_bars.c.ticker == ticker, dataset_snapshot_bars.c.role == "primary",
+                    dataset_snapshot_bars.c.date <= cutoff).order_by(dataset_snapshot_bars.c.date.desc()).limit(60)).all()
+                expected_sessions = NyseCalendar().schedule(datetime.fromisoformat(cutoff).date() - timedelta(days=120), cutoff).index[-60:]
+                expected_dates = {str(day.date()) for day in expected_sessions}
+                adv = None
+                if len(values) == 60 and {str(value.date) for value in values} == expected_dates:
+                    from statistics import median
+                    dollars = [finite_number(value.close, "ADV close", positive=True) * finite_number(value.volume, "ADV volume", nonnegative=True) for value in values]
+                    adv = median(dollars)
+                fraction = position["quantity"] * price / adv if adv is not None and adv > 0 else 0.
+                liquidity_blocked = adv is None or adv <= 0 or fraction > config.maximum_order_adv
+                notes = ["ACCOUNT_DRAWDOWN_LIQUIDATION", "REQUIRES_NEW_HUMAN_APPROVAL"]
+                if liquidity_blocked:
+                    notes.append("LIQUIDITY_EVIDENCE_OR_CAPACITY_BLOCKED")
+                intent = OrderIntent(client_order_id=sha256(f"LIQUIDATION|{batch_id}|{ticker}".encode()).hexdigest(),
+                    environment=BrokerEnvironment(self.environment), strategy_version=str(row["strategy_version"]),
+                    signal_session=str(row["last_valuation_session"] or at.astimezone(NEW_YORK).date()),
+                    ticker=ticker, side=Side.SELL, quantity=position["quantity"], limit_price=price,
+                    arrival_quote=Quote(ticker, price, price, at), adv_fraction=fraction, estimated_impact_bps=0,
+                    account_id=int(row["id"]), liquidation_batch_id=batch_id,
+                    order_type="REPLAY_OPEN_LIQUIDATION", execution_session=session,
+                    account_before=self._account_payload(account), created_at=at,
+                    notes=notes)
+                self.save_intent(intent, connection=conn)
+            self._batch_event(conn, account_id=row["id"], operation="CREATE", before=None, after="DRAFTED",
+                at=at, actor="risk_policy", reason="DRAWDOWN_HALTED", liquidation_batch_id=batch_id)
+            self._update_account(conn, row)
+            return batch_id
 
     def get_intent(self, client_order_id: str) -> OrderIntent:
         with self.engine.connect() as conn:
@@ -293,14 +574,19 @@ class ExecutionRepository(BaseRepository):
                 if existing["input_hash"] != digest:
                     raise ValueError("Replay inputs differ from the immutable approved replay batch.")
                 return
-            payload[order_type] = {**inputs, "input_hash": digest, "recorded_at": _aware_utc(at).isoformat(),
+            payload[order_type] = {**inputs, "input_hash": digest, "event_at": _aware_utc(at).isoformat(),
+                                   "received_at": datetime.now(timezone.utc).isoformat(),
                                    "snapshot_as_of": str(snapshot_as_of)}
             conn.execute(paper_cycles.update().where(paper_cycles.c.id == paper_cycle_id).values(execution_payload_json=payload))
+            self._batch_event(conn, account_id=row["id"], operation="FREEZE_INPUTS", before="APPROVED",
+                after="APPROVED", at=at, actor="replay", paper_cycle_id=paper_cycle_id)
             self._update_account(conn, row)
 
     def verify_known_snapshot(self, snapshot_id: int, *, known_at: datetime) -> None:
+        _utc_naive(known_at)
         with self.engine.connect() as conn:
             snapshot = conn.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == snapshot_id)).mappings().one_or_none()
+        self._assert_paper_snapshot_scope(snapshot)
         if snapshot is None or snapshot["status"] not in {"TRUSTED", "TRUSTED_WITH_EXCEPTIONS"}:
             raise ValueError("Pre-open corporate action snapshot must pass the trusted-data gate.")
         if dict(snapshot["quality_json"] or {}).get("quality_model_version") != DATA_QUALITY_MODEL_VERSION:
@@ -308,6 +594,19 @@ class ExecutionRepository(BaseRepository):
         captured = datetime.fromisoformat(str(snapshot["as_of"]))
         if captured.tzinfo is None or _aware_utc(captured) > _aware_utc(known_at):
             raise ValueError("Pre-open drafts cannot use a future or timezone-ambiguous snapshot.")
+
+    @staticmethod
+    def _assert_paper_snapshot_scope(snapshot) -> None:
+        if snapshot is None:
+            raise ValueError("Paper execution requires an existing trusted snapshot.")
+        source_metadata = dict(snapshot.get("source_metadata_json") or {})
+        for role in ("primary", "secondary"):
+            for metadata in dict(source_metadata.get(role) or {}).values():
+                restatement = dict(dict(metadata or {}).get("research_restatement") or {})
+                if (restatement.get("use_scope") == "research_only"
+                        or restatement.get("role") == "RESTATED_RESEARCH"
+                        or restatement.get("evidence_mode") == "RESTATED_RESEARCH"):
+                    raise ValueError("RESTATED_RESEARCH data is research-only and cannot enter paper execution.")
 
     def verify_execution_snapshot(self, snapshot_id: int | None, *, session: str,
                                   tickers, opens: Mapping[str, float] | None = None,
@@ -317,6 +616,7 @@ class ExecutionRepository(BaseRepository):
             raise ValueError("An explicit execution snapshot covering corporate actions is required.")
         with (nullcontext(connection) if connection is not None else self.engine.connect()) as conn:
             snapshot = conn.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == snapshot_id)).mappings().one_or_none()
+            self._assert_paper_snapshot_scope(snapshot)
             if snapshot is None or snapshot["status"] not in {"TRUSTED", "TRUSTED_WITH_EXCEPTIONS"}:
                 raise ValueError("Execution snapshot must pass the trusted-data gate.")
             if dict(snapshot["quality_json"] or {}).get("quality_model_version") != DATA_QUALITY_MODEL_VERSION:
@@ -361,10 +661,16 @@ class ExecutionRepository(BaseRepository):
         *,
         paper_cycle_id: int | None = None,
         nonterminal_only: bool = False,
+        liquidation_batch_id: int | None = None,
+        account_id: int | None = None,
     ) -> tuple[OrderIntent, ...]:
         stmt = select(order_intents).where(order_intents.c.environment == self.environment)
         if paper_cycle_id is not None:
             stmt = stmt.where(order_intents.c.paper_cycle_id == paper_cycle_id)
+        if liquidation_batch_id is not None:
+            stmt = stmt.where(order_intents.c.liquidation_batch_id == liquidation_batch_id)
+        if account_id is not None:
+            stmt = stmt.where(order_intents.c.account_id == account_id)
         if nonterminal_only:
             stmt = stmt.where(order_intents.c.status.not_in(TERMINAL_ORDER_STATES))
         stmt = stmt.order_by(order_intents.c.id)
@@ -381,6 +687,9 @@ class ExecutionRepository(BaseRepository):
     ) -> OrderIntent:
         updates = dict(values or {})
         updates["status"] = target.value
+        updates["version"] = order_intents.c.version + 1
+        if target == OrderState.APPROVED:
+            updates["approved_received_at"] = func.now()
         for name in ("approved_at", "submitted_at"):
             if isinstance(updates.get(name), datetime):
                 updates[name] = _utc_naive(updates[name])
@@ -445,7 +754,7 @@ class ExecutionRepository(BaseRepository):
             if existing is not None:
                 self._verify_duplicate_fill(existing, order_intent_id, fill)
                 return int(existing["id"])
-            if order["signal_decision_id"] is not None and order["status"] not in {
+            if order["status"] not in {
                 OrderState.SUBMITTED.value,
                 OrderState.PARTIAL.value,
             }:
@@ -476,8 +785,9 @@ class ExecutionRepository(BaseRepository):
                 order_intents.update()
                 .where(order_intents.c.id == order_intent_id,
                        order_intents.c.filled_quantity == prior,
-                       order_intents.c.status == order["status"])
-                .values(filled_quantity=cumulative, status=target.value)
+                       order_intents.c.status == order["status"],
+                       order_intents.c.version == order["version"])
+                .values(filled_quantity=cumulative, status=target.value, version=int(order["version"]) + 1)
             )
             if result.rowcount != 1:
                 raise RuntimeError("Concurrent order fill detected.")
@@ -509,6 +819,10 @@ class ExecutionRepository(BaseRepository):
                 )
             ).mappings().one_or_none()
             if existing is None:
+                session = _aware_utc(now).astimezone(NEW_YORK).date().isoformat()
+                calendar = NyseCalendar()
+                if not calendar.is_session(session):
+                    session = str(calendar.next_session(session).date())
                 inserted = conn.execute(
                     paper_accounts.insert().values(
                         environment=self.environment,
@@ -520,18 +834,20 @@ class ExecutionRepository(BaseRepository):
                         positions_json={"_meta": {"total_commission": 0.0}},
                         high_water=initial_cash,
                         risk_state="NORMAL",
-                        accounting_state_json={"started_session": _aware_utc(now).astimezone(NEW_YORK).date().isoformat()},
+                        accounting_state_json={"started_session": session},
                         version=1,
                         updated_at=now,
                     )
                 )
-                session = _aware_utc(now).astimezone(NEW_YORK).date().isoformat()
-                conn.execute(paper_account_closes.insert().values(
+                funding = conn.execute(paper_account_closes.insert().values(
                     account_id=int(inserted.inserted_primary_key[0]), session=session,
                     nav=initial_cash, account_version=1, closed_at=now, recorded_at=now,
                     input_hash=sha256(f"INCEPTION|{account_ref}|{initial_cash}|{now}".encode()).hexdigest(),
                     baseline_kind="INCEPTION",
                 ))
+                conn.execute(paper_accounts.update().where(
+                    paper_accounts.c.id == int(inserted.inserted_primary_key[0]), paper_accounts.c.version == 1
+                ).values(high_water_close_id=int(funding.inserted_primary_key[0])))
             elif existing["strategy_version"] != strategy_version:
                 raise ValueError("Paper account strategy version is immutable.")
         return self.get_account(account_ref)
@@ -546,12 +862,12 @@ class ExecutionRepository(BaseRepository):
         positions: dict[str, dict[str, float]] = {}
         for ticker, raw in dict(payload or {}).items():
             item = dict(raw) if isinstance(raw, Mapping) else {"quantity": raw}
-            quantity = float(item.get("quantity") or 0.0)
+            quantity = finite_number(item.get("quantity") or 0.0, f"{ticker} holding", nonnegative=True)
             if abs(quantity) < 1e-12:
                 continue
             positions[str(ticker)] = {
                 "quantity": quantity,
-                "mark_price": float(item.get("mark_price") or 0.0),
+                "mark_price": finite_number(item.get("mark_price") or 0.0, f"{ticker} holding mark", positive=True),
             }
         return positions
 
@@ -628,8 +944,8 @@ class ExecutionRepository(BaseRepository):
         ).scalar_one()
         return float(value or 0.0)
 
-    def get_account(self, account_ref: str) -> AccountSnapshot:
-        with self.engine.connect() as conn:
+    def get_account(self, account_ref: str, *, connection=None) -> AccountSnapshot:
+        with (nullcontext(connection) if connection is not None else self.engine.connect()) as conn:
             row = conn.execute(
                 select(paper_accounts).where(
                     paper_accounts.c.environment == self.environment,
@@ -685,6 +1001,8 @@ class ExecutionRepository(BaseRepository):
             unsettled_cash=sum(item.amount for item in pending),
             pending_settlements=pending,
             high_water=float(row["high_water"]),
+            high_water_close_id=row.get("high_water_close_id"),
+            risk_epoch=int(row.get("risk_epoch") or 0),
             risk_state=str(row["risk_state"]),
             total_commission=commission,
             last_valuation_session=(
@@ -730,7 +1048,17 @@ class ExecutionRepository(BaseRepository):
             reasons = set(account["halt_reasons_json"] or ())
             if str(account["risk_state"]).endswith("HALTED"):
                 reasons.add(str(account["risk_state"]))
+            if risk_state in reasons:
+                return self.get_account(account_ref, connection=conn)
             reasons.add(risk_state)
+            incident_key = f"{self.environment}|{account_ref}|{risk_state}|{account['version']}"
+            exists = conn.execute(select(risk_incidents.c.id).where(risk_incidents.c.incident_key == incident_key)).scalar_one_or_none()
+            if exists is None:
+                effective_at = at or datetime.now(timezone.utc)
+                conn.execute(risk_incidents.insert().values(environment=self.environment, account_ref=account_ref,
+                    strategy_version=account["strategy_version"], code=risk_state, severity="CRITICAL",
+                    incident_key=incident_key, details_json={"valuation_session": effective_at.astimezone(NEW_YORK).date().isoformat()},
+                    notification_status="PENDING", notification_attempts=0))
             self._update_account(conn, account, halt_reasons_json=sorted(reasons),
                 risk_state=risk_state_projection(reasons, str(account["drift_state"])), updated_at=_utc_naive(at))
         return self.get_account(account_ref)
@@ -739,7 +1067,8 @@ class ExecutionRepository(BaseRepository):
         self,
         *,
         account_ref: str,
-        paper_cycle_id: int,
+        paper_cycle_id: int | None = None,
+        liquidation_batch_id: int | None = None,
         mark_prices: Mapping[str, float],
         at: datetime,
         order_type: str | None = None,
@@ -750,6 +1079,9 @@ class ExecutionRepository(BaseRepository):
             if order_type is not None
             else order_intents.c.order_type != "REPLAY_OPEN_LIQUIDATION"
         )
+        _, batch_id, order_column = self._batch_table(paper_cycle_id, liquidation_batch_id)
+        if liquidation_batch_id is not None:
+            intent_type_filter = order_intents.c.order_type == "REPLAY_OPEN_LIQUIDATION"
         with self.engine.connect() as conn:
             account_row = conn.execute(
                 select(paper_accounts).where(
@@ -764,7 +1096,7 @@ class ExecutionRepository(BaseRepository):
                     select(order_intents)
                     .where(
                         order_intents.c.environment == self.environment,
-                        order_intents.c.paper_cycle_id == paper_cycle_id,
+                        order_column == batch_id,
                         intent_type_filter,
                     )
                     .order_by(order_intents.c.id)
@@ -814,7 +1146,7 @@ class ExecutionRepository(BaseRepository):
                     )
                     .where(
                         execution_fills.c.environment == self.environment,
-                        order_intents.c.paper_cycle_id == paper_cycle_id,
+                        order_column == batch_id,
                         intent_type_filter,
                     )
                     .order_by(execution_fills.c.id)
@@ -884,6 +1216,11 @@ class ExecutionRepository(BaseRepository):
                         )
                     )
             cycle_commission = sum(float(row["commission"] or 0.0) for row in fills)
+        payment_state = dict(pre.get("accounting_state") or {})
+        if action_changes:
+            payment_state = dict(action_changes[-1].get("state_after") or payment_state)
+        restricted = sum(float(payment["amount"]) for payment in payment_state.get("payments", ())
+                         if payment["available_from_session"] > at.astimezone(NEW_YORK).date().isoformat())
         unsettled_cash = sum(item.amount for item in pending)
         broker_positions = {
             ticker: BrokerPosition(
@@ -900,13 +1237,13 @@ class ExecutionRepository(BaseRepository):
             account_ref=account_ref,
             nav=nav,
             settled_cash=settled_cash,
-            available_cash=settled_cash + unsettled_cash,
-            buying_power=settled_cash + unsettled_cash,
+            available_cash=settled_cash + unsettled_cash - restricted,
+            buying_power=settled_cash + unsettled_cash - restricted,
             positions=broker_positions,
             captured_at=_aware_utc(at),
             unsettled_cash=unsettled_cash,
             pending_settlements=tuple(pending),
-            high_water=max(float(pre.get("high_water") or nav), nav),
+            high_water=float(pre.get("high_water") or nav),
             risk_state=str(pre.get("risk_state") or "NORMAL"),
             total_commission=float(pre.get("total_commission") or 0.0) + cycle_commission,
             last_valuation_session=(
@@ -981,7 +1318,7 @@ class ExecutionRepository(BaseRepository):
             ).mappings().one_or_none()
             if account is None:
                 raise KeyError(account_ref)
-            if order["strategy_version"] != account["strategy_version"] or order["client_order_id"] != fill.client_order_id:
+            if order["account_id"] != account["id"] or order["strategy_version"] != account["strategy_version"] or order["client_order_id"] != fill.client_order_id:
                 raise ValueError("Fill order does not belong to this account strategy or client identity.")
             existing = conn.execute(
                 select(execution_fills).where(
@@ -1028,7 +1365,7 @@ class ExecutionRepository(BaseRepository):
                     ).scalar_one()
                     or 0.0
                 )
-                if float(account["settled_cash"]) + pending_before + cash_amount < -1e-6:
+                if float(account["available_cash"]) + cash_amount < -1e-6:
                     raise ValueError("Paper buy exceeds available cash after same-cycle sales.")
                 inserted = conn.execute(
                     execution_fills.insert().values(
@@ -1065,7 +1402,7 @@ class ExecutionRepository(BaseRepository):
                     conn, account,
                         nav=nav,
                         accounting_state_json=state_payload,
-                        available_cash=float(account["settled_cash"]) + pending_after,
+                        available_cash=float(account["available_cash"]) + cash_amount,
                         positions_json={
                             **positions,
                             "_meta": {
@@ -1083,11 +1420,17 @@ class ExecutionRepository(BaseRepository):
                     if cumulative >= float(order["quantity"]) - 1e-8
                     else OrderState.PARTIAL
                 )
-                conn.execute(
+                changed = conn.execute(
                     order_intents.update()
-                    .where(order_intents.c.id == order_intent_id)
-                    .values(filled_quantity=cumulative, status=target.value)
+                    .where(order_intents.c.id == order_intent_id,
+                           order_intents.c.status == order["status"],
+                           order_intents.c.filled_quantity == order["filled_quantity"],
+                           order_intents.c.version == order["version"])
+                    .values(filled_quantity=cumulative, status=target.value,
+                            version=int(order["version"]) + 1)
                 )
+                if changed.rowcount != 1:
+                    raise RuntimeError("Concurrent order fill detected.")
                 if int(inserted.inserted_primary_key[0]) <= 0:  # pragma: no cover
                     raise RuntimeError("Fill insert did not return an identifier.")
         return self.get_account(account_ref)
@@ -1124,7 +1467,11 @@ class ExecutionRepository(BaseRepository):
                 paper_cash_movements.c.status == "PENDING",
                 paper_cash_movements.c.settlement_date <= session,
             )).scalar_one()
-            if due_count:
+            state_before = replace(CorporateActionState.from_dict(dict(account["accounting_state_json"] or {})), settled_cash=float(account["settled_cash"]))
+            pending_total = conn.execute(select(func.coalesce(func.sum(paper_cash_movements.c.amount), 0.)).where(
+                paper_cash_movements.c.account_id == account["id"], paper_cash_movements.c.status == "PENDING")).scalar_one()
+            recomputed_available = state_before.available_cash(session) + float(pending_total)
+            if due_count or abs(recomputed_available - float(account["available_cash"])) > 1e-8:
                 conn.execute(
                     paper_cash_movements.update()
                     .where(
@@ -1148,20 +1495,21 @@ class ExecutionRepository(BaseRepository):
                 state_payload = dict(account["accounting_state_json"] or {})
                 state_payload["settled_cash"] = settled_cash
                 self._update_account(conn, account, settled_cash=settled_cash,
-                    available_cash=settled_cash + remaining, accounting_state_json=state_payload, updated_at=now)
+                    available_cash=CorporateActionState.from_dict(state_payload).available_cash(session) + remaining, accounting_state_json=state_payload, updated_at=now)
         return self.get_account(account_ref)
 
     def mark_account(
         self, account_ref: str, *, prices: Mapping[str, float], valuation_session: str,
         at: datetime, drawdown_limit: float, daily_loss_limit: float,
         paper_cycle_id: int | None = None, config: Config | None = None,
+        connection=None,
     ) -> tuple[AccountSnapshot, str | None, float | None, int | None]:
         marks = {ticker: finite_number(price, f"{ticker} mark", positive=True) for ticker, price in prices.items()}
         calendar = NyseCalendar()
         if not calendar.is_session(valuation_session):
             raise ValueError("Valuation requires an exchange session.")
         policy = replace(config or Config(), portfolio_drawdown_stop=drawdown_limit, daily_loss_halt=daily_loss_limit)
-        with self.engine.begin() as conn:
+        with (nullcontext(connection) if connection is not None else self.engine.begin()) as conn:
             account = conn.execute(select(paper_accounts).where(
                 paper_accounts.c.environment == self.environment,
                 paper_accounts.c.account_ref == account_ref,
@@ -1208,6 +1556,11 @@ class ExecutionRepository(BaseRepository):
                 weights={k: v["quantity"] * v["mark_price"] / nav for k, v in positions.items()},
                 halt_reasons=reasons,
             )
+            basis_valid = self._high_water_basis_is_verified(conn, account)
+            if not basis_valid:
+                assessment = replace(assessment,
+                    halt_reasons=tuple(sorted(set(assessment.halt_reasons) | {"VALUATION_HALTED"})),
+                    new_halts=tuple(sorted(set(assessment.new_halts) | ({"VALUATION_HALTED"} - reasons))))
             incident_id = None
             trigger = None
             trigger_value = None
@@ -1225,7 +1578,8 @@ class ExecutionRepository(BaseRepository):
                         code=reason, severity="CRITICAL", trigger_value=value,
                         details_json={"nav": nav, "high_water": assessment.high_water,
                                       "valuation_session": valuation_session, "triggered_at": _aware_utc(at).isoformat(),
-                                      "previous_close_session": prior_session},
+                                      "previous_close_session": prior_session,
+                                      "high_water_basis": "VERIFIED" if basis_valid else "HIGH_WATER_BASIS_MISSING"},
                         notification_status="PENDING", notification_attempts=0,
                     )).inserted_primary_key[0])
                 trigger, trigger_value, incident_id = reason, value, int(incident)
@@ -1245,25 +1599,39 @@ class ExecutionRepository(BaseRepository):
                         notification_status="PENDING", notification_attempts=0,
                     ))
                     incident_id = incident_id or int(drift_incident.inserted_primary_key[0])
-            self._update_account(conn, account, nav=nav, available_cash=float(account["settled_cash"]) + pending,
+            self._update_account(conn, account, nav=nav, available_cash=replace(CorporateActionState.from_dict(dict(account["accounting_state_json"] or {})), settled_cash=float(account["settled_cash"])).available_cash(valuation_session) + pending,
                 positions_json={**positions, "_meta": dict(raw_positions.get("_meta") or {})},
                 high_water=assessment.high_water, risk_state=assessment.state,
                 halt_reasons_json=list(assessment.halt_reasons), drift_state=assessment.drift_state,
                 last_valuation_session=valuation_session, updated_at=_utc_naive(at))
-        return self.get_account(account_ref), trigger, trigger_value, incident_id
+        return self.get_account(account_ref, connection=connection), trigger, trigger_value, incident_id
+
+    @staticmethod
+    def _high_water_basis_is_verified(conn, account) -> bool:
+        basis_id = account["high_water_close_id"]
+        if basis_id is None:
+            return False
+        basis = conn.execute(select(paper_account_closes).where(
+            paper_account_closes.c.id == basis_id, paper_account_closes.c.account_id == account["id"],
+            paper_account_closes.c.baseline_kind.in_(["INCEPTION", "CLOSE"]))).mappings().one_or_none()
+        return basis is not None and abs(float(basis["nav"]) - float(account["high_water"])) <= max(1e-8, abs(float(account["high_water"])) * 1e-10)
 
     def record_session_close(self, account_ref: str, *, session: str,
                              prices: Mapping[str, float], recorded_at: datetime,
-                             source_snapshot_id: int | None = None) -> int:
+                             source_snapshot_id: int | None = None, config: Config | None = None,
+                             connection=None) -> int:
         calendar = NyseCalendar()
         schedule = calendar.schedule(session, session)
         if schedule.empty:
             raise ValueError("A formal close requires an exchange session.")
         closed_at = schedule.iloc[0]["market_close"].to_pydatetime()
-        if _aware_utc(recorded_at) < _aware_utc(closed_at):
+        if _utc_naive(recorded_at) < _utc_naive(closed_at):
             raise ValueError("A formal close cannot be recorded before the exchange close.")
         marks = {k: finite_number(v, f"{k} close", positive=True) for k, v in prices.items()}
-        with self.engine.begin() as conn:
+        with (nullcontext(connection) if connection is not None else self.engine.begin()) as conn:
+            if source_snapshot_id is not None:
+                snapshot = conn.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == source_snapshot_id)).mappings().one()
+                self._assert_paper_snapshot_scope(snapshot)
             row = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
                 paper_accounts.c.account_ref == account_ref)).mappings().one()
             if row["last_valuation_session"] and str(row["last_valuation_session"]) > session:
@@ -1272,6 +1640,8 @@ class ExecutionRepository(BaseRepository):
             if positions:
                 self.verify_execution_snapshot(source_snapshot_id, session=session, tickers=positions,
                     closes=marks, known_at=recorded_at, connection=conn)
+            for ticker, position in positions.items():
+                position["mark_price"] = marks[ticker]
             pending = float(conn.execute(select(func.coalesce(func.sum(paper_cash_movements.c.amount), 0.0)).where(
                 paper_cash_movements.c.account_id == row["id"], paper_cash_movements.c.status == "PENDING",
             )).scalar_one())
@@ -1294,14 +1664,33 @@ class ExecutionRepository(BaseRepository):
                 nav=nav, account_version=int(row["version"]) + 1, closed_at=_utc_naive(closed_at),
                 recorded_at=_utc_naive(recorded_at), source_snapshot_id=source_snapshot_id,
                 input_hash=digest, baseline_kind="CLOSE"))
-            self._update_account(conn, row)
-            return int(inserted.inserted_primary_key[0])
+            close_id = int(inserted.inserted_primary_key[0])
+            # Only this committed exchange-close observation may advance HWM.
+            high_water = max(float(row["high_water"]), nav)
+            basis_valid = self._high_water_basis_is_verified(conn, row)
+            updated_positions = {ticker: {**position, "mark_price": marks[ticker]}
+                                 for ticker, position in positions.items()}
+            self._update_account(conn, row, nav=nav, high_water=high_water,
+                high_water_close_id=(close_id if nav >= float(row["high_water"]) else row["high_water_close_id"]) if basis_valid else None,
+                positions_json={**updated_positions, "_meta": dict(row["positions_json"] or {}).get("_meta", {})},
+                last_valuation_session=session, updated_at=_utc_naive(recorded_at))
+            policy = config or Config(strategy_version=str(row["strategy_version"]))
+            self.mark_account(account_ref, prices=marks, valuation_session=session, at=recorded_at,
+                drawdown_limit=policy.portfolio_drawdown_stop, daily_loss_limit=policy.daily_loss_halt,
+                config=policy, connection=conn)
+            self.ensure_account_liquidation(account_ref, prices=marks, at=recorded_at, config=policy, source_snapshot_id=source_snapshot_id, connection=conn)
+            final_version = conn.execute(select(paper_accounts.c.version).where(paper_accounts.c.id == row["id"])).scalar_one()
+            conn.execute(paper_account_closes.update().where(paper_account_closes.c.id == close_id).values(account_version=final_version))
+            return close_id
 
     def process_corporate_actions(self, account_ref: str, *, actions, session: str, at: datetime,
-                                  source_snapshot_id: int | None = None) -> AccountSnapshot:
+                                  source_snapshot_id: int | None = None, phase: str = "OPEN", connection=None) -> AccountSnapshot:
         """Post entitlements and confirmed payments with an immutable journal."""
         actions = tuple(actions)
-        with self.engine.begin() as conn:
+        with (nullcontext(connection) if connection is not None else self.engine.begin()) as conn:
+            if source_snapshot_id is not None:
+                snapshot = conn.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == source_snapshot_id)).mappings().one()
+                self._assert_paper_snapshot_scope(snapshot)
             row = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
                 paper_accounts.c.account_ref == account_ref)).mappings().one()
             raw = dict(row["positions_json"] or {})
@@ -1309,9 +1698,9 @@ class ExecutionRepository(BaseRepository):
             state = CorporateActionState.from_dict(dict(row["accounting_state_json"] or {}))
             state = replace(state, quantities={k: v["quantity"] for k, v in positions.items()},
                             settled_cash=float(row["settled_cash"]))
-            updated = apply_corporate_actions(state, actions, session)
+            updated = apply_corporate_actions(state, actions, session, phase=phase)
             if updated == state:
-                return self.get_account(account_ref)
+                return self.get_account(account_ref, connection=connection)
             cash_change = updated.settled_cash - state.settled_cash
             receivable_change = updated.dividend_receivable - state.dividend_receivable
             quantities_delta = {ticker: updated.quantities.get(ticker, 0) - state.quantities.get(ticker, 0)
@@ -1322,7 +1711,7 @@ class ExecutionRepository(BaseRepository):
             paid_keys.update(action.action_key for action in actions
                 if action.action_key in new_keys and action.action_type == "dividend"
                 and action.payment_date is not None and action.payment_source
-                and str(action.payment_date.date()) <= session
+                and (str(action.payment_date.date()) < session or (str(action.payment_date.date()) == session and phase == "CLOSE"))
                 and state.quantities.get(action.ticker, 0) > 0 and action.status == "active")
             event_keys = [(key, "EX_DATE") for key in sorted(new_keys)] + [(key, "PAYMENT") for key in sorted(paid_keys)]
             # One transaction may contain several actions; financial deltas are
@@ -1352,8 +1741,8 @@ class ExecutionRepository(BaseRepository):
                 unsettled_cash=pending, dividend_receivable=updated.dividend_receivable)
             self._update_account(conn, row, positions_json={**next_positions, "_meta": raw.get("_meta", {})},
                 accounting_state_json=updated.to_dict(), settled_cash=updated.settled_cash,
-                available_cash=updated.settled_cash + pending, nav=nav, updated_at=_utc_naive(at))
-        return self.get_account(account_ref)
+                available_cash=updated.available_cash(session) + pending, nav=nav, updated_at=_utc_naive(at))
+        return self.get_account(account_ref, connection=connection)
 
     def open_order_ids(self, *, paper_cycle_id: int | None = None) -> tuple[str, ...]:
         stmt = select(order_intents.c.client_order_id).where(
@@ -1374,6 +1763,7 @@ class ExecutionRepository(BaseRepository):
         nav: float,
         result: ReconciliationResult,
         paper_cycle_id: int | None = None,
+        liquidation_batch_id: int | None = None,
     ) -> int:
         details = asdict(result)
         if result.reconciled_at is not None:
@@ -1384,6 +1774,7 @@ class ExecutionRepository(BaseRepository):
                     environment=self.environment,
                     account_ref=account_ref,
                     paper_cycle_id=paper_cycle_id,
+                    liquidation_batch_id=liquidation_batch_id,
                     status="matched" if result.matched else "locked",
                     nav=nav,
                     difference_value=result.difference_value,
@@ -1444,62 +1835,62 @@ class ExecutionRepository(BaseRepository):
             )
             return int(inserted.inserted_primary_key[0])
 
+    @staticmethod
+    def _notification(row) -> IncidentNotification:
+        return IncidentNotification(incident_id=int(row["id"]), code=str(row["code"]),
+            severity=str(row["severity"]), strategy_version=str(row["strategy_version"]),
+            account_ref=str(row["account_ref"]) if row["account_ref"] else None,
+            details=dict(row["details_json"] or {}), attempts=int(row["notification_attempts"] or 0))
+
     def pending_notifications(self, *, limit: int = 20) -> tuple[IncidentNotification, ...]:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         with self.engine.connect() as conn:
-            rows = tuple(
-                conn.execute(
-                    select(risk_incidents)
-                    .where(
-                        risk_incidents.c.environment == self.environment,
-                        risk_incidents.c.notification_status.in_(["PENDING", "FAILED"]),
-                    )
-                    .order_by(risk_incidents.c.id)
-                    .limit(limit)
-                ).mappings()
-            )
-        return tuple(
-            IncidentNotification(
-                incident_id=int(row["id"]),
-                code=str(row["code"]),
-                severity=str(row["severity"]),
-                strategy_version=str(row["strategy_version"]),
-                account_ref=(str(row["account_ref"]) if row["account_ref"] else None),
-                details=dict(row["details_json"] or {}),
-                attempts=int(row["notification_attempts"] or 0),
-            )
-            for row in rows
-        )
+            rows = conn.execute(select(risk_incidents).where(
+                risk_incidents.c.environment == self.environment,
+                risk_incidents.c.notification_status.in_(["PENDING", "FAILED"]),
+                risk_incidents.c.notification_attempts < 5,
+                or_(risk_incidents.c.notification_next_attempt_at.is_(None), risk_incidents.c.notification_next_attempt_at <= now),
+                or_(risk_incidents.c.notification_claimed_until.is_(None), risk_incidents.c.notification_claimed_until <= now),
+            ).order_by(case((risk_incidents.c.severity == "CRITICAL", 0),
+                (risk_incidents.c.severity == "HIGH", 1), else_=2), risk_incidents.c.id).limit(limit)).mappings().all()
+        return tuple(self._notification(row) for row in rows)
 
-    def mark_notification_sent(self, incident_id: int, request_id: str) -> None:
+    def claim_notifications(self, *, claim_token: str, limit: int = 20) -> tuple[IncidentNotification, ...]:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        candidates = self.pending_notifications(limit=limit)
+        claimed = []
         with self.engine.begin() as conn:
-            conn.execute(
-                risk_incidents.update()
-                .where(
-                    risk_incidents.c.id == incident_id,
+            for incident in candidates:
+                changed = conn.execute(risk_incidents.update().where(risk_incidents.c.id == incident.incident_id,
                     risk_incidents.c.notification_status.in_(["PENDING", "FAILED"]),
-                )
-                .values(
-                    notification_status="SENT",
-                    notification_request_id=request_id,
-                    notification_attempts=risk_incidents.c.notification_attempts + 1,
-                    notification_last_error=None,
-                )
-            )
+                    or_(risk_incidents.c.notification_claimed_until.is_(None), risk_incidents.c.notification_claimed_until <= now)
+                ).values(notification_claim_token=claim_token, notification_claimed_until=now + timedelta(minutes=5)))
+                if changed.rowcount == 1:
+                    claimed.append(incident)
+        return tuple(claimed)
 
-    def mark_notification_failed(self, incident_id: int, error: str) -> None:
+    def mark_notification_sent(self, incident_id: int, request_id: str, *, claim_token: str | None = None) -> None:
         with self.engine.begin() as conn:
-            conn.execute(
-                risk_incidents.update()
-                .where(
-                    risk_incidents.c.id == incident_id,
-                    risk_incidents.c.notification_status.in_(["PENDING", "FAILED"]),
-                )
-                .values(
-                    notification_status="FAILED",
-                    notification_attempts=risk_incidents.c.notification_attempts + 1,
-                    notification_last_error=error[:500],
-                )
-            )
+            conn.execute(risk_incidents.update().where(risk_incidents.c.id == incident_id,
+                risk_incidents.c.notification_claim_token == claim_token,
+                risk_incidents.c.notification_status.in_(["PENDING", "FAILED"])).values(
+                notification_status="SENT", notification_request_id=request_id,
+                notification_attempts=risk_incidents.c.notification_attempts + 1,
+                notification_last_error=None, notification_claim_token=None, notification_claimed_until=None))
+
+    def mark_notification_failed(self, incident_id: int, error: str, *, claim_token: str | None = None) -> None:
+        with self.engine.begin() as conn:
+            row = conn.execute(select(risk_incidents).where(risk_incidents.c.id == incident_id,
+                risk_incidents.c.notification_claim_token == claim_token)).mappings().one_or_none()
+            if row is None:
+                return
+            attempts = int(row["notification_attempts"] or 0) + 1
+            conn.execute(risk_incidents.update().where(risk_incidents.c.id == incident_id,
+                risk_incidents.c.notification_claim_token == claim_token).values(
+                notification_status="FAILED", notification_attempts=attempts,
+                notification_last_error=error[:500], notification_claim_token=None,
+                notification_claimed_until=None,
+                notification_next_attempt_at=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=min(60, 2 ** attempts))))
 
     def authorize_risk_recovery(
         self,
@@ -1528,13 +1919,11 @@ class ExecutionRepository(BaseRepository):
             if account is None:
                 raise KeyError(account_ref)
             risk_state = str(account["risk_state"])
-            if risk_state not in {"DRAWDOWN_HALTED", "DAILY_LOSS_HALTED"}:
-                raise ValueError("Only drawdown or daily-loss halts may be recovered.")
             selected = set(reasons or (risk_state,))
             active_reasons = set(account["halt_reasons_json"] or ()) | {risk_state}
-            if not selected or not selected <= {"DRAWDOWN_HALTED", "DAILY_LOSS_HALTED"} or not selected <= active_reasons:
+            if not selected or not selected <= {"DRAWDOWN_HALTED", "DAILY_LOSS_HALTED", "RECONCILIATION_HALTED"} or not selected <= active_reasons:
                 raise ValueError("Recovery must explicitly select active financial halt reasons.")
-            risk_state = "DRAWDOWN_HALTED" if "DRAWDOWN_HALTED" in selected else "DAILY_LOSS_HALTED"
+            risk_state = "DRAWDOWN_HALTED" if "DRAWDOWN_HALTED" in selected else sorted(selected)[0]
             incidents = {}
             for selected_reason in sorted(selected):
                 incident = conn.execute(select(risk_incidents).where(
@@ -1553,8 +1942,10 @@ class ExecutionRepository(BaseRepository):
                     earliest = calendar.next_month_end_session(trigger_session).date()
                     if self._decode_positions(account["positions_json"]):
                         raise ValueError("Drawdown recovery requires a fully liquidated account.")
-                else:
+                elif selected_reason == "DAILY_LOSS_HALTED":
                     earliest = calendar.next_session(trigger_session).date()
+                else:
+                    earliest = effective_at.astimezone(NEW_YORK).date()
                 if effective_at.astimezone(NEW_YORK).date() < earliest:
                     raise ValueError(f"Risk recovery is not eligible before {earliest.isoformat()}.")
                 incidents[selected_reason] = incident
@@ -1563,7 +1954,7 @@ class ExecutionRepository(BaseRepository):
                 conn.execute(
                     select(order_intents.c.client_order_id).where(
                         order_intents.c.environment == self.environment,
-                        order_intents.c.strategy_version == account["strategy_version"],
+                        order_intents.c.account_id == account["id"],
                         order_intents.c.status.in_(
                             [
                                 OrderState.DRAFT.value,
@@ -1587,11 +1978,6 @@ class ExecutionRepository(BaseRepository):
             ).mappings().one_or_none()
             if reconciliation is None:
                 raise ValueError("Risk recovery requires a matched reconciliation.")
-            if (
-                incident["paper_cycle_id"] is not None
-                and reconciliation["paper_cycle_id"] != incident["paper_cycle_id"]
-            ):
-                raise ValueError("Risk recovery reconciliation belongs to another cycle.")
             reconciled_raw = dict(reconciliation["details_json"] or {}).get(
                 "reconciled_at"
             )
@@ -1622,7 +2008,17 @@ class ExecutionRepository(BaseRepository):
                 "version": int(account["version"]) + 1,
             }
             if risk_state == "DRAWDOWN_HALTED":
-                account_updates["high_water"] = float(account["nav"])
+                recovery_session = effective_at.astimezone(NEW_YORK).date().isoformat()
+                close = conn.execute(select(paper_account_closes).where(
+                    paper_account_closes.c.account_id == account["id"], paper_account_closes.c.session == recovery_session,
+                    paper_account_closes.c.baseline_kind == "CLOSE")).mappings().one_or_none()
+                if close is None or _aware_utc(close["closed_at"]) > effective_at:
+                    raise ValueError("Drawdown recovery requires the eligible month's formal close before reconciliation and approval.")
+                if _aware_utc(close["recorded_at"]) > reconciled_at:
+                    raise ValueError("Recovery reconciliation must follow the formal close.")
+                account_updates["high_water"] = float(close["nav"])
+                account_updates["high_water_close_id"] = int(close["id"])
+                account_updates["risk_epoch"] = int(account["risk_epoch"]) + 1
             result = conn.execute(
                 paper_accounts.update()
                 .where(

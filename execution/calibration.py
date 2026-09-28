@@ -25,7 +25,10 @@ def calibrate_cost_model(fills: pd.DataFrame) -> CostCalibration:
     sample = sample[sample["notional"] > 0.0]
     if len(sample) < 30:
         raise ValueError("At least 30 paper fills are required to calibrate costs.")
-    shortfall = sample["implementation_shortfall_bps"].astype(float).abs()
+    if not np.isfinite(sample[list(required)].astype(float)).all().all() or (sample["commission"] < 0).any():
+        raise ValueError("Calibration inputs must be finite and commissions nonnegative.")
+    # Favorable executions reduce signed implementation shortfall; they are not costs.
+    shortfall = sample["implementation_shortfall_bps"].astype(float)
     commission_bps = (
         sample["commission"].astype(float) / sample["notional"].astype(float)
     ) * 10_000.0

@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from config.universe import UniverseVersion
 from data.models import DATA_QUALITY_MODEL_VERSION
-from research.runtime import FrozenRuntimeManifest, assert_code_identity, assert_runtime_matches, canonical_hash
+from research.runtime import FrozenRuntimeManifest, assert_code_identity, assert_runtime_matches, canonical_hash, protocol_hash as research_protocol_hash, protocol_identity
 from storage.repositories.base import BaseRepository, upsert
 from storage.schema import (
     admission_runs,
@@ -23,17 +23,79 @@ from storage.schema import (
     strategy_versions,
     universe_versions,
     validation_runs,
+    research_policies,
 )
 
 
 class GovernanceRepository(BaseRepository):
+    def create_research_policy(self, *, policy_version: str, research_family: str,
+                               policy: Mapping[str, object]) -> None:
+        if not policy_version.strip() or not research_family.strip():
+            raise ValueError("Research policy version and stable research family are required.")
+        definition = _jsonable(dict(policy))
+        expected_family = ("core_momentum_risk_extension" if definition.get("methodology") == "risk_extension"
+                           else "core_momentum_rotation" if definition.get("methodology") == "core" else None)
+        if expected_family is None or research_family != expected_family or definition.get("research_family") != expected_family:
+            raise ValueError("Research family is fixed by the economic methodology and cannot be renamed.")
+        digest = canonical_hash(definition)
+        with self.engine.begin() as conn:
+            existing = conn.execute(select(research_policies).where(
+                research_policies.c.policy_version == policy_version)).mappings().one_or_none()
+            if existing is not None:
+                if existing["policy_hash"] != digest or existing["research_family"] != research_family:
+                    raise ValueError("Research policies are immutable; create and approve a new version.")
+                return
+            conn.execute(research_policies.insert().values(policy_version=policy_version,
+                research_family=research_family, policy_hash=digest, policy_json=definition, status="draft"))
+
+    def approve_research_policy(self, policy_version: str, *, approved_by: str) -> None:
+        if not approved_by.strip():
+            raise ValueError("Research policy approval requires nonempty approved_by.")
+        with self.engine.begin() as conn:
+            row = self._research_policy(conn, policy_version)
+            if row["status"] == "approved":
+                return
+            conn.execute(update(research_policies).where(research_policies.c.policy_version == policy_version)
+                .values(status="approved", approved_by=approved_by.strip(), approved_at=datetime.now(timezone.utc)))
+
+    @staticmethod
+    def _research_policy(conn, version: str) -> Mapping[str, object]:
+        row = conn.execute(select(research_policies).where(
+            research_policies.c.policy_version == version)).mappings().one_or_none()
+        if row is None:
+            raise ValueError("Research requires a registered policy version.")
+        return row
+
+    def bind_research_policy(self, protocol: Mapping[str, object], policy_version: str) -> dict[str, object]:
+        from research.policy import validate_policy_binding
+        with self.engine.connect() as conn:
+            policy = self._research_policy(conn, policy_version)
+        result = {**protocol, "policy_version": policy_version, "policy_hash": policy["policy_hash"],
+                  "research_family": policy["research_family"]}
+        validate_policy_binding(result, policy)
+        return result
+
+    def _require_research_policy(self, conn, protocol: Mapping[str, object]):
+        from research.policy import validate_policy_binding
+        policy = self._research_policy(conn, str(protocol.get("policy_version") or ""))
+        validate_policy_binding(protocol, policy)
+        return policy
+
+    def research_attempt_history(self, research_family: str) -> list[dict[str, object]]:
+        with self.engine.connect() as conn:
+            return [dict(row) for row in conn.execute(select(admission_runs).where(
+                admission_runs.c.research_family == research_family).order_by(admission_runs.c.id)).mappings()]
+
     def start_validation_run(
         self, version: str, *, account_ref: str,
         environment: str = "PAPER", execution_model: str = "REPLAY_OPEN",
+        observation_mode: str = "HISTORICAL_REPLAY",
     ) -> int:
         """Start a prospective observation clock, never backdate to research freeze."""
         if not account_ref.strip():
             raise ValueError("Validation requires an account reference.")
+        if observation_mode not in {"HISTORICAL_REPLAY", "PROSPECTIVE"}:
+            raise ValueError("Validation observation mode must be explicit.")
         if environment != "PAPER" or execution_model != "REPLAY_OPEN":
             raise ValueError("Only the implemented PAPER/REPLAY_OPEN validation is supported.")
         manifest = self.load_frozen_runtime(version)
@@ -49,6 +111,8 @@ class GovernanceRepository(BaseRepository):
             if row is not None:
                 if row["runtime_hash"] != manifest.runtime_hash:
                     raise ValueError("Active validation is bound to a different runtime.")
+                if row["observation_mode"] != observation_mode:
+                    raise ValueError("An active validation observation mode is immutable.")
                 return int(row["id"])
             try:
                 with conn.begin_nested():
@@ -56,12 +120,14 @@ class GovernanceRepository(BaseRepository):
                         strategy_version=version, runtime_hash=manifest.runtime_hash,
                         account_ref=account_ref, environment=environment,
                         execution_model=execution_model,
+                        observation_mode=observation_mode,
                         started_at=datetime.now(timezone.utc).replace(tzinfo=None),
                         status="active",
                     ))
             except IntegrityError:
                 row = conn.execute(active).mappings().one_or_none()
-                if row is None or row["runtime_hash"] != manifest.runtime_hash:
+                if (row is None or row["runtime_hash"] != manifest.runtime_hash
+                        or row["observation_mode"] != observation_mode):
                     raise
                 return int(row["id"])
             return int(result.inserted_primary_key[0])
@@ -159,6 +225,7 @@ class GovernanceRepository(BaseRepository):
             "dataset_snapshot_id": int(dataset_snapshot_id),
             "code_commit": code_commit,
             "protocol_json": _jsonable(dict(protocol)),
+            "research_policy_version": protocol.get("policy_version"),
         }
         with self.engine.begin() as conn:
             self._require_strategy_references(
@@ -184,7 +251,8 @@ class GovernanceRepository(BaseRepository):
                     "code_commit": code_commit,
                     "protocol_json": _jsonable(dict(protocol)),
                 }
-                if any(existing[key] != value for key, value in immutable.items()):
+                if any((protocol_identity(existing[key]) != protocol_identity(value)) if key == "protocol_json"
+                       else existing[key] != value for key, value in immutable.items()):
                     raise ValueError(
                         "Strategy versions are immutable; create a new strategy version."
                     )
@@ -239,6 +307,7 @@ class GovernanceRepository(BaseRepository):
         now = datetime.now(timezone.utc)
         with self.engine.begin() as conn:
             strategy = self._strategy(conn, version)
+            self._require_research_policy(conn, strategy["protocol_json"])
             self._require_strategy_references(
                 conn,
                 universe_version=str(strategy["universe_version"]),
@@ -264,7 +333,7 @@ class GovernanceRepository(BaseRepository):
                     or manifest.dataset_snapshot_id != int(strategy["dataset_snapshot_id"])
                     or manifest.config["universe_version"] != strategy["universe_version"]):
                 raise ValueError("Runtime manifest does not match the strategy identity.")
-            if (manifest.protocol_hash != canonical_hash(strategy["protocol_json"])
+            if (manifest.protocol_hash != research_protocol_hash(strategy["protocol_json"])
                     or manifest.code_identity.get("code_commit") != strategy["code_commit"]):
                 raise ValueError("Runtime manifest is not bound to the admitted protocol/code.")
             protocol = strategy["protocol_json"]
@@ -315,6 +384,8 @@ class GovernanceRepository(BaseRepository):
             raise ValueError("Strategy has no verified frozen runtime manifest.")
         if not str(row["approved_by"] or "").strip() or row["approved_at"] is None:
             raise ValueError("Frozen runtime requires explicit human strategy-version approval.")
+        with self.engine.connect() as conn:
+            self._require_research_policy(conn, row["protocol_json"])
         manifest = FrozenRuntimeManifest.from_dict(row["runtime_manifest_json"])
         if manifest.runtime_hash != row["runtime_hash"]:
             raise ValueError("Stored frozen runtime hash does not match its manifest.")
@@ -390,6 +461,7 @@ class GovernanceRepository(BaseRepository):
             inserted = conn.execute(validation_runs.insert().values(
                 strategy_version=version, runtime_hash=manifest.runtime_hash,
                 account_ref=account_ref, environment="PAPER", execution_model="REPLAY_OPEN",
+                observation_mode=current["observation_mode"],
                 started_at=now, status="active", restart_reason=reason.strip()))
             conn.execute(
                 update(strategy_versions)
@@ -408,6 +480,7 @@ class GovernanceRepository(BaseRepository):
         methodology: str,
         protocol_hash: str | None = None,
         results: Mapping[str, object] | None = None,
+        resumed_from_run_id: int | None = None,
     ) -> int:
         results = dict(results or {})
         if bool(results.get("selection_uses_future_holdout", False)):
@@ -415,15 +488,18 @@ class GovernanceRepository(BaseRepository):
         now = datetime.now(timezone.utc)
         with self.engine.begin() as conn:
             strategy = self._strategy(conn, strategy_version)
+            policy = self._require_research_policy(conn, strategy["protocol_json"])
+            risk_extension = "parent_runtime_hash" in strategy["protocol_json"]
+            required_methodology = "nested_risk_extension_v1" if risk_extension else "nested_expanding_v3"
+            required_role = "post_core_holdout" if risk_extension else "research_selector"
+            if methodology != required_methodology:
+                raise ValueError("Admission methodology differs from the approved research policy.")
+            if results.get("evidence_role", required_role) != required_role:
+                raise ValueError("Admission evidence role is determined by the approved methodology.")
+            results["evidence_role"] = required_role
             if strategy["status"] != "draft":
                 raise ValueError("Admission can start only for a draft strategy version.")
-            stored_protocol_hash = hashlib.sha256(
-                json.dumps(
-                    strategy["protocol_json"],
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ).encode("utf-8")
-            ).hexdigest()
+            stored_protocol_hash = research_protocol_hash(strategy["protocol_json"])
             if protocol_hash is not None and protocol_hash != stored_protocol_hash:
                 raise ValueError("Admission protocol hash does not match the strategy draft.")
             supplied_result_hash = results.get("protocol_hash")
@@ -433,6 +509,13 @@ class GovernanceRepository(BaseRepository):
             ):
                 raise ValueError("Admission results protocol hash does not match the draft.")
             results["protocol_hash"] = stored_protocol_hash
+            if resumed_from_run_id is not None:
+                prior_attempt = conn.execute(select(admission_runs).where(
+                    admission_runs.c.id == resumed_from_run_id)).mappings().one_or_none()
+                if (prior_attempt is None or prior_attempt["status"] != "failed"
+                        or prior_attempt["research_family"] != policy["research_family"]
+                        or prior_attempt["protocol_hash"] != stored_protocol_hash):
+                    raise ValueError("Retry lineage requires a failed attempt of the identical research policy/protocol.")
             running = conn.execute(
                 select(admission_runs.c.id).where(
                     admission_runs.c.strategy_version == strategy_version,
@@ -457,11 +540,11 @@ class GovernanceRepository(BaseRepository):
                 if (protocol.get("base_config") != dict(parent_manifest.config)
                         or protocol.get("code_identity") != dict(parent_manifest.code_identity)):
                     raise ValueError("Risk protocol changes the frozen core configuration/code.")
-                previous = conn.execute(select(admission_runs, dataset_snapshots.c.end_date).join(
+                previous = conn.execute(select(admission_runs, dataset_snapshots.c.end_date,
+                    strategy_versions.c.protocol_json.label("registered_protocol")).join(
                     strategy_versions, admission_runs.c.strategy_version == strategy_versions.c.version
                 ).join(dataset_snapshots, strategy_versions.c.dataset_snapshot_id == dataset_snapshots.c.id).where(
-                    admission_runs.c.parent_runtime_hash == parent_hash,
-                    admission_runs.c.evidence_role == "post_core_holdout",
+                    admission_runs.c.methodology == "nested_risk_extension_v1",
                 )).mappings().all()
                 for prior in previous:
                     prior_result = prior["results_json"] or {}
@@ -470,8 +553,15 @@ class GovernanceRepository(BaseRepository):
                     # including failed/abandoned attempts, not just winners.
                     if prior_result.get("status") == "INSUFFICIENT_EVIDENCE":
                         continue
-                    if pd.Timestamp(protocol["holdout_start"]) <= pd.Timestamp(prior["end_date"]):
-                        raise ValueError("This parent already consumed or reserved the requested holdout; use new observations.")
+                    prior_start = prior["holdout_start"] or prior["registered_protocol"].get("holdout_start")
+                    prior_end = prior["holdout_end"] or prior["end_date"]
+                    requested_end = conn.execute(select(dataset_snapshots.c.end_date).where(
+                        dataset_snapshots.c.id == strategy["dataset_snapshot_id"])).scalar_one()
+                    if not prior_start or not prior_end or not requested_end:
+                        raise ValueError("Historical risk holdout evidence has unknown boundaries; independent reuse cannot be established.")
+                    if (pd.Timestamp(protocol["holdout_start"]) <= pd.Timestamp(prior_end)
+                            and pd.Timestamp(prior_start) <= pd.Timestamp(requested_end)):
+                        raise ValueError("Risk research already consumed or reserved the requested holdout across policy/parent versions; use new observations.")
             result = conn.execute(
                 admission_runs.insert().values(
                     strategy_version=strategy_version,
@@ -485,6 +575,17 @@ class GovernanceRepository(BaseRepository):
                     runtime_hash=results.get("runtime_hash"),
                     parent_runtime_hash=results.get("parent_runtime_hash"),
                     evidence_role=results.get("evidence_role", "research_selector"),
+                    research_policy_version=policy["policy_version"],
+                    research_family=policy["research_family"],
+                    protocol_hash=stored_protocol_hash,
+                    resumed_from_run_id=resumed_from_run_id,
+                    research_start=(strategy["protocol_json"].get("base_config") or {}).get("start_date"),
+                    research_end=conn.execute(select(dataset_snapshots.c.end_date).where(
+                        dataset_snapshots.c.id == strategy["dataset_snapshot_id"])).scalar_one(),
+                    holdout_start=strategy["protocol_json"].get("holdout_start"),
+                    holdout_end=(conn.execute(select(dataset_snapshots.c.end_date).where(
+                        dataset_snapshots.c.id == strategy["dataset_snapshot_id"])).scalar_one()
+                        if strategy["protocol_json"].get("holdout_start") else None),
                 )
             )
             return int(result.inserted_primary_key[0])
@@ -586,6 +687,11 @@ class GovernanceRepository(BaseRepository):
             ).mappings().one_or_none()
             if run is None:
                 raise ValueError(f"Unknown AdmissionRun {admission_run_id}.")
+            if results.get("evidence_role", run["evidence_role"]) != run["evidence_role"]:
+                raise ValueError("Admission evidence role is immutable after registration.")
+            for field in ("protocol_hash", "parent_runtime_hash"):
+                if field in results and run[field] is not None and results[field] != run[field]:
+                    raise ValueError(f"Admission {field} is immutable after registration.")
             if run["status"] != "running":
                 if (
                     run["status"] == status
@@ -596,6 +702,15 @@ class GovernanceRepository(BaseRepository):
                 raise ValueError("Completed AdmissionRuns are immutable.")
             if status == "admitted":
                 self._require_complete_final_trials(conn, run)
+                if run["methodology"] == "nested_expanding_v3":
+                    from research.admission_service import build_nested_admission_payload
+                    from research.protocol import ResearchProtocol
+                    strategy = self._strategy(conn, str(run["strategy_version"]))
+                    _, _, admitted = build_nested_admission_payload(
+                        result=results, protocol=ResearchProtocol.from_dict(strategy["protocol_json"]),
+                        gates=results["gates"])
+                    if not admitted:
+                        raise ValueError("The complete shared core admission gates did not pass.")
             conn.execute(
                 update(admission_runs)
                 .where(admission_runs.c.id == int(admission_run_id))
@@ -778,7 +893,7 @@ class GovernanceRepository(BaseRepository):
             or len(final_rows) != expected_count
             or len(labels) != expected_count
             or (expected_labels is not None and labels != expected_labels)
-            or any(str(row["status"]).lower() != "evaluated" for row in final_rows)
+            or any(str(row["status"]).lower() not in {"evaluated", "degenerate_all_cash", "degenerate_return"} for row in final_rows)
         ):
             raise ValueError(
                 "Admitted status requires the complete evaluated final candidate trial set."

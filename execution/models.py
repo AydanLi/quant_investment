@@ -86,6 +86,8 @@ class AccountSnapshot:
     drift_state: str = "NORMAL"
     dividend_receivable: float = 0.0
     accounting_state: Mapping[str, object] = field(default_factory=dict)
+    high_water_close_id: int | None = None
+    risk_epoch: int = 0
 
 
 @dataclass
@@ -114,6 +116,10 @@ class OrderIntent:
     broker_order_id: str | None = None
     submitted_at: datetime | None = None
     notes: list[str] = field(default_factory=list)
+    account_id: int | None = None
+    liquidation_batch_id: int | None = None
+    approved_received_at: datetime | None = None
+    version: int = 1
 
     @property
     def notional(self) -> float:

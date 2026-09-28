@@ -64,14 +64,21 @@ class MomentumRotationStrategy:
         )
         return score.sort_values(ascending=False)
 
-    def target_weights(self, date: pd.Timestamp, regime: str, prices: pd.DataFrame, features: dict) -> Dict[str, float]:
+    def raw_risk_weights(self, date: pd.Timestamp, regime: str, prices: pd.DataFrame, features: dict) -> Dict[str, float]:
+        """Relative risky allocations, before any cash budget or risk scaling."""
         scores = self.score_assets(date, prices, features)
         selected = scores[scores > 0.0].head(self.config.top_n)
-
+        if regime == "bear_high_vol":
+            selected = selected.head(2)
         if selected.empty or selected.max() <= 0:
-            return {self._cash_bucket(): 1.0}
+            return {}
+        return self.normalize_weights(selected.to_dict())
 
-        weights = self.normalize_weights(selected.to_dict())
+    def target_weights(self, date: pd.Timestamp, regime: str, prices: pd.DataFrame, features: dict) -> Dict[str, float]:
+        """Unconstrained diagnostic target; executable targets use RiskEngine."""
+        weights = self.raw_risk_weights(date, regime, prices, features)
+        if not weights:
+            return {self._cash_bucket(): 1.0}
 
         if regime == "risk_off":
             cash_weight = self.config.risk_off_cash_weight
@@ -81,9 +88,7 @@ class MomentumRotationStrategy:
                 scaled[cash] = scaled.get(cash, 0.0) + cash_weight
             weights = scaled
         elif regime == "bear_high_vol":
-            top_items = dict(list(weights.items())[:2])
-            top_items = self.normalize_weights(top_items)
-            top_items = {k: v * 0.7 for k, v in top_items.items()}
+            top_items = {k: v * 0.7 for k, v in weights.items()}
             cash = self._cash_bucket()
             top_items[cash] = top_items.get(cash, 0.0) + 0.3
             weights = top_items

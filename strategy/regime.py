@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import pandas as pd
 
 from config.settings import Config
@@ -22,15 +23,21 @@ class RegimeDetector:
             ma_200 = features["ma_200"].at[date, benchmark]
             # This is distance from the moving average, not peak-to-trough drawdown.
             deviation = features.get("ma200_deviation", features.get("drawdown_200"))
+            if deviation is None:
+                raise KeyError("ma200_deviation")
             dd_200 = deviation.at[date, benchmark]
         except (KeyError, TypeError) as exc:
             raise ValueError(
                 f"Regime inputs are incomplete for {pd.Timestamp(date).date()}."
             ) from exc
 
-        if pd.isna(benchmark_price) or pd.isna(vix) or pd.isna(ma_200) or pd.isna(dd_200):
+        try:
+            finite = all(math.isfinite(float(value)) for value in (benchmark_price, vix, ma_200, dd_200))
+        except (TypeError, ValueError):
+            finite = False
+        if not finite:
             raise ValueError(
-                f"Regime inputs contain missing values for {pd.Timestamp(date).date()}."
+                f"Regime inputs must be finite and non-missing for {pd.Timestamp(date).date()}."
             )
 
         if vix >= self.config.vix_risk_off_threshold or dd_200 <= self.config.max_allowed_drawdown_from_200d:

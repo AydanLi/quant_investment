@@ -9,6 +9,10 @@ from config.settings import Config
 from execution.validation import finite_number
 
 
+class ExecutionBlocked(ValueError):
+    """A valid request cannot execute under the registered liquidity policy."""
+
+
 @dataclass(frozen=True)
 class PlannedOrder:
     ticker: str
@@ -54,12 +58,15 @@ def price_order(config: Config, *, ticker: str, side: str, quantity: float,
     slippage_bps = finite_number(config.slippage_bps, "Slippage bps", nonnegative=True)
     fraction = 0.0
     if adv is not None:
+        adv = finite_number(adv, f"{ticker} ADV")
+        if adv <= 0:
+            raise ExecutionBlocked(f"Missing positive ADV for {ticker}.")
         fraction = notional / finite_number(adv, f"{ticker} ADV", positive=True)
         if enforce_adv and fraction > config.maximum_order_adv + 1e-12:
-            raise ValueError(f"{ticker} order exceeds 1% ADV and is blocked.")
+            raise ExecutionBlocked(f"{ticker} order exceeds 1% ADV and is blocked.")
     if impact_bps is None:
         impact_bps = (config.impact_coefficient_bps * sqrt(fraction / config.impact_model_adv_threshold)
-                      if fraction >= config.impact_model_adv_threshold else 0.0)
+                      if fraction > 0 else 0.0)
     impact_bps = finite_number(impact_bps, "Impact bps", nonnegative=True)
     direction = 1.0 if side == "BUY" else -1.0
     if commission_bps >= 10000:
@@ -100,7 +107,7 @@ def plan_rebalance(config: Config, nav: float, cash_available: float,
                 continue
             adv = None if median_dollar_volume is None else median_dollar_volume.get(ticker)
             if median_dollar_volume is not None and adv is None:
-                raise ValueError(f"Missing positive ADV for {ticker}.")
+                raise ExecutionBlocked(f"Missing positive ADV for {ticker}.")
             orders.append(price_order(config, ticker=ticker, side="BUY" if delta > 0 else "SELL",
                                       quantity=abs(delta), reference_price=marks[ticker], adv=adv, risk_off=risk_off,
                                       enforce_adv=False))
@@ -111,10 +118,32 @@ def plan_rebalance(config: Config, nav: float, cash_available: float,
     # A bounded search sizes the whole basket including nonlinear impact and
     # both sides' fees. No account or order is mutated during planning.
     upper = max(nav - reserve, 0.0)
+    lower = 0.0
+    if median_dollar_volume is not None:
+        for ticker in tickers:
+            if holdings.get(ticker, 0.) <= 0.:
+                continue
+            if median_dollar_volume.get(ticker) is None:
+                raise ExecutionBlocked(f"Missing positive ADV for {ticker}.")
+            adv = finite_number(median_dollar_volume[ticker], f"{ticker} ADV")
+            if adv <= 0.:
+                raise ExecutionBlocked(f"Missing positive ADV for {ticker}.")
+            retained_value = max(0., holdings[ticker] * marks[ticker] - adv * config.maximum_order_adv)
+            if retained_value <= 0.:
+                continue
+            fraction = weights.get(ticker, 0.) / max(1 - synthetic_weight, 1e-12)
+            if fraction <= 0.:
+                raise ExecutionBlocked(f"Required {ticker} sale exceeds 1% ADV and is blocked.")
+            lower = max(lower, retained_value / fraction)
+    if lower > upper + 1e-8:
+        raise ExecutionBlocked("Required sales exceed 1% ADV at the requested target allocation.")
     orders, cash = evaluate(upper)
     if cash < reserve - 1e-8:
-        lower = 0.0
+        # A full liquidation is not a valid numerical endpoint when it
+        # exceeds sell capacity. Keep every trial inside that lower bound.
         liquidation, liquidation_cash = evaluate(lower)
+        if lower > 0. and liquidation_cash < reserve - 1e-8:
+            raise ExecutionBlocked("1% ADV sell capacity cannot fund the required cash reserve.")
         if liquidation_cash < -1e-8:
             raise ValueError("Available funds cannot pay the liquidation costs.")
         reserve = min(reserve, liquidation_cash)
@@ -127,6 +156,6 @@ def plan_rebalance(config: Config, nav: float, cash_available: float,
             else:
                 upper = midpoint
     if any(order.adv_fraction > config.maximum_order_adv + 1e-12 for order in orders):
-        raise ValueError("Planned order exceeds 1% ADV and is blocked.")
+        raise ExecutionBlocked("Planned order exceeds 1% ADV and is blocked.")
     return RebalancePlan(orders, reserve, cash, sum(x.commission for x in orders),
                          sum(x.slippage for x in orders), sum(x.impact for x in orders))

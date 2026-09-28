@@ -12,6 +12,7 @@ from config.settings import Config
 from data.calendar import NyseCalendar
 from data.models import (
     DATA_QUALITY_MODEL_VERSION,
+    RAW_DATA_HASH_MODEL_VERSION,
     CorporateAction,
     DataQualityDecision,
     DataQualityDisposition,
@@ -23,7 +24,7 @@ from data.models import (
 )
 
 
-def dataset_content_hash(
+def _legacy_dataset_content_hash(
     bars: Mapping[str, pd.DataFrame],
     actions: Iterable[CorporateAction],
     *,
@@ -75,26 +76,104 @@ def dataset_content_hash(
     return digest.hexdigest()
 
 
+def dataset_content_hash(
+    bars: Mapping[str, pd.DataFrame], actions: Iterable[CorporateAction], *,
+    source: str | None = None, hash_model: str | None = RAW_DATA_HASH_MODEL_VERSION,
+) -> str:
+    """Versioned daily-data identity, independent of pandas index resolution."""
+    if hash_model in (None, "legacy_pandas_v1"):
+        return _legacy_dataset_content_hash(bars, actions, source=source)
+    if hash_model != RAW_DATA_HASH_MODEL_VERSION:
+        raise ValueError(f"Unsupported raw-data hash model: {hash_model}.")
+    def number(value: object) -> str:
+        try:
+            converted = float(value)
+            return (0. if converted == 0. else converted).hex()
+        except (TypeError, ValueError):
+            return "invalid:" + str(value)
+    rows = []
+    for ticker in sorted(bars):
+        frame = bars[ticker].sort_index()
+        columns = [name for name in ("Open", "High", "Low", "Close", "Volume") if name in frame]
+        rows.append([ticker, columns, [
+            [str(pd.Timestamp(day).tz_localize(None).date()), *[number(value) for value in values]]
+            for day, values in zip(frame.index, frame[columns].itertuples(index=False, name=None))
+        ]])
+    events = []
+    for raw in actions:
+        try:
+            action = raw.normalized()
+        except (ValueError, TypeError, OverflowError):
+            # Invalid vendor evidence must still have an identity for the
+            # blocking report. It is never passed into economic calculations.
+            events.append(["invalid", str(raw.ticker), str(raw.ex_date), str(raw.action_type),
+                           str(raw.cash_amount), str(raw.split_factor), str(raw.status),
+                           str(raw.source), str(raw.payment_date), str(raw.payment_source)])
+            continue
+        events.append([action.action_key, number(action.cash_amount), number(action.split_factor),
+                       action.status, action.source,
+                       None if action.payment_date is None else str(action.payment_date.date()),
+                       action.payment_source])
+    material = {"hash_model": hash_model, "source": (source or "").lower(), "bars": rows,
+                "actions": sorted(events, key=lambda item: json.dumps(item))}
+    return hashlib.sha256(json.dumps(material, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def raw_market_data_hash(
     primary: ProviderPayload,
     secondary: ProviderPayload | None,
+    *, hash_model: str | None = RAW_DATA_HASH_MODEL_VERSION,
 ) -> str:
     """Hash both immutable vendor payloads, independent of QA conclusions."""
     material = {
         "primary": dataset_content_hash(
-            primary.bars, primary.actions, source=primary.source
+            primary.bars, primary.actions, source=primary.source, hash_model=hash_model
         ),
         "secondary": (
             None
             if secondary is None
             else dataset_content_hash(
-                secondary.bars, secondary.actions, source=secondary.source
+                secondary.bars, secondary.actions, source=secondary.source, hash_model=hash_model
             )
         ),
     }
+    if hash_model == RAW_DATA_HASH_MODEL_VERSION:
+        # Share basis and eligibility metadata affect financial interpretation.
+        # Legacy identities intentionally retain their original price-only form.
+        material["metadata"] = {
+            "primary": {ticker: dict(item) for ticker, item in primary.metadata.items()},
+            "secondary": None if secondary is None else {
+                ticker: dict(item) for ticker, item in secondary.metadata.items()},
+        }
     return hashlib.sha256(
         json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
+
+
+
+def verify_raw_market_data_hash(primary: ProviderPayload, secondary: ProviderPayload | None, *,
+                                expected_hash: str, hash_model: str | None) -> bool:
+    """Compare legacy ns/us encodings without replacing the stored identity."""
+    if raw_market_data_hash(primary, secondary, hash_model=hash_model) == expected_hash:
+        return True
+    if hash_model not in (None, "legacy_pandas_v1"):
+        return False
+    def with_unit(payload: ProviderPayload | None, unit: str) -> ProviderPayload | None:
+        if payload is None:
+            return None
+        bars = {}
+        for ticker, original in payload.bars.items():
+            frame = original.copy()
+            frame.index = pd.DatetimeIndex(frame.index).as_unit(unit)
+            bars[ticker] = frame
+        return replace(payload, bars=bars)
+    for primary_unit in ("ns", "us"):
+        left = with_unit(primary, primary_unit)
+        for secondary_unit in ("ns", "us"):
+            right = with_unit(secondary, secondary_unit)
+            if raw_market_data_hash(left, right, hash_model=hash_model) == expected_hash:
+                return True
+    return False
 
 
 def _action_key(action: CorporateAction) -> tuple[str, str, str]:
@@ -329,6 +408,7 @@ def _validate_raw_payload(
 ) -> list[DataQualityIssue]:
     """Validate each publication before cross-source intersections can hide rows."""
     issues: list[DataQualityIssue] = []
+    sessions_by_ticker: dict[str, set[pd.Timestamp]] = {}
     for ticker in required_tickers:
         frame = payload.bars.get(ticker)
         if frame is None or frame.empty:
@@ -352,6 +432,7 @@ def _validate_raw_payload(
         for date in index[index.duplicated()].unique():
             block("DUPLICATE_BAR_DATE", f"{role} {ticker} has duplicate daily bars.", date)
         sessions = calendar.sessions(index.min(), index.max())
+        sessions_by_ticker[ticker] = set(sessions)
         for date in sessions.difference(index):
             block("MISSING_TRADING_SESSION", f"{role} {ticker} is missing an in-range NYSE session.", date)
         if ticker != config.fear_gauge:
@@ -379,7 +460,13 @@ def _validate_raw_payload(
                 block("INCONSISTENT_OHLC", f"{role} {ticker} violates daily OHLC bounds.", date, "OHLC")
     seen_actions: set[str] = set()
     for raw in payload.actions:
-        action = raw.normalized()
+        try:
+            action = raw.normalized()
+        except (ValueError, TypeError, OverflowError) as exc:
+            issues.append(DataQualityIssue(QualitySeverity.BLOCK, "INVALID_CORPORATE_ACTION",
+                f"{role} contains an invalid corporate action: {exc}", ticker=raw.ticker,
+                context={"role": role, "ex_date": str(raw.ex_date), "payment_date": str(raw.payment_date)}))
+            continue
         invalid = (pd.isna(action.ex_date) or not np.isfinite(action.cash_amount)
                    or action.cash_amount < 0. or not np.isfinite(action.split_factor)
                    or action.split_factor <= 0. or action.action_type not in {"dividend", "split"}
@@ -391,6 +478,18 @@ def _validate_raw_payload(
                 session=None if pd.isna(action.ex_date) else str(action.ex_date.date()), context={"role": role},
             ))
         seen_actions.add(action.action_key)
+        frame = payload.bars.get(action.ticker)
+        if action.status == "active" and frame is not None and not frame.empty and not pd.isna(action.ex_date):
+            if frame.index.min() <= action.ex_date <= frame.index.max():
+                valid_sessions = sessions_by_ticker.get(action.ticker)
+                if valid_sessions is None:
+                    valid_sessions = set(calendar.sessions(frame.index.min(), frame.index.max()))
+                code = ("ACTION_DATE_NOT_A_SESSION" if action.ex_date not in valid_sessions
+                        else "ACTION_DATE_NOT_A_BAR" if action.ex_date not in frame.index else None)
+                if code is not None:
+                    issues.append(DataQualityIssue(QualitySeverity.BLOCK, code,
+                        f"{role} corporate action lacks a valid matching session/bar.",
+                        ticker=action.ticker, session=str(action.ex_date.date()), context={"role": role}))
     return issues
 
 
@@ -513,6 +612,17 @@ def assess_market_data_quality(
     issues.extend(_validate_raw_payload(primary, required_tickers=required_tickers, config=config, calendar=calendar, role="primary"))
     if secondary is not None:
         issues.extend(_validate_raw_payload(secondary, required_tickers=required_tickers, config=config, calendar=calendar, role="secondary"))
+    raw_data_hash = raw_market_data_hash(primary, secondary)
+    def comparable_payload(payload: ProviderPayload) -> ProviderPayload:
+        actions = []
+        for raw in payload.actions:
+            try:
+                actions.append(raw.normalized())
+            except (ValueError, TypeError, OverflowError):
+                continue  # _validate_raw_payload has recorded the blocking evidence.
+        return replace(payload, actions=tuple(actions))
+    primary = comparable_payload(primary)
+    secondary = None if secondary is None else comparable_payload(secondary)
 
     for ticker in required_tickers:
         frame = primary.bars.get(ticker)
@@ -528,6 +638,8 @@ def assess_market_data_quality(
             continue
         close = pd.to_numeric(frame["Close"], errors="coerce")
         valid = frame.index[np.isfinite(close) & close.gt(0.)]
+        if ticker == config.fear_gauge and len(valid):
+            valid = valid.intersection(calendar.sessions(valid.min(), valid.max()))
         if len(valid):
             latest_sessions.append(pd.Timestamp(valid.max()).tz_localize(None).normalize())
 
@@ -579,6 +691,8 @@ def assess_market_data_quality(
                 continue
             common_start = max(left.index.min(), right.index.min())
             comparison_dates = left.index.union(right.index)
+            if ticker == config.fear_gauge:
+                comparison_dates = comparison_dates.intersection(calendar.sessions(comparison_dates.min(), comparison_dates.max()))
             for session in comparison_dates[comparison_dates >= common_start]:
                 if session not in left.index or session not in right.index:
                     issues.append(DataQualityIssue(
@@ -609,6 +723,8 @@ def assess_market_data_quality(
                 axis=1,
                 join="inner",
             ).dropna()
+            if ticker == config.fear_gauge:
+                aligned = aligned.reindex(aligned.index.intersection(comparison_dates))
             if aligned.empty:
                 issues.append(
                     DataQualityIssue(
@@ -658,10 +774,6 @@ def assess_market_data_quality(
                     primary_returns.abs() > config.unconfirmed_return_threshold
                 ]
             )
-            action_keys = {
-                (item.normalized().ticker, item.normalized().ex_date)
-                for item in tuple(primary.actions) + tuple(secondary.actions)
-            }
             for session, value in extreme.items():
                 normalized_session = pd.Timestamp(session).tz_localize(None).normalize()
                 secondary_value = secondary_returns.get(session)
@@ -671,7 +783,25 @@ def assess_market_data_quality(
                     and np.sign(float(secondary_value)) == np.sign(float(value))
                     and abs(float(secondary_value) - float(value)) <= 0.002
                 )
-                action_confirmed = (ticker.upper(), normalized_session) in action_keys
+                events = [item.normalized() for item in primary.actions
+                          if item.normalized().ticker == ticker.upper()
+                          and item.normalized().ex_date == normalized_session and item.status == "active"]
+                secondary_events = [item.normalized() for item in secondary.actions
+                                    if item.normalized().ticker == ticker.upper()
+                                    and item.normalized().ex_date == normalized_session and item.status == "active"]
+                action_confirmed = False
+                # A reconciled event must explain the mechanical price movement.
+                # Presence alone (for example a small routine dividend) proves nothing.
+                event_sources_match = events and secondary_events and not _compare_actions(
+                    ProviderPayload({}, tuple(events), primary.metadata, primary.source),
+                    ProviderPayload({}, tuple(secondary_events), secondary.metadata, secondary.source),
+                )
+                if event_sources_match and len({item.action_type for item in events}) == 1:
+                    previous_close = primary_close.shift(1).get(session)
+                    split = float(np.prod([item.split_factor for item in events if item.action_type == "split"]))
+                    dividend = sum(item.cash_amount for item in events if item.action_type == "dividend")
+                    economic_return = (float(primary_close.loc[session]) + dividend) * split / float(previous_close) - 1.
+                    action_confirmed = np.isfinite(economic_return) and abs(economic_return) <= config.unconfirmed_return_threshold
                 issues.append(
                     DataQualityIssue(
                         QualitySeverity.WARNING if source_confirmed or action_confirmed else QualitySeverity.BLOCK,
@@ -696,7 +826,6 @@ def assess_market_data_quality(
         status = DataQualityStatus.TRUSTED
     expected_text = str(expected.date())
     latest_text = None if latest is None else str(latest.date())
-    raw_data_hash = raw_market_data_hash(primary, secondary)
     return DataQualityReport(
         status=status,
         primary_source=primary.source,
@@ -706,6 +835,7 @@ def assess_market_data_quality(
         stale_sessions=None if freshness is None else freshness.stale_sessions,
         issues=tuple(issues),
         raw_data_hash=raw_data_hash,
+        raw_hash_model=RAW_DATA_HASH_MODEL_VERSION,
         quality_model_version=DATA_QUALITY_MODEL_VERSION,
         content_hash=_quality_snapshot_hash(
             status=status,
@@ -717,3 +847,11 @@ def assess_market_data_quality(
             quality_model_version=DATA_QUALITY_MODEL_VERSION,
         ),
     )
+
+
+def report_actionable_at(report: DataQualityReport, *, as_of: object, calendar: NyseCalendar | None = None) -> bool:
+    """Current-use freshness is separate from an immutable historical QA result."""
+    if not report.actionable or report.latest_session is None:
+        return False
+    calendar = calendar or NyseCalendar()
+    return pd.Timestamp(report.latest_session) == calendar.latest_completed_session(pd.Timestamp(as_of))

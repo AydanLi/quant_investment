@@ -11,9 +11,10 @@ from typing import Iterable, Mapping
 import pandas as pd
 
 from data.models import CorporateAction
+from data.calendar import NyseCalendar
 from execution.validation import finite_number
 
-ACCOUNTING_MODEL_VERSION = "raw_shares_receivables_v2"
+ACCOUNTING_MODEL_VERSION = "raw_shares_close_payments_v3"
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,16 @@ class DividendReceivable:
 
 
 @dataclass(frozen=True)
+class DividendPayment:
+    action_key: str
+    amount: float
+    payment_date: str
+    available_from_session: str
+    revision_hash: str
+    payment_source: str
+
+
+@dataclass(frozen=True)
 class CorporateActionState:
     quantities: Mapping[str, float] = field(default_factory=dict)
     average_costs: Mapping[str, float] = field(default_factory=dict)
@@ -36,6 +47,16 @@ class CorporateActionState:
     applied_actions: Mapping[str, str] = field(default_factory=dict)
     started_session: str | None = None
     last_session: str | None = None
+    last_phase: str = "OPEN"
+    payments: tuple[DividendPayment, ...] = ()
+
+    def available_cash(self, session: object) -> float:
+        date = pd.Timestamp(session)
+        if pd.isna(date):
+            raise ValueError("Cash availability requires a valid session date.")
+        date_text = str(date.date())
+        restricted = sum(p.amount for p in self.payments if p.available_from_session > date_text)
+        return max(0., self.settled_cash - restricted)
 
     @property
     def dividend_receivable(self) -> float:
@@ -52,6 +73,7 @@ class CorporateActionState:
     def from_dict(cls, payload: Mapping[str, object]) -> "CorporateActionState":
         values = dict(payload)
         values["receivables"] = tuple(DividendReceivable(**dict(item)) for item in values.get("receivables", ()))
+        values["payments"] = tuple(DividendPayment(**dict(item)) for item in values.get("payments", ()))
         state = cls(**values)
         _validate_state(state)
         return state
@@ -65,12 +87,21 @@ def _validate_state(state: CorporateActionState) -> None:
         finite_number(basis, f"{ticker} average cost", nonnegative=True)
     for item in state.receivables:
         finite_number(item.amount, "distribution receivable", nonnegative=True)
+    for item in state.payments:
+        finite_number(item.amount, "distribution payment", nonnegative=True)
+        paid, usable = pd.Timestamp(item.payment_date), pd.Timestamp(item.available_from_session)
+        if pd.isna(paid) or pd.isna(usable) or usable <= paid:
+            raise ValueError("Distribution payment and availability dates are invalid.")
+    if state.last_phase not in {"OPEN", "CLOSE"}:
+        raise ValueError("Unknown accounting phase.")
 
 
 def apply_corporate_actions(
     state: CorporateActionState,
     actions: Iterable[CorporateAction],
     session: object,
+    *,
+    phase: str = "OPEN",
 ) -> CorporateActionState:
     """Apply pre-open entitlements once; reject retrospective event revisions.
 
@@ -80,10 +111,16 @@ def apply_corporate_actions(
     for a newly discovered action. Such late actions require an explicit replay.
     """
     _validate_state(state)
+    if phase not in {"OPEN", "CLOSE"}:
+        raise ValueError("Corporate action phase must be OPEN or CLOSE.")
     date = pd.Timestamp(session).normalize()
+    if pd.isna(date):
+        raise ValueError("Corporate action processing requires a valid session date.")
     date_text = str(date.date())
     if state.last_session is not None and date_text < state.last_session:
         raise ValueError("Corporate action sessions must be processed chronologically.")
+    if state.last_session == date_text and state.last_phase == "CLOSE" and phase == "OPEN":
+        raise ValueError("Cannot replay the open after the formal close.")
     started = state.started_session or date_text
     if date_text < started:
         raise ValueError("Corporate action session predates the account inception boundary.")
@@ -91,6 +128,7 @@ def apply_corporate_actions(
     costs = dict(state.average_costs)
     applied = dict(state.applied_actions)
     receivables = list(state.receivables)
+    payments = list(state.payments)
     settled_cash = state.settled_cash
     canonical: dict[str, CorporateAction] = {}
     for raw in actions:
@@ -123,6 +161,8 @@ def apply_corporate_actions(
             continue
         if action.ex_date < date:
             raise ValueError(f"Unprocessed historical corporate action: {key}; replay is required.")
+        if phase != "OPEN":
+            raise ValueError("Missing pre-open entitlement processing; replay is required.")
         applied[key] = action.revision_hash
         if action.status != "active":
             continue
@@ -140,14 +180,23 @@ def apply_corporate_actions(
             ))
     unpaid: list[DividendReceivable] = []
     for item in receivables:
-        if item.payment_date is not None and item.payment_source and item.payment_date <= date_text:
+        payable = item.payment_date is not None and item.payment_source and (
+            item.payment_date < date_text or (item.payment_date == date_text and phase == "CLOSE")
+        )
+        if payable:
             settled_cash += item.amount
+            payments.append(DividendPayment(
+                action_key=item.action_key, amount=item.amount, payment_date=item.payment_date,
+                available_from_session=str(NyseCalendar().next_session(item.payment_date).date()),
+                revision_hash=item.revision_hash, payment_source=item.payment_source,
+            ))
         else:
             unpaid.append(item)
     result = CorporateActionState(
         quantities={ticker: quantity for ticker, quantity in quantities.items() if quantity > 1e-12},
         average_costs=costs, settled_cash=settled_cash, receivables=tuple(unpaid),
         applied_actions=applied, started_session=started, last_session=date_text,
+        last_phase=phase, payments=tuple(payments),
     )
     _validate_state(result)
     return result

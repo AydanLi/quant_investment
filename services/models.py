@@ -25,6 +25,7 @@ class PaperCycleStatus(StrEnum):
     COMPLETED = "COMPLETED"
     MISSED = "MISSED"
     HALTED = "HALTED"
+    CANCELED = "CANCELED"
 
 
 @dataclass(frozen=True)
@@ -41,13 +42,21 @@ class SignalDecision:
     target_weights: Mapping[str, float]
     current_weights: Mapping[str, float]
     weight_deltas: Mapping[str, float]
-    dollar_deltas: Mapping[str, float]
-    estimated_cost_dollars: float
+    dollar_deltas: Mapping[str, float] | None
+    estimated_cost_dollars: float | None
     data_issues: tuple[Mapping[str, object], ...] = field(default_factory=tuple)
     risk_state: str = "NORMAL"
     block_reasons: tuple[str, ...] = field(default_factory=tuple)
     decision_id: int | None = None
     runtime_hash: str | None = None
+    account_ref: str | None = None
+    account_version: int | None = None
+    account_captured_at: str | None = None
+    account_nav: float | None = None
+    revision: int = 0
+    supersedes_decision_id: int | None = None
+    approval_deadline_time_et: str = "09:25"
+    signal_cutoff_time_et: str = "20:30"
 
     @property
     def actionable(self) -> bool:
@@ -79,7 +88,7 @@ class SignalDecision:
     def approval_deadline(self) -> datetime:
         return datetime.combine(
             datetime.fromisoformat(self.next_rebalance_session).date(),
-            time(9, 25),
+            time.fromisoformat(self.approval_deadline_time_et),
             tzinfo=ZoneInfo("America/New_York"),
         )
 
@@ -98,6 +107,9 @@ class SignalDecision:
             "weight_deltas",
             "dollar_deltas",
         ):
+            if name == "dollar_deltas" and data.get(name) is None:
+                data[name] = None
+                continue
             data[name] = {
                 str(key): float(value)
                 for key, value in dict(data.get(name) or {}).items()

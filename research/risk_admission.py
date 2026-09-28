@@ -7,11 +7,12 @@ from typing import Callable, Mapping
 import numpy as np
 import pandas as pd
 
-from research.core_evaluator import evaluate_config_path, path_metrics, METRIC_POLICY
+from research.core_evaluator import evaluate_config_path, path_metrics, METRIC_POLICY, dataset_evidence_role
 from research.model_admission import AdmissionThresholds
-from research.nested_walk_forward import ExpandingFold, build_nested_folds
+from research.nested_walk_forward import ExpandingFold, build_nested_folds, evaluation_status, _trial_status
+from research.policy import validate_thresholds
 from research.risk_model_protocol import dynamic_factor_candidate_grid
-from research.runtime import FrozenRuntimeManifest, build_runtime_manifest, canonical_hash
+from research.runtime import FrozenRuntimeManifest, build_runtime_manifest, canonical_hash, protocol_hash
 
 
 def build_risk_protocol(parent: FrozenRuntimeManifest, *, dataset_snapshot_id: int,
@@ -55,7 +56,13 @@ def run_risk_admission(
         raise ValueError("Risk protocol belongs to a different frozen core.")
     expected_protocol = build_risk_protocol(parent, dataset_snapshot_id=int(protocol["dataset_snapshot_id"]),
                                             holdout_start=str(protocol["holdout_start"]))
-    if canonical_hash(protocol) != canonical_hash(expected_protocol):
+    # Threshold changes are a new research policy requiring prior approval at
+    # registration. Candidate geometry and the independent-date design remain fixed.
+    validate_thresholds(protocol["thresholds"])
+    AdmissionThresholds(**protocol["thresholds"])
+    expected_protocol["thresholds"] = dict(protocol["thresholds"])
+    bound = {key: value for key, value in protocol.items() if key not in {"policy_version", "policy_hash", "research_family"}}
+    if protocol_hash(bound) != protocol_hash(expected_protocol):
         raise ValueError("Risk protocol differs from the complete preregistered candidate/gate definition.")
     base = parent.to_config()
     dates = pd.DatetimeIndex(data[base.benchmark].index).sort_values()
@@ -76,7 +83,7 @@ def run_risk_admission(
         trial = {"stage": stage, "fold_key": fold_key, "label": label,
                  "parameters": asdict(next(item for item in candidates if item.label == label)),
                  "folds": [asdict(metric)], "score": metric.selection_score,
-                 "status": "DEGENERATE_ALL_CASH" if metric.degenerate_all_cash else "evaluated"}
+                 "status": evaluation_status(metric)}
         trials.append(trial)
         if trial_callback is not None:
             trial_callback(trial)
@@ -85,24 +92,45 @@ def run_risk_admission(
         return {ticker: frame.loc[start:end].copy() for ticker, frame in data.items()}
 
     def evaluate(config, fold, state=None):
-        return evaluator(config,
-                         slice_data(dates[0], fold.training_end),
-                         slice_data(fold.validation_start, fold.validation_end),
-                         initial_state=state)
+        try:
+            return evaluator(config,
+                             slice_data(dates[0], fold.training_end),
+                             slice_data(fold.validation_start, fold.validation_end),
+                             initial_state=state)
+        except Exception as exc:
+            # An engineering/data failure is terminal and auditable, never a
+            # favorable missing candidate or an implicit retry on the holdout.
+            label = next((name for name, item in configs.items() if item == config), "sample_baseline")
+            trial = {"stage": "evaluation_failure", "fold_key": str(fold.validation_start.date()),
+                     "label": label, "parameters": {"risk_model": config.risk_model,
+                         "half_life_days": config.ewma_half_life_days, "stress_multiplier": config.pca_stress_multiplier},
+                     "folds": [{**asdict(fold), "error": f"{type(exc).__name__}: {exc}"}],
+                     "score": None, "status": "failed"}
+            trials.append(trial)
+            if trial_callback is not None:
+                trial_callback(trial)
+            raise
 
     result = {"methodology": "nested_risk_extension_v1", "admitted": False,
               "status": "INSUFFICIENT_EVIDENCE", "selected_admitted_candidate": None,
               "baseline_model": "sample", "core_strategy_frozen": True,
               "candidate_count": 6, "parent_runtime_hash": parent.runtime_hash,
-              "evidence_role": "post_core_holdout", "protocol_hash": canonical_hash(protocol),
+               "evidence_role": "post_core_holdout", "protocol_hash": protocol_hash(protocol),
               "selection_uses_future_holdout": False, "risk_model_default_remains": "sample",
               "old_data_role": "conditional_training_only", "trials": trials}
     result["metric_policy"] = METRIC_POLICY
+    result["code_identity"] = dict(parent.code_identity)
+    result["data_evidence_role"] = dataset_evidence_role(data)
+    if result["data_evidence_role"] == "RESTATED_RESEARCH":
+        return {**result, "status": "RESEARCH_ONLY",
+                "gates": {"independent_data_evidence": False},
+                "reason": "Restated issuer evidence supports historical research, not independent prospective admission."}
     try:
         folds = build_nested_folds(
             development_dates,
             minimum_outer_training_years=int(protocol["minimum_outer_training_years"]),
             minimum_inner_training_years=int(protocol["minimum_inner_training_years"]),
+            research_start=base.start_date,
         )
     except ValueError as exc:
         return {**result, "reason": str(exc)}
@@ -148,7 +176,7 @@ def run_risk_admission(
                  "parameters": asdict(next(item for item in candidates if item.label == label)),
                  "folds": [asdict(metric) for metric in development_metrics[label]],
                  "score": float(np.mean(scores)),
-                 "status": "evaluated" if all(np.isfinite(scores)) else "DEGENERATE_ALL_CASH"}
+                 "status": _trial_status([{"status": evaluation_status(metric)} for metric in development_metrics[label]])}
         trials.append(trial)
         if trial_callback is not None:
             trial_callback(trial)
@@ -173,12 +201,16 @@ def run_risk_admission(
     parameter_rates = {label: float(np.mean([
         improves(metric, benchmark) for metric, benchmark in zip(metrics, development_baselines)
     ])) for label, metrics in development_metrics.items()}
-    neighbor_rate = float(np.mean([rate >= thresholds.minimum_window_win_rate
-                                   for rate in parameter_rates.values()]))
+    selected_parameters = next(item for item in candidates if item.label == final_label)
+    neighbors = [item.label for item in candidates if sum((
+        item.half_life_days != selected_parameters.half_life_days,
+        item.stress_multiplier != selected_parameters.stress_multiplier)) == 1]
+    neighbor_rate = float(np.mean([parameter_rates[label] >= thresholds.minimum_window_win_rate
+                                  for label in neighbors])) if neighbors else 0.0
     start_date_results = []
     for nested in independent:
         for offset in protocol["start_date_offsets_months"]:
-            requested_start = nested.outer.validation_start + pd.DateOffset(months=int(offset))
+            requested_start = nested.outer.validation_start.to_period("M").start_time + pd.DateOffset(months=int(offset))
             start = dates[dates >= requested_start][0]
             prior = dates[dates < start][-1]
             shifted = ExpandingFold(dates[0], prior, start, nested.outer.validation_end)
@@ -212,7 +244,7 @@ def run_risk_admission(
     manifest = build_runtime_manifest(
         selected_config, code_identity=parent.code_identity,
         research_cutoff=str(dates[-1].date()), dataset_snapshot_id=int(protocol["dataset_snapshot_id"]),
-        protocol_hash=canonical_hash(protocol), selected_label=final_label,
+        protocol_hash=protocol_hash(protocol), selected_label=final_label,
         parent_runtime_hash=parent.runtime_hash,
     )
     return {**result, "status": "ADMITTED" if admitted else "REJECTED", "admitted": admitted,
@@ -221,6 +253,7 @@ def run_risk_admission(
             "risk_model_default_remains": final_label if admitted else "sample",
             "outer_folds": outer_comparisons,
             "parameter_pass_rates": parameter_rates, "start_date_results": start_date_results,
+            "parameter_neighbor_labels": neighbors,
             "independent_information": independence,
             "continuous_outer_metrics": {name: asdict(path_metrics(pd.concat(frames), base))
                                           for name, frames in paths.items()},

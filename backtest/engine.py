@@ -12,6 +12,7 @@ from config.settings import Config
 from data.calendar import NyseCalendar
 from data.models import CorporateAction
 from execution.accounting import ACCOUNTING_MODEL_VERSION
+from execution.budget import ExecutionBlocked
 from risk.controls import PortfolioRiskMonitor, RiskStatus, evaluate_account_risk
 
 
@@ -92,6 +93,28 @@ class Backtester:
             self.config.rebalance_frequency,
         )
 
+    def _signal_target(self, date: pd.Timestamp, regime: str) -> dict[str, float]:
+        prices = self.prices.loc[:date]
+        returns = self.returns.loc[:date]
+        features = {name: frame.loc[:date] for name, frame in self.features.items()}
+        if hasattr(self.risk_engine, "build_target_weights"):
+            target = self.risk_engine.build_target_weights(
+                date=date, regime=regime, prices=prices, features=features, returns=returns,
+                raw_close_prices=self.raw_close_prices.loc[:date],
+                median_dollar_volume=(None if self.median_dollar_volume is None
+                                      else self.median_dollar_volume.loc[:date]),
+                strategy=self.strategy)
+        else:
+            # Third-party injected simulators retain their explicit risk policy;
+            # the production RiskEngine always uses the common constructor.
+            target = self.strategy.target_weights(date, regime, prices, features)
+            target = self.risk_engine.scale_to_target_vol(date, target, returns)
+            target = self.risk_engine.enforce_weight_limits(target)
+        ok, reason = self.risk_engine.pre_trade_check(target)
+        if not ok:
+            raise ValueError(f"Pre-trade risk check failed on {date.date()}: {reason}")
+        return target
+
     def _pending_execution_risk_reason(
         self,
         *,
@@ -155,8 +178,6 @@ class Backtester:
         warmup = 252
         if len(self.prices) <= warmup:
             raise ValueError("Not enough data after 252-session warmup. Extend start_date earlier.")
-        cash_close = self.raw_close_prices.get(self.config.cash_asset)
-        cash_open = self.execution_prices.get(self.config.cash_asset)
         explicit_start = self.trade_start
         if explicit_start is None and self.initial_state is not None:
             explicit_start = self.calendar.next_session(self.initial_state.last_session)
@@ -167,13 +188,10 @@ class Backtester:
             if start_position < warmup:
                 raise ValueError("trade_start requires 252 sessions of feature warmup.")
         else:
-            if cash_close is None or cash_open is None:
-                raise ValueError(f"Backtest cannot start before {self.config.cash_asset} has Close and Open prices.")
-            cash_tradable = (pd.to_numeric(cash_close, errors="coerce").gt(0.)
-                             & pd.to_numeric(cash_open, errors="coerce").gt(0.))
-            eligible_starts = self.prices.index[(self.prices.index >= self.prices.index[warmup]) & cash_tradable]
+            eligible_starts = self.prices.index[(self.prices.index >= self.prices.index[warmup])
+                                               & (self.prices.index >= pd.Timestamp(self.config.start_date))]
             if eligible_starts.empty:
-                raise ValueError(f"No backtest session satisfies both 252-session warmup and {self.config.cash_asset} tradability.")
+                raise ValueError("No backtest session satisfies the requested start and feature warmup.")
             start_position = self.prices.index.get_loc(eligible_starts[0])
         rebalance_dates = set(self._get_rebalance_dates())
         previous_session = self.prices.index[start_position - 1]
@@ -217,6 +235,19 @@ class Backtester:
         window_initial_nav = previous_equity
         history: list[dict[str, object]] = []
         signal_history: list[dict[str, object]] = []
+        if (self.initial_state is None and self.config.rebalance_frequency == "M"
+                and previous_session in rebalance_dates):
+            initial_regime = self.regime_detector.classify(previous_session,
+                self.prices.loc[:previous_session],
+                {name: frame.loc[:previous_session] for name, frame in self.features.items()})
+            pending_target = self._signal_target(previous_session, initial_regime)
+            pending_signal_date = pd.Timestamp(previous_session)
+            pending_regime = initial_regime
+            pending_execution_config = deepcopy(self.config)
+            signal_history.append({"signal_date": pending_signal_date,
+                "intended_execution_date": dates[0], "regime": initial_regime,
+                "weights": dict(pending_target), "research_reentry": False,
+                "initialization": "LEGAL_PREVIOUS_SESSION_SIGNAL"})
         actions_by_session: dict[pd.Timestamp, list[CorporateAction]] = {}
         for raw_action in self.corporate_actions:
             action = raw_action.normalized()
@@ -238,6 +269,10 @@ class Backtester:
         for date in dates:
             ledger.settle(date)
             ledger.apply_corporate_actions(actions_by_session.get(date, ()), date)
+            open_nav = ledger.mark(self.execution_prices.loc[date])
+            _, open_drawdown, open_events = risk_monitor.evaluate(
+                nav=open_nav, daily_return=open_nav / previous_equity - 1.0,
+                weights=ledger.weights(self.execution_prices.loc[date]), is_official_close=False)
             execution = {
                 "turnover": 0.0,
                 "est_trading_cost": 0.0,
@@ -260,24 +295,25 @@ class Backtester:
                     risk_monitor=risk_monitor,
                 )
                 if execution_skip_reason is None:
-                    execution = ledger.rebalance(
-                        signal_date=pending_signal_date,
-                        execution_date=date,
-                        target_weights=pending_target,
-                        prices=self.execution_prices.loc[date],
-                        median_dollar_volume=(
-                            None
-                            if self.median_dollar_volume is None
-                            else self.median_dollar_volume.loc[pending_signal_date]
-                        ),
-                        risk_off=pending_regime == "risk_off",
-                    )
+                    try:
+                        execution = ledger.rebalance(
+                            signal_date=pending_signal_date,
+                            execution_date=date,
+                            target_weights=pending_target,
+                            prices=self.execution_prices.loc[date],
+                            median_dollar_volume=(
+                                None if self.median_dollar_volume is None
+                                else self.median_dollar_volume.loc[pending_signal_date]),
+                            risk_off=pending_regime == "risk_off")
+                    except ExecutionBlocked as exc:
+                        execution_skip_reason = f"EXECUTION_BLOCKED:{exc}"
                 pending_target = None
                 pending_signal_date = None
                 pending_regime = None
                 pending_execution_config = None
                 ledger.config = self.config
 
+            ledger.apply_corporate_actions((), date, phase="CLOSE")
             equity = ledger.mark(self.raw_close_prices.loc[date])
             gross_return = (
                 (equity + float(execution["cost_dollars"])) / previous_equity - 1.0
@@ -296,10 +332,11 @@ class Backtester:
                 nav=equity,
                 daily_return=daily_return,
                 weights=current_weights,
+                is_official_close=True,
             )
 
             stop_triggered = any(
-                event.code == "PORTFOLIO_DRAWDOWN_STOP" for event in events
+                event.code == "PORTFOLIO_DRAWDOWN_STOP" for event in [*open_events, *events]
             )
             research_reentry = False
             if stop_triggered:
@@ -332,23 +369,11 @@ class Backtester:
                 pass
             elif date in rebalance_dates and risk_status not in {
                 RiskStatus.DRAWDOWN_HALTED,
-                RiskStatus.DRIFT_REVIEW,
             }:
                 # A daily halt expires at this session's close. Signals prepared
                 # here execute on the next session and must not be discarded for
                 # an entire month because this session crossed the daily limit.
-                target = self.strategy.target_weights(
-                    date, regime, price_history, feature_history
-                )
-                target = self.risk_engine.scale_to_target_vol(
-                    date, target, return_history
-                )
-                target = self.risk_engine.enforce_weight_limits(target)
-                ok, reason = self.risk_engine.pre_trade_check(target)
-                if not ok:
-                    raise ValueError(
-                        f"Pre-trade risk check failed on {date.date()}: {reason}"
-                    )
+                target = self._signal_target(date, regime)
                 pending_target = target
                 pending_signal_date = pd.Timestamp(date)
                 pending_regime = regime
@@ -366,6 +391,8 @@ class Backtester:
             snapshot: dict[str, object] = {
                 "date": date,
                 "previous_nav": previous_equity,
+                "open_nav": open_nav,
+                "open_drawdown": open_drawdown,
                 "equity": equity,
                 "gross_return": gross_return,
                 "daily_return": daily_return,

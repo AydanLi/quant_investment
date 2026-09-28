@@ -18,7 +18,7 @@ from sqlalchemy import create_engine
 
 from data.models import DATA_QUALITY_MODEL_VERSION, DataQualityReport
 from data.calendar import NyseCalendar
-from research.runtime import FrozenRuntimeManifest, assert_code_identity
+from storage.repositories.governance import GovernanceRepository
 
 
 def build_readiness_report(database: Path) -> dict[str, object]:
@@ -72,20 +72,32 @@ def build_readiness_report(database: Path) -> dict[str, object]:
             blockers.append("APPROVED_UNIVERSE_REQUIRED")
         if not any(row["status"] == "approved" and row["historical_universe_integrity"] for row in universes):
             blockers.append("HISTORICAL_UNIVERSE_EVIDENCE_REQUIRED")
+        policies = (connection.execute("SELECT policy_version,research_family,status FROM research_policies").fetchall()
+                    if "research_policies" in tables else [])
+        facts["research_policies"] = [dict(row) for row in policies]
+        if not any(row["status"] == "approved" for row in policies):
+            blockers.append("APPROVED_RESEARCH_POLICY_REQUIRED")
+        facts["payment_evidence_count"] = (connection.execute("SELECT COUNT(*) FROM payment_evidence").fetchone()[0]
+                                            if "payment_evidence" in tables else 0)
+        if not facts["payment_evidence_count"]:
+            blockers.append("VERIFIED_PAYMENT_EVIDENCE_REQUIRED")
+        facts["payment_evidence_interpretation"] = "Record count is not payment coverage; replay must confirm all held entitlements."
         strategies = (connection.execute("SELECT * FROM strategy_versions WHERE status='frozen'").fetchall()
                       if "strategy_versions" in tables else [])
         verified = []
-        for strategy in strategies:
-            record = dict(strategy)
-            if not str(record.get("approved_by") or "").strip() or not record.get("approved_at"):
-                continue
+        facts["frozen_verification_errors"] = {}
+        if facts["schema_revision"] == head:
+            runtime_engine = create_engine("sqlite://", creator=lambda: sqlite3.connect(database.as_uri() + "?mode=ro", uri=True))
             try:
-                manifest = FrozenRuntimeManifest.from_dict(json.loads(record.get("runtime_manifest_json") or "{}"))
-                assert_code_identity(manifest.code_identity)
-                if manifest.runtime_hash == record.get("runtime_hash"):
-                    verified.append(record["version"])
-            except (TypeError, ValueError):
-                continue
+                governance = GovernanceRepository(engine=runtime_engine)
+                for strategy in strategies:
+                    try:
+                        governance.load_frozen_runtime(strategy["version"])
+                        verified.append(strategy["version"])
+                    except (KeyError, TypeError, ValueError) as exc:
+                        facts["frozen_verification_errors"][strategy["version"]] = str(exc)
+            finally:
+                runtime_engine.dispose()
         facts["verified_frozen_versions"] = verified
         if not verified:
             blockers.append("NEW_RESEARCH_AND_FROZEN_RUNTIME_REQUIRED")

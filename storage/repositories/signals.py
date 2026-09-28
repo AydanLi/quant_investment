@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timezone
+from math import isfinite
 from typing import Any, Mapping
 
 import pandas as pd
@@ -16,6 +17,7 @@ from storage.schema import (
     dataset_snapshots,
     order_intents,
     paper_cycles,
+    paper_accounts,
     signal_decisions,
     signals,
     strategy_versions,
@@ -25,7 +27,7 @@ from storage.schema import (
 
 def _utc_naive(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value
+        raise ValueError("Event timestamps must be timezone-aware.")
     return value.astimezone(timezone.utc).replace(tzinfo=None)
 
 
@@ -93,7 +95,7 @@ class SignalRepository(BaseRepository):
             raise ValueError("ACTIONABLE data_as_of must equal signal_session.")
         generated_et = generated.tz_convert(NEW_YORK)
         window_start = pd.Timestamp(
-            datetime.combine(signal_session.date(), time(20, 30), tzinfo=NEW_YORK)
+            datetime.combine(signal_session.date(), time.fromisoformat(decision.signal_cutoff_time_et), tzinfo=NEW_YORK)
         )
         window_end = pd.Timestamp(decision.approval_deadline)
         if not window_start <= generated_et < window_end:
@@ -208,6 +210,12 @@ class SignalRepository(BaseRepository):
             raise ValueError(
                 "SignalDecision requires an actionable current dataset snapshot."
             )
+        # A strategy may have been researched on corrected historical evidence,
+        # but the snapshot producing its executable signal must be contemporaneous.
+        for ticker_metadata in (current_snapshot["source_metadata_json"] or {}).get("primary", {}).values():
+            restatement = (ticker_metadata or {}).get("research_restatement", {})
+            if restatement.get("use_scope") == "research_only" or restatement.get("role") == "RESTATED_RESEARCH":
+                raise ValueError("RESTATED_RESEARCH data is research-only and cannot publish an executable signal.")
         if decision is not None:
             self._validate_current_snapshot(current_snapshot, decision)
 
@@ -229,6 +237,33 @@ class SignalRepository(BaseRepository):
         if decision is not None:
             if not decision.actionable:
                 raise ValueError("Only ACTIONABLE decisions may enter local paper.")
+            if (not decision.account_ref or decision.account_version is None
+                    or decision.account_captured_at is None or decision.account_nav is None
+                    or not isfinite(decision.account_nav) or decision.account_nav <= 0):
+                raise ValueError("ACTIONABLE decisions require a real account snapshot identity.")
+            account = conn.execute(select(paper_accounts).where(
+                paper_accounts.c.environment == "PAPER",
+                paper_accounts.c.account_ref == decision.account_ref,
+                paper_accounts.c.strategy_version == strategy_version,
+            )).mappings().one_or_none()
+            if account is None:
+                raise ValueError("Signal account is not initialized for this strategy.")
+            # Publication binds the account it described. Execution performs a
+            # fresh budget/holdings check and may legitimately have newer marks.
+            if decision.decision_id is None and (
+                account["version"] != decision.account_version
+                or abs(float(account["nav"]) - decision.account_nav) > 1e-6
+            ):
+                raise ValueError("Signal account snapshot is stale or inconsistent.")
+            if decision.decision_id is not None:
+                latest = conn.scalar(select(signal_decisions.c.id).where(
+                    signal_decisions.c.environment == "PAPER",
+                    signal_decisions.c.strategy_version == decision.strategy_version,
+                    signal_decisions.c.signal_session == decision.signal_session,
+                    signal_decisions.c.account_ref == decision.account_ref,
+                ).order_by(signal_decisions.c.revision.desc()).limit(1))
+                if latest != decision.decision_id:
+                    raise ValueError("A superseded signal decision cannot execute.")
             self._validate_actionable_timing(decision)
 
     def assert_local_sim_ready(
@@ -291,13 +326,14 @@ class SignalRepository(BaseRepository):
             raise ValueError("An executable SignalDecision requires a dataset snapshot.")
         generated_at = pd.Timestamp(decision.generated_at)
         if generated_at.tzinfo is None:
-            generated_at = generated_at.tz_localize("UTC")
+            raise ValueError("Signal generation time must be timezone-aware.")
         else:
             generated_at = generated_at.tz_convert("UTC")
         identity = and_(
             signal_decisions.c.environment == environment,
             signal_decisions.c.strategy_version == decision.strategy_version,
             signal_decisions.c.signal_session == decision.signal_session,
+            signal_decisions.c.account_ref == decision.account_ref,
         )
         with self.engine.begin() as conn:
             if decision.actionable:
@@ -307,14 +343,26 @@ class SignalRepository(BaseRepository):
                     dataset_snapshot_id=decision.dataset_snapshot_id, decision=decision,
                 )
             existing = conn.execute(
-                select(signal_decisions).where(identity)
+                select(signal_decisions).where(identity).order_by(signal_decisions.c.revision.desc()).limit(1)
             ).mappings().one_or_none()
             if existing is not None:
-                if existing["decision_key"] != decision.decision_key:
+                if existing["decision_key"] == decision.decision_key:
+                    return decision.with_id(int(existing["id"]))
+                if (decision.supersedes_decision_id != existing["id"]
+                        or decision.revision != int(existing["revision"]) + 1):
                     raise ValueError(
-                        "SignalDecision is immutable for an environment, strategy, and signal session."
+                        "SignalDecision is immutable; publish an explicit successor revision."
                     )
-                return decision.with_id(int(existing["id"]))
+                earlier_ids = select(signal_decisions.c.id).where(identity)
+                orders = conn.execute(select(order_intents.c.status, order_intents.c.filled_quantity).where(
+                    order_intents.c.signal_decision_id.in_(earlier_ids)
+                )).mappings().all()
+                if any(float(order["filled_quantity"]) > 0 for order in orders):
+                    raise ValueError("A successor cannot re-execute a session with actual fills.")
+                if any(order["status"] in {"DRAFT", "APPROVED", "SUBMITTED", "PARTIAL"} for order in orders):
+                    raise ValueError("Cancel unfinished orders before publishing a successor revision.")
+            elif decision.revision != 0 or decision.supersedes_decision_id is not None:
+                raise ValueError("The first signal revision must be zero with no predecessor.")
             inserted = conn.execute(
                 signal_decisions.insert().values(
                     decision_key=decision.decision_key,
@@ -330,9 +378,23 @@ class SignalRepository(BaseRepository):
                     runtime_hash=decision.runtime_hash,
                     regime=decision.regime,
                     decision_json=decision.immutable_payload(),
+                    account_ref=decision.account_ref,
+                    revision=decision.revision,
+                    supersedes_decision_id=decision.supersedes_decision_id,
                 )
             )
             return decision.with_id(int(inserted.inserted_primary_key[0]))
+
+    def latest_decision(self, *, strategy_version: str, signal_session: str,
+                        account_ref: str | None, environment: str = "PAPER") -> SignalDecision | None:
+        with self.engine.connect() as conn:
+            row = conn.execute(select(signal_decisions).where(
+                signal_decisions.c.environment == environment,
+                signal_decisions.c.strategy_version == strategy_version,
+                signal_decisions.c.signal_session == signal_session,
+                signal_decisions.c.account_ref == account_ref,
+            ).order_by(signal_decisions.c.revision.desc()).limit(1)).mappings().one_or_none()
+        return None if row is None else SignalDecision.from_dict(row["decision_json"]).with_id(row["id"])
 
     def get_decision(self, decision_id: int) -> SignalDecision:
         with self.engine.connect() as conn:
@@ -359,6 +421,8 @@ class SignalRepository(BaseRepository):
             decision=decision,
         )
         now = recorded_at or datetime.now(timezone.utc)
+        if now.tzinfo is None:
+            raise ValueError("Cycle event timestamps must be timezone-aware.")
         now_utc = _as_aware_utc(now)
         deadline = decision.approval_deadline
         generated = pd.Timestamp(decision.generated_at)
@@ -389,6 +453,7 @@ class SignalRepository(BaseRepository):
                 paper_cycles.insert().values(
                     environment="PAPER",
                     strategy_version=decision.strategy_version,
+                    account_ref=decision.account_ref,
                     signal_decision_id=decision_id,
                     signal_session=decision.signal_session,
                     execution_session=decision.next_rebalance_session,

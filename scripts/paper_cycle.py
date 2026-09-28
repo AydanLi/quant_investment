@@ -33,6 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     init = sub.add_parser("init-account")
     init.add_argument("--cash", type=float, default=10_000.0)
+    init.add_argument("--observation-mode", choices=("HISTORICAL_REPLAY", "PROSPECTIVE"), default="HISTORICAL_REPLAY")
 
     save = sub.add_parser("save-decision")
     save.add_argument("--decision", required=True)
@@ -85,7 +86,35 @@ def build_parser() -> argparse.ArgumentParser:
     recovery.add_argument("--authorized-by", required=True)
     recovery.add_argument("--note", required=True)
     recovery.add_argument("--at", required=True, type=_datetime)
-    recovery.add_argument("--clear-reason", action="append", choices=("DRAWDOWN_HALTED", "DAILY_LOSS_HALTED"))
+    recovery.add_argument("--clear-reason", action="append", choices=("DRAWDOWN_HALTED", "DAILY_LOSS_HALTED", "RECONCILIATION_HALTED"))
+
+    for command in ("cancel-batch", "expire-batch", "reconcile-account"):
+        operation = sub.add_parser(command)
+        identity = operation.add_mutually_exclusive_group(required=True)
+        identity.add_argument("--decision-id", type=int)
+        identity.add_argument("--liquidation-batch-id", type=int)
+        operation.add_argument("--at", required=True, type=_datetime)
+        if command == "cancel-batch":
+            operation.add_argument("--requested-by", required=True)
+            operation.add_argument("--reason", required=True)
+        if command == "reconcile-account":
+            operation.add_argument("--prices", required=True)
+            operation.add_argument("--snapshot-id", required=True, type=int)
+
+    for command in ("approve-account-liquidation", "redraft-account-liquidation", "replay-account-liquidation"):
+        operation = sub.add_parser(command)
+        operation.add_argument("--liquidation-batch-id", required=True, type=int)
+        operation.add_argument("--at", required=True, type=_datetime)
+        if command == "approve-account-liquidation":
+            operation.add_argument("--approved-by", required=True)
+        elif command == "redraft-account-liquidation":
+            operation.add_argument("--prices", required=True)
+            operation.add_argument("--requested-by", required=True)
+            operation.add_argument("--reason", required=True)
+            operation.add_argument("--snapshot-id", type=int, help="Known snapshot supplying 60 completed ADV sessions")
+        else:
+            operation.add_argument("--opens", required=True)
+            operation.add_argument("--snapshot-id", required=True, type=int)
 
     settle = sub.add_parser("settle")
     settle.add_argument("--session", required=True)
@@ -126,8 +155,24 @@ def main() -> None:
     )
     if args.command == "init-account":
         result = cycle.initialize_account(
-            strategy_version=args.strategy_version, initial_cash=args.cash
+            strategy_version=args.strategy_version, initial_cash=args.cash, observation_mode=args.observation_mode,
         )
+    elif args.command == "cancel-batch":
+        result = cycle.cancel_batch(decision_id=args.decision_id, liquidation_batch_id=args.liquidation_batch_id,
+            requested_by=args.requested_by, reason=args.reason, at=args.at)
+    elif args.command == "expire-batch":
+        result = cycle.expire_batch(decision_id=args.decision_id, liquidation_batch_id=args.liquidation_batch_id, at=args.at)
+    elif args.command == "reconcile-account":
+        result = cycle.reconcile_account_state(decision_id=args.decision_id, liquidation_batch_id=args.liquidation_batch_id,
+            prices=_json_file(args.prices), source_snapshot_id=args.snapshot_id, at=args.at)
+    elif args.command == "approve-account-liquidation":
+        result = cycle.approve_account_liquidation(args.liquidation_batch_id, approved_by=args.approved_by, approved_at=args.at)
+    elif args.command == "redraft-account-liquidation":
+        result = cycle.redraft_account_liquidation(args.liquidation_batch_id, reference_prices=_json_file(args.prices),
+            requested_by=args.requested_by, reason=args.reason, requested_at=args.at, source_snapshot_id=args.snapshot_id)
+    elif args.command == "replay-account-liquidation":
+        result = cycle.materialize_account_liquidation(args.liquidation_batch_id, open_prices=_json_file(args.opens),
+            published_at=args.at, source_snapshot_id=args.snapshot_id)
     elif args.command == "save-decision":
         result = cycle.persist_decision(
             SignalDecision.from_dict(_json_file(args.decision)),

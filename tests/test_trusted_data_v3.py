@@ -607,7 +607,7 @@ def test_dataset_snapshot_payload_is_immutable_and_reconstructable(payment_date,
     assert set(sources) == {"primary", "secondary"}
     assert sources["secondary"].bars["SPY"].loc["2024-01-03", "Close"] == 101.0
     assert sources["secondary"].actions[0].source == "check"
-    assert sources["secondary"].metadata["SPY"]["price_split_basis"] == "unknown"
+    assert sources["secondary"].metadata["SPY"] == {"source": "check"}
     assert dataset_content_hash(
         restored.bars, restored.actions, source=restored.source
     ) == content_hash

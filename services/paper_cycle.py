@@ -14,6 +14,7 @@ from data.calendar import NyseCalendar
 from execution.adapters import InMemoryPaperBroker
 from execution.models import (
     AccountSnapshot,
+    BrokerPosition,
     BrokerEnvironment,
     ExecutionFill,
     OrderIntent,
@@ -22,9 +23,9 @@ from execution.models import (
     Side,
 )
 from execution.oms import OrderManagementSystem, reconcile_account
-from execution.budget import price_order
+from execution.budget import price_order, ExecutionBlocked
 from execution.validation import finite_number
-from execution.pretrade import PreTradeVerification
+from execution.pretrade import PreTradeVerification, verify_replay_pre_open
 from services.models import PaperCycleStatus, SignalDecision, StoredSignalDecision
 from services.pushover import send_pushover
 from storage.repositories.execution import ExecutionRepository
@@ -38,8 +39,8 @@ NEW_YORK = ZoneInfo("America/New_York")
 
 
 def _aware(value: datetime) -> datetime:
-    if value.tzinfo is None:
-        return value.replace(tzinfo=NEW_YORK)
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("Paper execution timestamp must include a UTC offset.")
     return value
 
 
@@ -115,10 +116,17 @@ class PaperCycle:
         return "DRAWDOWN_HALTED" in reasons and "RECONCILIATION_HALTED" not in reasons
 
     def _assert_runtime(self, decision: SignalDecision) -> None:
+        if decision.account_ref != self.account_ref:
+            raise ValueError("Signal decision belongs to a different paper account.")
         manifest = GovernanceRepository(engine=self.execution.engine).load_frozen_runtime(decision.strategy_version)
         assert_runtime_matches(self.config, manifest)
         if decision.runtime_hash != manifest.runtime_hash:
             raise ValueError("Decision runtime identity does not match the frozen execution policy.")
+        # A current execution snapshot cannot replace the signal's information set.
+        self.execution.verify_known_snapshot(
+            decision.dataset_snapshot_id,
+            known_at=datetime.fromisoformat(decision.generated_at),
+        )
 
     def _preflight_open(self, stored, intents, account, prices, at, *, source_snapshot_id, order_type="REPLAY_OPEN"):
         """Validate the remaining basket before any simulated order is submitted."""
@@ -131,14 +139,21 @@ class PaperCycle:
                 raise ValueError("Every remaining replay order must be approved and executable.")
             if intent.ticker not in prices:
                 raise ValueError(f"Missing open for order {intent.ticker}.")
-            planned = price_order(self.config, ticker=intent.ticker, side=intent.side.value,
-                                  quantity=intent.remaining_quantity, reference_price=prices[intent.ticker],
-                                  risk_off=stored.decision.regime == "risk_off",
-                                  impact_bps=intent.estimated_impact_bps)
+            try:
+                planned = price_order(self.config, ticker=intent.ticker, side=intent.side.value,
+                                      quantity=intent.remaining_quantity, reference_price=prices[intent.ticker],
+                                      risk_off=stored.decision.regime == "risk_off",
+                                      adv=intent.quantity * intent.limit_price / intent.adv_fraction if intent.adv_fraction > 0 else 0)
+            except ExecutionBlocked:
+                self.execution.terminate_batch(self.account_ref, target="MISSED", reason="OPEN_LIQUIDITY_BLOCKED",
+                    actor="execution_policy", at=at, paper_cycle_id=stored.paper_cycle_id)
+                raise
             cash += planned.signed_cash_flow
             if cash < -1e-6:
                 self._record_incident(stored, code="OPEN_BUDGET_EXCEEDED", severity="HIGH",
                                       details={"ticker": intent.ticker, "cash_shortfall": -cash})
+                self.execution.terminate_batch(self.account_ref, target="MISSED", reason="OPEN_BUDGET_EXCEEDED",
+                    actor="execution_policy", at=at, paper_cycle_id=stored.paper_cycle_id)
                 raise ValueError("Open replay basket exceeds available cash; no new fills were applied.")
             fills[intent.client_order_id] = planned
         self.execution.freeze_replay_inputs(stored.paper_cycle_id, account=account,
@@ -151,6 +166,7 @@ class PaperCycle:
         strategy_version: str,
         initial_cash: float | None = None,
         at: datetime | None = None,
+        observation_mode: str = "HISTORICAL_REPLAY",
     ) -> AccountSnapshot:
         governance = GovernanceRepository(engine=self.execution.engine)
         manifest = governance.load_frozen_runtime(strategy_version)
@@ -169,33 +185,39 @@ class PaperCycle:
         )
         governance.start_validation_run(
             strategy_version, account_ref=self.account_ref,
-            environment="PAPER", execution_model="REPLAY_OPEN",
+            environment="PAPER", execution_model="REPLAY_OPEN", observation_mode=observation_mode,
         )
         return account
 
     def process_actions(self, *, session: str, at: datetime, source_snapshot_id: int,
-                        require_current_coverage: bool = True) -> AccountSnapshot:
+                        require_current_coverage: bool = True, phase: str = "OPEN") -> AccountSnapshot:
         if require_current_coverage:
             self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
                 tickers=self.execution.get_account(self.account_ref).positions)
+        else:
+            self.execution.verify_known_snapshot(source_snapshot_id, known_at=at)
         payload = TrustedMarketDataRepository(engine=self.execution.engine).load_snapshot(source_snapshot_id)
         return self.execution.process_corporate_actions(
             self.account_ref, actions=payload.actions, session=session, at=at,
             source_snapshot_id=source_snapshot_id,
+            phase=phase,
         )
 
     def record_close(self, *, session: str, prices: Mapping[str, float], at: datetime,
                      source_snapshot_id: int | None = None) -> int:
+        now = _aware(at)
         prices = {ticker: finite_number(value, f"{ticker} close", positive=True) for ticker, value in prices.items()}
-        account = self.execution.get_account(self.account_ref)
-        if account.positions:
-            self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
-                tickers=account.positions, closes=prices, known_at=at)
         if source_snapshot_id is not None:
-            self.process_actions(session=session, at=at, source_snapshot_id=source_snapshot_id)
-        self.value_account(prices=prices, valuation_session=session, at=at)
-        return self.execution.record_session_close(self.account_ref, session=session, prices=prices,
-            recorded_at=at, source_snapshot_id=source_snapshot_id)
+            self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
+                tickers=self.execution.get_account(self.account_ref).positions, closes=prices, known_at=now)
+        payload = (TrustedMarketDataRepository(engine=self.execution.engine).load_snapshot(source_snapshot_id)
+                   if source_snapshot_id is not None else None)
+        with self.execution.engine.begin() as conn:
+            if payload is not None:
+                self.execution.process_corporate_actions(self.account_ref, actions=payload.actions,
+                    session=session, at=now, source_snapshot_id=source_snapshot_id, phase="CLOSE", connection=conn)
+            return self.execution.record_session_close(self.account_ref, session=session, prices=prices,
+                recorded_at=now, source_snapshot_id=source_snapshot_id, config=self.config, connection=conn)
 
     def persist_decision(
         self,
@@ -222,7 +244,6 @@ class PaperCycle:
                 severity="HIGH",
                 details={"reason": stored.missed_reason or "DECISION_AFTER_0925_ET"},
             )
-            self.flush_notifications()
         if cycle_id != stored.paper_cycle_id:  # pragma: no cover - schema invariant
             raise RuntimeError("Paper-cycle identity changed during persistence.")
         return stored
@@ -252,16 +273,18 @@ class PaperCycle:
 
     def flush_notifications(self) -> Mapping[int, str]:
         outcomes: dict[int, str] = {}
-        for incident in self.execution.pending_notifications():
+        from uuid import uuid4
+        token = uuid4().hex
+        for incident in self.execution.claim_notifications(claim_token=token):
             title = f"Quant Research [{incident.severity}]"
             message = f"{incident.code} | account={incident.account_ref or '-'}"
             try:
                 request_id = self.notifier(message, title)
             except Exception as exc:  # network/credentials must not erase the incident
-                self.execution.mark_notification_failed(incident.incident_id, str(exc))
+                self.execution.mark_notification_failed(incident.incident_id, str(exc), claim_token=token)
                 outcomes[incident.incident_id] = "FAILED"
             else:
-                self.execution.mark_notification_sent(incident.incident_id, request_id)
+                self.execution.mark_notification_sent(incident.incident_id, request_id, claim_token=token)
                 outcomes[incident.incident_id] = "SENT"
         return outcomes
 
@@ -280,180 +303,30 @@ class PaperCycle:
             severity="HIGH",
             details={"reason": reason, "deadline": stored.approval_deadline.isoformat()},
         )
-        self.flush_notifications()
 
-    def _create_liquidation_drafts(
-        self,
-        stored: StoredSignalDecision,
-        *,
-        account: AccountSnapshot,
-        prices: Mapping[str, float],
-        at: datetime,
-        replace_terminal: bool = False,
-    ) -> tuple[str, ...]:
-        existing = tuple(
-            intent
-            for intent in self.execution.list_intents(
-                paper_cycle_id=stored.paper_cycle_id
-            )
-            if intent.order_type == "REPLAY_OPEN_LIQUIDATION"
-        )
-        active = tuple(
-            intent
-            for intent in existing
-            if intent.state
-            in {
-                OrderState.DRAFT,
-                OrderState.APPROVED,
-                OrderState.SUBMITTED,
-                OrderState.PARTIAL,
-            }
-        )
-        if active:
-            return tuple(intent.client_order_id for intent in active)
-        if existing and not replace_terminal:
-            return tuple(intent.client_order_id for intent in existing)
-        next_session = str(
-            self.calendar.next_session(pd.Timestamp(at.astimezone(NEW_YORK).date())).date()
-        )
-        created: list[str] = []
-        account_before = _account_payload(account)
-        for ticker, position in sorted(account.positions.items()):
-            if position.quantity <= 1e-8:
-                continue
-            if ticker not in prices or float(prices[ticker]) <= 0.0:
-                raise ValueError(f"Missing liquidation reference price for {ticker}.")
-            client_id = sha256(
-                f"LIQUIDATE|{stored.paper_cycle_id}|{next_session}|{ticker}".encode("utf-8")
-            ).hexdigest()
-            quote = Quote(ticker, float(prices[ticker]), float(prices[ticker]), at)
-            intent = OrderIntent(
-                client_order_id=client_id,
-                environment=BrokerEnvironment.PAPER,
-                strategy_version=stored.decision.strategy_version,
-                signal_session=stored.decision.signal_session,
-                ticker=ticker,
-                side=Side.SELL,
-                quantity=position.quantity,
-                limit_price=float(prices[ticker]),
-                arrival_quote=quote,
-                adv_fraction=0.0,
-                estimated_impact_bps=0.0,
-                signal_decision_id=stored.decision.decision_id,
-                paper_cycle_id=stored.paper_cycle_id,
-                order_type="REPLAY_OPEN_LIQUIDATION",
-                execution_session=next_session,
-                account_before=account_before,
-                created_at=at.astimezone(timezone.utc),
-                notes=["RISK_LIQUIDATION_DRAFT", "REQUIRES_NEW_HUMAN_APPROVAL"],
-            )
-            self.execution.save_intent(intent)
-            created.append(client_id)
-        return tuple(created)
+    def _create_liquidation_drafts(self, stored, *, account, prices, at, replace_terminal=False, source_snapshot_id=None):
+        batch_id = self.execution.ensure_account_liquidation(self.account_ref, prices=prices,
+            at=_aware(at), config=self.config, source_snapshot_id=source_snapshot_id)
+        return tuple(order.client_order_id for order in self.execution.list_intents(liquidation_batch_id=batch_id)) if batch_id else ()
 
-    def redraft_liquidation(
-        self,
-        decision_id: int,
-        *,
-        reference_prices: Mapping[str, float],
-        requested_by: str,
-        reason: str,
-        requested_at: datetime,
-    ) -> tuple[str, ...]:
-        """Explicitly replace terminal missed/canceled liquidation drafts."""
-        stored = self.signals.get_stored_decision(decision_id)
-        if stored.cycle_status != PaperCycleStatus.HALTED:
-            raise ValueError("Risk liquidation redraft requires a HALTED paper cycle.")
-        operator = requested_by.strip()
-        explanation = reason.strip()
-        if not operator or not explanation:
-            raise ValueError("Liquidation redraft requires an operator and explanation.")
+    def redraft_liquidation(self, decision_id: int, *, reference_prices, requested_by, reason, requested_at):
+        batches = self.execution.list_liquidation_batches(self.account_ref)
+        if not batches:
+            raise ValueError("No account liquidation batch exists.")
+        return self.redraft_account_liquidation(int(batches[-1]["id"]), reference_prices=reference_prices,
+            requested_by=requested_by, reason=reason, requested_at=requested_at)
+
+    def _halt_cycle(self, stored: StoredSignalDecision, *, account: AccountSnapshot,
+                    prices: Mapping[str, float], at: datetime, source_snapshot_id: int | None = None) -> PaperCycleResult:
+        with self.execution.engine.begin() as conn:
+            self.execution.terminate_batch(self.account_ref, target="HALTED", reason="INDEPENDENT_ACCOUNT_RISK_LOCK",
+                at=_aware(at), actor="risk_policy", paper_cycle_id=stored.paper_cycle_id, connection=conn)
+            self.execution.ensure_account_liquidation(self.account_ref, prices=prices,
+                at=at, config=self.config, source_snapshot_id=source_snapshot_id, connection=conn)
         account = self.execution.get_account(self.account_ref)
-        if not self._liquidation_allowed(account):
-            raise ValueError("Only DRAWDOWN_HALTED may redraft liquidation orders.")
-        existing = tuple(
-            intent
-            for intent in self.execution.list_intents(
-                paper_cycle_id=stored.paper_cycle_id
-            )
-            if intent.order_type == "REPLAY_OPEN_LIQUIDATION"
-        )
-        active = tuple(
-            intent
-            for intent in existing
-            if intent.state
-            in {
-                OrderState.DRAFT,
-                OrderState.APPROVED,
-                OrderState.SUBMITTED,
-                OrderState.PARTIAL,
-            }
-        )
-        if active:
-            return tuple(intent.client_order_id for intent in active)
-        if not existing or any(
-            intent.state == OrderState.FILLED for intent in existing
-        ):
-            raise ValueError("No terminal missed/canceled liquidation is eligible for redraft.")
-        now = _aware(requested_at)
-        self._record_incident(
-            stored,
-            code="PAPER_LIQUIDATION_REDRAFTED",
-            severity="CRITICAL",
-            details={
-                "requested_by": operator,
-                "reason": explanation,
-                "replaced_order_ids": [
-                    intent.client_order_id for intent in existing
-                ],
-            },
-        )
-        created = self._create_liquidation_drafts(
-            stored,
-            account=account,
-            prices=reference_prices,
-            at=now,
-            replace_terminal=True,
-        )
-        self.flush_notifications()
-        return created
-
-    def _halt_cycle(
-        self,
-        stored: StoredSignalDecision,
-        *,
-        account: AccountSnapshot,
-        prices: Mapping[str, float],
-        at: datetime,
-    ) -> PaperCycleResult:
-        self.execution.cancel_cycle_orders(stored.paper_cycle_id)
-        self.signals.transition_cycle(
-            stored.paper_cycle_id,
-            PaperCycleStatus.HALTED,
-            expected=(
-                PaperCycleStatus.PENDING,
-                PaperCycleStatus.DRAFTED,
-                PaperCycleStatus.APPROVED,
-                PaperCycleStatus.FILLED,
-                PaperCycleStatus.RECONCILED,
-                PaperCycleStatus.COMPLETED,
-                PaperCycleStatus.HALTED,
-            ),
-            at=at,
-        )
-        if self._liquidation_allowed(account):
-            self._create_liquidation_drafts(
-                stored, account=account, prices=prices, at=at
-            )
-        self.flush_notifications()
         intents = self.execution.list_intents(paper_cycle_id=stored.paper_cycle_id)
-        return PaperCycleResult(
-            decision_id=int(stored.decision.decision_id),
-            paper_cycle_id=stored.paper_cycle_id,
-            status=PaperCycleStatus.HALTED,
-            account=account,
-            order_states={item.client_order_id: item.state.value for item in intents},
-        )
+        return PaperCycleResult(int(stored.decision.decision_id), stored.paper_cycle_id, PaperCycleStatus.HALTED,
+            account, {item.client_order_id: item.state.value for item in intents})
 
     def _reconcile_cycle(
         self,
@@ -544,17 +417,17 @@ class PaperCycle:
                 severity="HIGH",
                 details={"error": str(exc)},
             )
-            self.flush_notifications()
             raise
-        if account.risk_state not in {"NORMAL", "WARNING", "DRIFT_REVIEW"}:
+        if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
             self._halt_cycle(stored, account=account, prices=reference_prices, at=now)
-            raise ValueError("Paper account is risk halted.")
+            raise ValueError("Paper account has an independent execution lock.")
         quotes = {
             ticker: Quote(ticker, float(price), float(price), now)
             for ticker, price in reference_prices.items()
             if float(price) > 0.0
         }
-        verification = PreTradeVerification(now, True, ())
+        verification = verify_replay_pre_open(decision=stored.decision, verified_at=now,
+            account=account, reference_prices=reference_prices, synthetic_cash_asset=self.config.synthetic_cash_asset)
         broker = InMemoryPaperBroker(account, quotes)
         oms = OrderManagementSystem(
             self.config, broker, repository=self.execution
@@ -576,307 +449,173 @@ class PaperCycle:
         )
         return tuple(intent.client_order_id for intent in drafts)
 
-    def approve(
-        self,
-        decision_id: int,
-        *,
-        approved_by: str,
-        approved_at: datetime,
-    ) -> tuple[str, ...]:
+    def approve(self, decision_id: int, *, approved_by: str, approved_at: datetime) -> tuple[str, ...]:
         stored = self.signals.get_stored_decision(decision_id)
-        now = _aware(approved_at)
-        if stored.cycle_status == PaperCycleStatus.MISSED:
-            raise ValueError("Paper cycle is MISSED and cannot be approved.")
-        if stored.cycle_status not in {
-            PaperCycleStatus.DRAFTED,
-            PaperCycleStatus.APPROVED,
-        }:
-            raise ValueError("Only a drafted paper cycle may be approved.")
-        intents = self.execution.list_intents(paper_cycle_id=stored.paper_cycle_id)
-        prior_approval = next((item for item in intents if item.approved_at), None)
-        effective_at = prior_approval.approved_at if prior_approval else now
-        effective_by = prior_approval.approved_by if prior_approval else approved_by.strip()
-        if not effective_by:
-            raise ValueError("An identifiable human approver is required.")
-        if effective_at.astimezone(timezone.utc) >= stored.approval_deadline.astimezone(timezone.utc):
-            self._miss(stored, reason="APPROVAL_AFTER_0925_ET", at=now)
-            raise ValueError("REPLAY_OPEN approval deadline is 09:25 ET.")
-        account = self.execution.get_account(self.account_ref)
-        quotes = {item.ticker: item.arrival_quote for item in intents}
-        oms = OrderManagementSystem(
-            self.config,
-            InMemoryPaperBroker(account, quotes),
-            repository=self.execution,
-        )
-        approved: list[str] = []
-        for intent in intents:
-            if intent.state == OrderState.DRAFT:
-                intent = oms.approve(
-                    intent.client_order_id,
-                    approved_by=effective_by,
-                    approved_at=effective_at,
-                )
-            if intent.state == OrderState.APPROVED:
-                approved.append(intent.client_order_id)
-        self.signals.transition_cycle(
-            stored.paper_cycle_id,
-            PaperCycleStatus.APPROVED,
-            expected=(PaperCycleStatus.DRAFTED, PaperCycleStatus.APPROVED),
-            at=effective_at,
-        )
-        return tuple(approved)
-
-    def approve_liquidation(
-        self,
-        decision_id: int,
-        *,
-        approved_by: str,
-        approved_at: datetime,
-    ) -> tuple[str, ...]:
-        """Approve only the persisted drawdown liquidation; the cycle stays halted."""
-        stored = self.signals.get_stored_decision(decision_id)
-        if stored.cycle_status != PaperCycleStatus.HALTED:
-            raise ValueError("Risk liquidation requires a HALTED paper cycle.")
-        account = self.execution.get_account(self.account_ref)
-        if not self._liquidation_allowed(account):
-            raise ValueError("Only DRAWDOWN_HALTED may approve liquidation orders.")
-        operator = approved_by.strip()
-        if not operator:
-            raise ValueError("An identifiable human approver is required.")
-        now = _aware(approved_at)
-        intents = tuple(
-            intent
-            for intent in self.execution.list_intents(
-                paper_cycle_id=stored.paper_cycle_id
-            )
-            if intent.order_type == "REPLAY_OPEN_LIQUIDATION"
-        )
-        if not intents:
-            raise ValueError("No drawdown liquidation draft exists.")
-        if any(intent.side != Side.SELL for intent in intents):
-            raise ValueError("Risk liquidation may contain SELL orders only.")
-        remaining_by_ticker: dict[str, float] = {}
-        for intent in intents:
-            if intent.state != OrderState.FILLED:
-                remaining_by_ticker[intent.ticker] = (
-                    remaining_by_ticker.get(intent.ticker, 0.0)
-                    + intent.remaining_quantity
-                )
-        positions = {
-            ticker: position.quantity
-            for ticker, position in account.positions.items()
-            if position.quantity > 1e-8
-        }
-        if remaining_by_ticker and (
-            set(remaining_by_ticker) != set(positions)
-            or any(
-                abs(remaining_by_ticker[ticker] - positions[ticker]) > 1e-8
-                for ticker in remaining_by_ticker
-            )
-        ):
-            raise ValueError("Liquidation drafts no longer match current holdings.")
-
-        quotes = {intent.ticker: intent.arrival_quote for intent in intents}
-        oms = OrderManagementSystem(
-            self.config,
-            InMemoryPaperBroker(account, quotes),
-            repository=self.execution,
-        )
-        approved: list[str] = []
-        for intent in intents:
-            if intent.execution_session is None:
-                raise ValueError("Liquidation draft has no execution session.")
-            deadline = datetime.combine(
-                datetime.fromisoformat(intent.execution_session).date(),
-                time(9, 25),
-                tzinfo=NEW_YORK,
-            )
-            effective_at = intent.approved_at or now
-            if intent.state == OrderState.DRAFT and effective_at >= deadline:
-                self.execution.transition_intent(
-                    intent.client_order_id,
-                    expected=(OrderState.DRAFT,),
-                    target=OrderState.MISSED,
-                )
-                self._record_incident(
-                    stored,
-                    code="PAPER_LIQUIDATION_APPROVAL_MISSED",
-                    severity="CRITICAL",
-                    details={
-                        "execution_session": intent.execution_session,
-                        "deadline": deadline.isoformat(),
-                    },
-                )
-                self.flush_notifications()
-                raise ValueError("Liquidation approval deadline is 09:25 ET.")
-            if intent.state == OrderState.DRAFT:
-                intent = oms.approve(
-                    intent.client_order_id,
-                    approved_by=operator,
-                    approved_at=effective_at,
-                )
-            if intent.state in {
-                OrderState.APPROVED,
-                OrderState.SUBMITTED,
-                OrderState.PARTIAL,
-                OrderState.FILLED,
-            }:
-                approved.append(intent.client_order_id)
-            else:
-                raise ValueError(
-                    f"Liquidation order is not executable: {intent.state.value}."
-                )
-        return tuple(approved)
-
-    def materialize_liquidation_open(
-        self,
-        decision_id: int,
-        *,
-        open_prices: Mapping[str, float],
-        published_at: datetime,
-        source_snapshot_id: int | None = None,
-    ) -> PaperCycleResult:
-        """Replay an approved drawdown liquidation at its T+1 raw open."""
-        stored = self.signals.get_stored_decision(decision_id)
-        if stored.cycle_status != PaperCycleStatus.HALTED:
-            raise ValueError("Risk liquidation requires a HALTED paper cycle.")
-        account = self.execution.get_account(self.account_ref)
-        if not self._liquidation_allowed(account):
-            raise ValueError("Only DRAWDOWN_HALTED may materialize liquidation.")
-        intents = tuple(
-            intent
-            for intent in self.execution.list_intents(
-                paper_cycle_id=stored.paper_cycle_id
-            )
-            if intent.order_type == "REPLAY_OPEN_LIQUIDATION"
-        )
-        if not intents or any(intent.side != Side.SELL for intent in intents):
-            raise ValueError("A SELL-only drawdown liquidation draft is required.")
-        sessions = {intent.execution_session for intent in intents}
-        if None in sessions or len(sessions) != 1:
-            raise ValueError("Liquidation orders disagree on their execution session.")
-        execution_session = str(next(iter(sessions)))
-        now = _aware(published_at)
-        local = now.astimezone(NEW_YORK)
-        if local.date().isoformat() != execution_session:
-            raise ValueError("Liquidation opens belong to the wrong execution session.")
-        if local.time().replace(tzinfo=None) < time(9, 30):
-            raise ValueError("Liquidation opens cannot be materialized before 09:30 ET.")
-        blocked = [
-            intent.client_order_id
-            for intent in intents
-            if intent.state
-            not in {
-                OrderState.APPROVED,
-                OrderState.SUBMITTED,
-                OrderState.PARTIAL,
-                OrderState.FILLED,
-            }
-        ]
-        if blocked:
-            raise ValueError("Every liquidation order requires timely human approval.")
-        required = {
-            intent.ticker
-            for intent in intents
-            if intent.state != OrderState.FILLED
-        }
-        missing = sorted(required - set(open_prices))
-        invalid = sorted(
-            ticker
-            for ticker in required
-            if ticker in open_prices and float(open_prices[ticker]) <= 0.0
-        )
-        if missing or invalid:
-            raise ValueError(
-                "Missing or invalid liquidation opens: "
-                + ", ".join(sorted(set(missing + invalid)))
-            )
         self._assert_runtime(stored.decision)
-        self.execution.verify_execution_snapshot(source_snapshot_id, session=execution_session,
-            tickers={item.ticker for item in intents}, opens=open_prices)
-        self.execution.verify_frozen_replay_inputs(stored.paper_cycle_id,
-            order_type="REPLAY_OPEN_LIQUIDATION", prices=open_prices, source_snapshot_id=source_snapshot_id)
-        self.process_actions(session=execution_session, at=now, source_snapshot_id=source_snapshot_id)
-        account = self.execution.settle_due(
-            self.account_ref, session=execution_session, settled_at=now
-        )
-        account, _trigger, _trigger_value, _incident_id = self.execution.mark_account(
-            self.account_ref,
-            prices=open_prices,
-            valuation_session=execution_session,
-            at=now,
-            drawdown_limit=self.config.portfolio_drawdown_stop,
-            daily_loss_limit=self.config.daily_loss_halt,
-            config=self.config,
-            paper_cycle_id=stored.paper_cycle_id,
-        )
-        quotes = {
-            ticker: Quote(ticker, float(price), float(price), now)
-            for ticker, price in open_prices.items()
-            if float(price) > 0.0
-        }
-        oms = OrderManagementSystem(
-            self.config,
-            InMemoryPaperBroker(account, quotes),
-            repository=self.execution,
-        )
-        planned_fills = self._preflight_open(stored, intents, account, open_prices, now,
-            source_snapshot_id=source_snapshot_id, order_type="REPLAY_OPEN_LIQUIDATION")
-        settlement_date = str(
-            self.calendar.next_session(pd.Timestamp(execution_session)).date()
-        )
-        for original in intents:
-            intent = self.execution.get_intent(original.client_order_id)
-            if intent.state == OrderState.FILLED:
+        return self.execution.approve_batch(self.account_ref, approved_by=approved_by,
+            at=_aware(approved_at), deadline=stored.approval_deadline, paper_cycle_id=stored.paper_cycle_id)
+
+    def cancel_batch(self, *, decision_id: int | None = None, liquidation_batch_id: int | None = None,
+                     requested_by: str, reason: str, at: datetime) -> tuple[str, ...]:
+        cycle_id = self.signals.get_stored_decision(decision_id).paper_cycle_id if decision_id is not None else None
+        with self.execution.engine.begin() as conn:
+            canceled = self.execution.terminate_batch(self.account_ref, target="CANCELED", reason=reason,
+                actor=requested_by, at=_aware(at), paper_cycle_id=cycle_id,
+                liquidation_batch_id=liquidation_batch_id, connection=conn)
+            if cycle_id is not None:
+                account = self.execution.get_account(self.account_ref, connection=conn)
+                self.execution.ensure_account_liquidation(self.account_ref,
+                    prices={ticker: position.mark_price for ticker, position in account.positions.items()},
+                    at=at, config=self.config, connection=conn)
+            return canceled
+
+    def expire_batch(self, *, decision_id: int | None = None, liquidation_batch_id: int | None = None,
+                     at: datetime) -> tuple[str, ...]:
+        now = _aware(at)
+        if decision_id is not None:
+            stored = self.signals.get_stored_decision(decision_id)
+            cycle_id, status = stored.paper_cycle_id, stored.cycle_status.value
+            session, deadline = stored.decision.next_rebalance_session, stored.approval_deadline
+        else:
+            batch = self._account_liquidation_batch(liquidation_batch_id)
+            cycle_id, status = None, batch["status"]
+            session = batch["execution_session"]
+            deadline = batch["approval_deadline"].replace(tzinfo=timezone.utc)
+        expires_at = deadline if status in {"PENDING", "DRAFTED"} else self.calendar.schedule(session, session).iloc[0]["market_close"].to_pydatetime()
+        if now < expires_at:
+            raise ValueError("Execution batch has not reached its expiry boundary.")
+        return self.execution.terminate_batch(self.account_ref, target="MISSED", reason="OPERATIONAL_EXPIRY",
+            actor="expiry_policy", at=now, paper_cycle_id=cycle_id, liquidation_batch_id=liquidation_batch_id)
+
+    def _account_liquidation_batch(self, batch_id: int):
+        batch = next((row for row in self.execution.list_liquidation_batches(self.account_ref)
+                      if row["id"] == batch_id), None)
+        if batch is None:
+            raise ValueError("Liquidation batch does not belong to this account.")
+        manifest = GovernanceRepository(engine=self.execution.engine).load_frozen_runtime(batch["strategy_version"])
+        assert_runtime_matches(self.config, manifest)
+        if batch["runtime_hash"] != manifest.runtime_hash:
+            raise ValueError("Liquidation runtime identity differs from the approved strategy.")
+        return batch
+
+    def approve_account_liquidation(self, batch_id: int, *, approved_by: str, approved_at: datetime):
+        batch = self._account_liquidation_batch(batch_id)
+        account = self.execution.get_account(self.account_ref)
+        if not self._liquidation_allowed(account):
+            raise ValueError("Only a trusted drawdown-halted account may approve liquidation.")
+        intents = self.execution.list_intents(liquidation_batch_id=batch_id)
+        if any("LIQUIDITY_EVIDENCE_OR_CAPACITY_BLOCKED" in order.notes for order in intents):
+            raise ValueError("Liquidation requires 60 completed sessions of trusted ADV and sufficient capacity.")
+        remaining = {order.ticker: order.remaining_quantity for order in intents
+                     if order.state not in {OrderState.FILLED, OrderState.CANCELED, OrderState.MISSED}}
+        holdings = {ticker: position.quantity for ticker, position in account.positions.items()}
+        if remaining and (set(remaining) != set(holdings) or any(abs(qty - holdings[ticker]) > 1e-8 for ticker, qty in remaining.items())):
+            raise ValueError("Liquidation drafts no longer match current holdings.")
+        return self.execution.approve_batch(self.account_ref, approved_by=approved_by, at=_aware(approved_at),
+            deadline=batch["approval_deadline"].replace(tzinfo=timezone.utc), liquidation_batch_id=batch_id)
+
+    def approve_liquidation(self, decision_id: int, *, approved_by: str, approved_at: datetime):
+        batches = self.execution.list_liquidation_batches(self.account_ref)
+        if not batches:
+            raise ValueError("No account liquidation batch exists.")
+        return self.approve_account_liquidation(int(batches[-1]["id"]), approved_by=approved_by, approved_at=approved_at)
+
+    def redraft_account_liquidation(self, batch_id: int, *, reference_prices, requested_by, reason, requested_at,
+                                   source_snapshot_id: int | None = None):
+        batch = self._account_liquidation_batch(batch_id)
+        now = _aware(requested_at)
+        if not requested_by.strip() or not reason.strip():
+            raise ValueError("Liquidation redraft requires an operator and explanation.")
+        latest = self.execution.list_liquidation_batches(self.account_ref)[-1]
+        if latest["id"] != batch_id or batch["status"] == "COMPLETED":
+            raise ValueError("Only the latest unfinished liquidation may be redrafted.")
+        if source_snapshot_id is not None:
+            self.execution.verify_known_snapshot(source_snapshot_id, known_at=now)
+        with self.execution.engine.begin() as conn:
+            self.execution.terminate_batch(self.account_ref, target="CANCELED", reason=reason,
+                at=now, actor=requested_by, liquidation_batch_id=batch_id, connection=conn)
+            new_id = self.execution.ensure_account_liquidation(self.account_ref, prices=reference_prices,
+                at=now, config=self.config, source_snapshot_id=source_snapshot_id, connection=conn)
+            self.execution._batch_event(conn, account_id=batch["account_id"], operation="REDRAFT", before=batch["status"],
+                after="DRAFTED" if new_id else "CANCELED", at=now, actor=requested_by, reason=reason,
+                liquidation_batch_id=new_id or batch_id)
+        return tuple(order.client_order_id for order in self.execution.list_intents(liquidation_batch_id=new_id)) if new_id else ()
+
+    def materialize_account_liquidation(self, batch_id: int, *, open_prices, published_at,
+                                       source_snapshot_id: int):
+        batch = self._account_liquidation_batch(batch_id)
+        now = _aware(published_at)
+        session = str(batch["execution_session"])
+        if now.astimezone(NEW_YORK).date().isoformat() != session or now.astimezone(NEW_YORK).time().replace(tzinfo=None) < time(9, 30):
+            raise ValueError("Liquidation replay requires its scheduled session at or after the open.")
+        if batch["status"] not in {"APPROVED", "COMPLETED"}:
+            raise ValueError("Liquidation batch must be approved before replay.")
+        intents = self.execution.list_intents(liquidation_batch_id=batch_id)
+        self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
+            tickers={order.ticker for order in intents}, opens=open_prices)
+        self.execution.freeze_liquidation_inputs(self.account_ref, batch_id=batch_id,
+            prices=open_prices, source_snapshot_id=source_snapshot_id, at=now)
+        self.process_actions(session=session, at=now, source_snapshot_id=source_snapshot_id)
+        account = self.execution.settle_due(self.account_ref, session=session, settled_at=now)
+        account, *_ = self.execution.mark_account(self.account_ref, prices=open_prices,
+            valuation_session=session, at=now, drawdown_limit=self.config.portfolio_drawdown_stop,
+            daily_loss_limit=self.config.daily_loss_halt, config=self.config)
+        if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
+            raise ValueError("An independent account lock prevents liquidation execution.")
+        remaining = {order.ticker: order.remaining_quantity for order in intents if order.state != OrderState.FILLED}
+        if any(abs(qty - account.positions.get(ticker, BrokerPosition(ticker, 0, 0)).quantity) > 1e-8 for ticker, qty in remaining.items()):
+            self.execution.terminate_batch(self.account_ref, target="CANCELED", reason="HOLDINGS_CHANGED_AFTER_APPROVAL",
+                at=now, actor="execution_policy", liquidation_batch_id=batch_id)
+            raise ValueError("Approved liquidation quantities differ from current holdings; redraft and approve again.")
+        try:
+            plans = {order.client_order_id: price_order(self.config, ticker=order.ticker, side="SELL",
+                     quantity=order.remaining_quantity, reference_price=open_prices[order.ticker],
+                     risk_off=True, adv=order.quantity * order.limit_price / order.adv_fraction if order.adv_fraction > 0 else 0)
+                     for order in intents if order.state != OrderState.FILLED}
+        except ExecutionBlocked:
+            self.execution.terminate_batch(self.account_ref, target="MISSED", reason="OPEN_LIQUIDITY_BLOCKED",
+                actor="execution_policy", at=now, liquidation_batch_id=batch_id)
+            raise
+        oms = OrderManagementSystem(self.config, InMemoryPaperBroker(account,
+            {ticker: Quote(ticker, price, price, now) for ticker, price in open_prices.items()}), repository=self.execution)
+        for order in intents:
+            if order.state == OrderState.FILLED:
                 continue
-            if intent.state == OrderState.APPROVED:
-                intent = oms.submit(intent.client_order_id)
-            if intent.state not in {OrderState.SUBMITTED, OrderState.PARTIAL}:
-                raise ValueError("Liquidation order is not in an executable state.")
-            quantity = intent.remaining_quantity
-            planned = planned_fills[intent.client_order_id]
-            price = planned.price
-            commission = planned.commission
-            directional_bps = (planned.slippage + planned.impact) / (quantity * planned.reference_price) * 10000
-            execution_key = sha256(
-                f"{intent.client_order_id}|{quantity:.12f}|{price:.12f}".encode(
-                    "utf-8"
-                )
-            ).hexdigest()
-            oms.record_fill(
-                intent.client_order_id,
-                ExecutionFill(
-                    client_order_id=intent.client_order_id,
-                    broker_execution_id=f"liquidation-{execution_key}",
-                    filled_at=now.astimezone(timezone.utc),
-                    quantity=quantity,
-                    price=price,
-                    commission=commission,
-                    implementation_shortfall_bps=directional_bps,
-                    settlement_date=settlement_date,
-                ),
-                account_ref=self.account_ref,
-            )
-        account, reconciliation_id, matched = self._reconcile_cycle(
-            stored,
-            mark_prices=open_prices,
-            at=now,
-            order_type="REPLAY_OPEN_LIQUIDATION",
-        )
-        self.flush_notifications()
-        final_intents = self.execution.list_intents(
-            paper_cycle_id=stored.paper_cycle_id
-        )
-        return PaperCycleResult(
-            decision_id=decision_id,
-            paper_cycle_id=stored.paper_cycle_id,
-            status=PaperCycleStatus.HALTED,
-            account=account,
-            order_states={
-                intent.client_order_id: intent.state.value for intent in final_intents
-            },
-            reconciliation_id=reconciliation_id,
-        )
+            if order.state == OrderState.APPROVED:
+                order = oms.submit(order.client_order_id)
+            plan = plans[order.client_order_id]
+            key = sha256(f"{order.client_order_id}|{order.remaining_quantity:.12f}|{plan.price:.12f}".encode()).hexdigest()
+            fill = ExecutionFill(order.client_order_id, f"liquidation-{key}", now,
+                order.remaining_quantity, plan.price, plan.commission,
+                (plan.slippage + plan.impact) / (plan.quantity * plan.reference_price) * 10000,
+                str(self.calendar.next_session(session).date()))
+            oms.record_fill(order.client_order_id, fill, account_ref=self.account_ref)
+        self.execution.mark_account(self.account_ref, prices=open_prices, valuation_session=session, at=now,
+            drawdown_limit=self.config.portfolio_drawdown_stop, daily_loss_limit=self.config.daily_loss_halt, config=self.config)
+        expected = self.execution.expected_account_from_cycle(account_ref=self.account_ref,
+            liquidation_batch_id=batch_id, mark_prices=open_prices, at=now)
+        actual = self.execution.get_account(self.account_ref)
+        result = reconcile_account(account=actual, expected_account=expected,
+            expected_total_commission=expected.total_commission, reconciled_at=now)
+        reconciliation_id = self.execution.save_reconciliation(account_ref=self.account_ref, nav=actual.nav,
+            result=result, liquidation_batch_id=batch_id)
+        if not result.matched:
+            self.execution.set_account_risk_state(self.account_ref, "RECONCILIATION_HALTED", at=now)
+            raise ValueError("Liquidation reconciliation failed; account locked.")
+        self.execution.complete_liquidation(self.account_ref, batch_id=batch_id, at=now)
+        return {"batch_id": batch_id, "status": "COMPLETED", "reconciliation_id": reconciliation_id,
+                "account": self.execution.get_account(self.account_ref)}
+
+    def materialize_liquidation_open(self, decision_id: int, *, open_prices, published_at, source_snapshot_id=None):
+        batches = self.execution.list_liquidation_batches(self.account_ref)
+        if not batches:
+            raise ValueError("No account liquidation batch exists.")
+        result = self.materialize_account_liquidation(int(batches[-1]["id"]), open_prices=open_prices,
+            published_at=published_at, source_snapshot_id=source_snapshot_id)
+        stored = self.signals.get_stored_decision(decision_id)
+        return PaperCycleResult(decision_id, stored.paper_cycle_id, PaperCycleStatus.HALTED,
+            result["account"], {order.client_order_id: order.state.value for order in
+                self.execution.list_intents(liquidation_batch_id=int(batches[-1]["id"]))}, result["reconciliation_id"])
 
     def materialize_open(
         self,
@@ -967,10 +706,14 @@ class PaperCycle:
                 severity="HIGH",
                 details={"error": str(exc)},
             )
-            self.flush_notifications()
             raise
-        if account.risk_state not in {"NORMAL", "WARNING", "DRIFT_REVIEW"}:
+        hard_locks = set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}
+        if hard_locks:
             return self._halt_cycle(stored, account=account, prices=open_prices, at=now)
+        sell_only = bool(set(account.halt_reasons) & {"DRAWDOWN_HALTED", "DAILY_LOSS_HALTED", "VALUATION_HALTED"}) or account.drift_state == "DRIFT_REVIEW"
+        if sell_only:
+            self.execution.restrict_batch_to_sells(self.account_ref, paper_cycle_id=stored.paper_cycle_id, at=now)
+            account = self.execution.get_account(self.account_ref)
         quotes = {
             ticker: Quote(ticker, float(price), float(price), now)
             for ticker, price in open_prices.items()
@@ -981,7 +724,8 @@ class PaperCycle:
             repository=self.execution,
         )
         intents = self.execution.list_intents(paper_cycle_id=stored.paper_cycle_id)
-        intents = tuple(sorted(intents, key=lambda item: item.side == Side.BUY))
+        intents = tuple(sorted((item for item in intents if item.state not in
+            {OrderState.CANCELED, OrderState.MISSED, OrderState.REJECTED}), key=lambda item: item.side == Side.BUY))
         baseline = next((item.account_before for item in intents if item.account_before), None)
         if baseline is not None:
             approved_actions = dict(dict(baseline.get("accounting_state") or {}).get("applied_actions") or {})
@@ -1040,8 +784,21 @@ class PaperCycle:
                     order_intent_id=self.execution.get_intent_id(intent.client_order_id),
                     details={"ticker": intent.ticker, "error": str(exc)},
                 )
-                self.flush_notifications()
                 raise
+        if sell_only:
+            # Finish the interrupted monthly batch before reserving its residual
+            # holdings for a new, separately approved drawdown liquidation.
+            with self.execution.engine.begin() as conn:
+                self.execution.terminate_batch(self.account_ref, target="CANCELED", reason="RISK_REDUCTION_ONLY",
+                    at=now, actor="risk_policy", paper_cycle_id=stored.paper_cycle_id, connection=conn)
+                self.execution.ensure_account_liquidation(self.account_ref, prices=open_prices,
+                    at=now, config=self.config, connection=conn)
+            account, reconciliation_id, matched = self._reconcile_cycle(stored, mark_prices=open_prices, at=now)
+            if not matched:
+                account = self.execution.set_account_risk_state(self.account_ref, "RECONCILIATION_HALTED", at=now)
+            return PaperCycleResult(decision_id, stored.paper_cycle_id, PaperCycleStatus.CANCELED, account,
+                {order.client_order_id: order.state.value for order in self.execution.list_intents(paper_cycle_id=stored.paper_cycle_id)},
+                reconciliation_id)
         self.signals.transition_cycle(
             stored.paper_cycle_id,
             PaperCycleStatus.FILLED,
@@ -1099,7 +856,6 @@ class PaperCycle:
             )
             self.signals.mark_executed(decision_id, at=now)
             status = PaperCycleStatus.COMPLETED
-        self.flush_notifications()
         final_intents = self.execution.list_intents(paper_cycle_id=stored.paper_cycle_id)
         return PaperCycleResult(
             decision_id=decision_id,
@@ -1124,17 +880,18 @@ class PaperCycle:
         source_snapshot_id: int | None = None,
     ) -> PaperCycleResult:
         stored = self.signals.get_stored_decision(decision_id)
-        if stored.cycle_status != PaperCycleStatus.HALTED:
-            raise ValueError("Halt reconciliation requires a HALTED paper cycle.")
+        if stored.cycle_status not in {PaperCycleStatus.HALTED, PaperCycleStatus.CANCELED}:
+            raise ValueError("Halt reconciliation requires a halted or risk-canceled paper cycle.")
         account = self.execution.get_account(self.account_ref)
-        if account.risk_state not in {"DRAWDOWN_HALTED", "DAILY_LOSS_HALTED"}:
+        if not set(account.halt_reasons) & {"DRAWDOWN_HALTED", "DAILY_LOSS_HALTED", "RECONCILIATION_HALTED"}:
             raise ValueError("Account has no recoverable risk halt.")
         now = _aware(at)
         session = now.astimezone(NEW_YORK).date().isoformat()
         prices = {ticker: finite_number(price, f"{ticker} reconciliation mark", positive=True)
                   for ticker, price in prices.items()}
         if source_snapshot_id is not None:
-            self.process_actions(session=session, at=now, source_snapshot_id=source_snapshot_id)
+            phase = "CLOSE" if account.accounting_state.get("last_session") == session and account.accounting_state.get("last_phase") == "CLOSE" else "OPEN"
+            self.process_actions(session=session, at=now, source_snapshot_id=source_snapshot_id, phase=phase)
         elif account.accounting_state.get("last_session") != session:
             raise ValueError("Process a current-session execution snapshot before halt reconciliation.")
         account, _trigger, _trigger_value, _incident_id = self.execution.mark_account(
@@ -1147,18 +904,19 @@ class PaperCycle:
             config=self.config,
             paper_cycle_id=stored.paper_cycle_id,
         )
-        order_type = (
-            "REPLAY_OPEN_LIQUIDATION"
-            if account.risk_state == "DRAWDOWN_HALTED"
-            else None
-        )
+        batches = self.execution.list_liquidation_batches(self.account_ref)
+        if batches:
+            result = self.reconcile_account_state(liquidation_batch_id=int(batches[-1]["id"]),
+                prices=prices, at=now, source_snapshot_id=source_snapshot_id)
+            return PaperCycleResult(decision_id, stored.paper_cycle_id, stored.cycle_status,
+                result["account"], {}, result["reconciliation_id"])
+        order_type = None
         account, reconciliation_id, _matched = self._reconcile_cycle(
             stored,
             mark_prices=prices,
             at=now,
             order_type=order_type,
         )
-        self.flush_notifications()
         intents = self.execution.list_intents(paper_cycle_id=stored.paper_cycle_id)
         return PaperCycleResult(
             decision_id=decision_id,
@@ -1170,6 +928,30 @@ class PaperCycle:
             },
             reconciliation_id=reconciliation_id,
         )
+
+    def reconcile_account_state(self, *, prices, at: datetime, source_snapshot_id: int,
+                                decision_id: int | None = None, liquidation_batch_id: int | None = None):
+        now = _aware(at)
+        session = now.astimezone(NEW_YORK).date().isoformat()
+        account = self.execution.get_account(self.account_ref)
+        phase = "CLOSE" if account.accounting_state.get("last_session") == session and account.accounting_state.get("last_phase") == "CLOSE" else "OPEN"
+        self.process_actions(session=session, at=now, source_snapshot_id=source_snapshot_id, phase=phase)
+        cycle_id = self.signals.get_stored_decision(decision_id).paper_cycle_id if decision_id is not None else None
+        if liquidation_batch_id is not None:
+            self._account_liquidation_batch(liquidation_batch_id)
+        self.execution.mark_account(self.account_ref, prices=prices, valuation_session=session, at=now,
+            drawdown_limit=self.config.portfolio_drawdown_stop, daily_loss_limit=self.config.daily_loss_halt, config=self.config)
+        expected = self.execution.expected_account_from_cycle(account_ref=self.account_ref, paper_cycle_id=cycle_id,
+            liquidation_batch_id=liquidation_batch_id, mark_prices=prices, at=now)
+        actual = self.execution.get_account(self.account_ref)
+        orders = self.execution.list_intents(paper_cycle_id=cycle_id, liquidation_batch_id=liquidation_batch_id, nonterminal_only=True)
+        result = reconcile_account(account=actual, expected_account=expected, expected_total_commission=expected.total_commission,
+            open_order_ids=tuple(order.client_order_id for order in orders), reconciled_at=now)
+        reconciliation_id = self.execution.save_reconciliation(account_ref=self.account_ref, nav=actual.nav, result=result,
+            paper_cycle_id=cycle_id, liquidation_batch_id=liquidation_batch_id)
+        if not result.matched:
+            actual = self.execution.set_account_risk_state(self.account_ref, "RECONCILIATION_HALTED", at=now)
+        return {"account": actual, "reconciliation_id": reconciliation_id, "matched": result.matched}
 
     def authorize_risk_recovery(
         self,
@@ -1206,7 +988,9 @@ class PaperCycle:
         if source_snapshot_id is not None:
             self.execution.verify_execution_snapshot(source_snapshot_id, session=valuation_session,
                 tickers=self.execution.get_account(self.account_ref).positions)
-            self.process_actions(session=valuation_session, at=at, source_snapshot_id=source_snapshot_id)
+            current = self.execution.get_account(self.account_ref)
+            phase = "CLOSE" if current.accounting_state.get("last_session") == valuation_session and current.accounting_state.get("last_phase") == "CLOSE" else "OPEN"
+            self.process_actions(session=valuation_session, at=at, source_snapshot_id=source_snapshot_id, phase=phase)
         elif self.execution.get_account(self.account_ref).accounting_state.get("last_session") != valuation_session:
             raise ValueError("Process a current-session execution snapshot before account valuation.")
         account, _trigger, _trigger_value, incident_id = self.execution.mark_account(
@@ -1219,12 +1003,13 @@ class PaperCycle:
             config=self.config,
             paper_cycle_id=(stored.paper_cycle_id if stored is not None else None),
         )
-        if incident_id is not None:
-            self.flush_notifications()
         if stored is not None and account.risk_state not in {
             "NORMAL",
             "WARNING",
             "DRIFT_REVIEW",
         }:
-            self._halt_cycle(stored, account=account, prices=prices, at=at)
+            self._halt_cycle(stored, account=account, prices=prices, at=at, source_snapshot_id=source_snapshot_id)
+        if self._liquidation_allowed(account):
+            self.execution.ensure_account_liquidation(self.account_ref, prices=prices, at=_aware(at), config=self.config, source_snapshot_id=source_snapshot_id)
+            account = self.execution.get_account(self.account_ref)
         return account
