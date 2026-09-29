@@ -212,6 +212,6 @@ research and human approval.
 - Technical design: [Architecture](quant_system_architecture_overview_en.md)
 - Operations: [upgrade and operations runbook](docs/upgrade_v3_runbook.md)
 - Confirmed constraints:
-  [personal research operating profile](docs/personal_research_operating_profile.md)
+  local `docs/personal_research_operating_profile.md` (Git-ignored)
 
 This project is not investment, tax, or legal advice.

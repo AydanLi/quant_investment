@@ -22,7 +22,7 @@
 | [经济链路修复与验收](docs/remediation_status.md) | 问题—修改—测试对应、迁移与外部关卡 |
 | [第二轮修复与验收](docs/remediation_round2.md) | 48 项处置、付款证据、政策版本、账户清算与回归 |
 | [运行手册](docs/upgrade_v3_runbook.md) | 数据事故、准入、本地模拟、停机和恢复流程 |
-| [个人研究运行档案](docs/personal_research_operating_profile.md) | 账户、税务、数据源、告警和历史宇宙约束 |
+| `docs/personal_research_operating_profile.md`（仅本地，不纳入 Git） | 账户、税务、数据源、告警和历史宇宙约束 |
 | [ETF 投资池实验室交付](docs/universe_lab_delivery.md) | 探索功能、迁移、验证与限制 |
 
 历史审计报告仅在本地留存，不作为版本库文档入口或当前准入证据。

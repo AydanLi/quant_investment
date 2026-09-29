@@ -163,6 +163,6 @@ ETF 投资池实验室支持搜索基金资料、保存模拟池、整池及逐�
 - 使用与验证：[README](README.md)
 - 技术设计：[架构说明](quant_system_architecture_overview.md)
 - 运行流程：[升级与运行手册](docs/upgrade_v3_runbook.md)
-- 已确认约束：[个人研究运行档案](docs/personal_research_operating_profile.md)
+- 已确认约束：本地 `docs/personal_research_operating_profile.md`（不纳入 Git）
 
 本项目不构成投资、税务或法律建议。

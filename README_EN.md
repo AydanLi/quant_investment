@@ -26,7 +26,7 @@ records. If any critical evidence is missing, the system fails closed.
 | [Architecture](quant_system_architecture_overview_en.md) | Data flow, governance state machines, storage model, and execution boundaries |
 | [Operations runbook](docs/upgrade_v3_runbook.md) | Data incidents, admission, local replay, halts, and recovery |
 | [Second remediation](docs/remediation_round2_en.md) | 48 dispositions, payment evidence, policy versions, account liquidation and regressions |
-| [Personal research operating profile](docs/personal_research_operating_profile.md) | Account, tax, data-source, alerting, and historical-universe constraints |
+| `docs/personal_research_operating_profile.md` (local only, Git-ignored) | Account, tax, data-source, alerting, and historical-universe constraints |
 | [ETF Universe Lab delivery](docs/universe_lab_delivery_en.md) | Exploration features, migration, validation, and limitations |
 
 Historical audit reports are retained locally; they are neither repository
