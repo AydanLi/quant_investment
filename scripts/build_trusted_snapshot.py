@@ -18,6 +18,8 @@ from data.providers import (
 )
 from data.trusted_loader import TrustedMarketDataLoader
 from storage.repositories.trusted_data import TrustedMarketDataRepository
+from storage.repositories.governance import GovernanceRepository
+from storage.db import require_migrated_schema
 
 
 def _database_url(database: str) -> str:
@@ -36,17 +38,21 @@ def main() -> None:
     parser.add_argument("--start", default="2006-01-01")
     parser.add_argument("--end")
     parser.add_argument("--as-of")
+    parser.add_argument("--universe-version", default="UV-001", help="Actual stored universe; draft data remains non-admitted.")
     args = parser.parse_args()
 
-    token = os.getenv("TIINGO_API_TOKEN") or getpass("Tiingo API token: ")
-    if not token:
-        raise SystemExit("A Tiingo token is required.")
     config = Config(
         start_date=args.start,
         end_date=args.end,
         db_url=_database_url(args.database),
     )
     repository = TrustedMarketDataRepository(db_url=config.db_url)
+    require_migrated_schema(repository.engine)
+    config = GovernanceRepository(engine=repository.engine).config_for_universe(
+        args.universe_version, base_config=config, require_approved=False)
+    token = os.getenv("TIINGO_API_TOKEN") or getpass("Tiingo API token: ")
+    if not token:
+        raise SystemExit("A Tiingo token is required.")
     loader = TrustedMarketDataLoader(
         config,
         primary_provider=TiingoMarketDataProvider(token=token),
@@ -68,15 +74,25 @@ def main() -> None:
             ),
             "provider": getattr(exc, "provider", None),
             "message": str(exc),
+            "ingestion_attempt_id": loader.ingestion_attempt_id,
+            "dataset_snapshot_id": loader.dataset_snapshot_id,
         }
         print(json.dumps(output, ensure_ascii=False, indent=2))
         raise SystemExit(3) from None
+    except ValueError as exc:
+        report = loader.quality_report
+        print(json.dumps({"quality_status": "BLOCKED" if report is None else report.status.value,
+            "actionable": False, "error_code": "data_quality_blocked", "message": str(exc),
+            "ingestion_attempt_id": loader.ingestion_attempt_id, "dataset_snapshot_id": loader.dataset_snapshot_id,
+            "quality_report": None if report is None else report.to_dict()}, ensure_ascii=False, indent=2))
+        raise SystemExit(2) from None
     report = loader.quality_report
     if report is None or loader.dataset_snapshot_id is None:
         raise SystemExit("Snapshot creation did not produce an auditable result.")
     issue_counts = Counter(issue.code for issue in report.issues)
     output = {
         "dataset_snapshot_id": loader.dataset_snapshot_id,
+        "ingestion_attempt_id": loader.ingestion_attempt_id,
         "quality_status": report.status.value,
         "actionable": report.actionable,
         "latest_session": report.latest_session,

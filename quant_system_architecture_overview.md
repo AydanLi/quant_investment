@@ -2,9 +2,11 @@
 
 语言：中文 | [English](quant_system_architecture_overview_en.md)
 
-更新日期：2026-09-28
+更新日期：2026-09-29
 
 第二轮接口、迁移与全部问题对应见[修复记录](docs/remediation_round2.md)。
+
+第三轮安全执行、数据证据和维护边界见[修复记录](docs/remediation_round3.md)。
 
 ## 1. 架构目标
 
@@ -358,7 +360,7 @@ stateDiagram-v2
 | 账户 | `PaperAccount`, `PaperCashMovement` | 乐观版本、T+1 结算键 |
 | 控制 | `Reconciliation`, `RiskIncident` | 关联账户、周期、订单与恢复授权 |
 
-Alembic 当前 head 为 `8d4b6a2c9e10`。旧 `market_data` 和实验表保留用于审计，
+Alembic 当前 head 为 `9e5c7b3d1a20`。旧 `market_data` 和实验表保留用于审计，
 但没有可信快照引用的旧实验被标记为 `invalid_data_v1`。SQLite 是当前唯一完成全套
 迁移和恢复验证的数据库后端。
 
@@ -400,19 +402,22 @@ Alembic 当前 head 为 `8d4b6a2c9e10`。旧 `market_data` 和实验表保留用
 
 ## 11. 当前运行状态
 
-截至 2026-09-28 对本地默认数据库进行只读核对：
+2026-09-29 ET 核验本地 `quant_research.db`（不代表其他部署）：
 
-- 5 个 `DatasetSnapshot` 全部为 `BLOCKED`；最新快照仍有 706 个未裁决问题；
-- 最新快照行情会话为 2026-07-17，本次就绪检查期望会话为 2026-09-28；5 个快照均缺少当前 `quality_model_version`，不能仅凭旧报告解除阻断；
-- `UV-001` 为 `draft`，`historical_universe_integrity=false`；
-- `StrategyVersion`、`AdmissionRun` 和 `ParameterTrial` 均为 0；
-- v3 信号、模拟周期、账户、订单意图（`order_intents`）、成交、对账和事故记录均为 0；
-- 旧 `orders` 表保留 16,166 行；11 个历史实验均为 `invalid_data_v1`、`admissible=0`，不属于 v3 执行证据；
-- 研究政策、付款证据和未来验证记录均为空，`ready_for_live=false`；
-- 283 项通过是此前修复记录中的历史测试基线，不是此次文档核对重新运行的结果；历史回归、迁移和完整性证据见[修复记录](docs/remediation_status.md)。
+- 工作库和代码迁移 head 均为 `9e5c7b3d1a20`，升级后全部旧表的旧列内容/记录数保持一致。
+- 旧快照 1–5 保留，均 BLOCKED；1–3 原始哈希验证失败，不能重新签发可信结果。
+- 源快照 4 的新版评估 6 绑定实际 UV-001 契约与 QA v4，仍 BLOCKED：7,491 项未解决/未审、0 项接受、0 项拒绝；不继承旧裁决。
+- 旧派生快照 5 和其中 706 项的历史报告保留，已不作为当前有效裁决统计。旧记录需重新评估，不以默认配置补证。
+- 行情仍截至 2026-07-17；当前期望会话为 2026-09-29。
+- UV-001 为 draft，历史投资池完整性仍 false；研究政策、付款证据、冻结策略、准入运行、模拟账户和本地成交均为空。
+- 11 个失效旧实验及 16,166 条旧 orders 保留，不能冒充 v3 order_intents/真实执行。
 
-所以当前系统状态是“基础设施已实现，研究结论尚未产生”。数据问题解决并通过正式
-准入之前，不得启动本地未来时钟或推断实盘日期。
+就绪检查仍为 `ready_for_live=false`。本轮回归、迁移、独立审查和完整验证见[第三轮记录](docs/remediation_round3.md)。
 
-项目定位与路线见 [项目简介](PROJECT_OVERVIEW.md)，操作步骤见
-[运行手册](docs/upgrade_v3_runbook.md)。
+### 第三轮输入与执行边界
+
+`data_ingestion_attempts` 保存结构无效响应的类型化压缩捕获、请求契约、摘要和诊断；快照引用完整输入契约及捕获 ID。旧未知字段保持 NULL。正常快照与隔离捕获分离，拒绝行不通过放宽主键进入研究数据。
+
+账户基线共用版本化 encoder；新成交入口共用原子账本路径并验证 NYSE/T+1。缺前收只限制增险，可信高水位仍允许回撤减仓；独立硬锁不可绕过。已批准 SELL 数量保持，月度剩余卖单结束后再生成账户清算。`execution_restriction_reason` 表示限卖，`execution_skip_reason` 表示实际拒单。
+
+Dashboard/CLI 共享实验服务与单一 loader。通知领取重检退避、上限及范围；独立投递不依赖冻结 manifest 成功。增量迁移和恢复流程见[第三轮记录](docs/remediation_round3.md)及[运维说明](docs/round3_recovery.md)。

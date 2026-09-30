@@ -30,6 +30,7 @@ def is_research_only(value: object) -> bool:
     if isinstance(value, Mapping):
         if (value.get("use_scope") == "research_only"
                 or value.get("role") == "RESTATED_RESEARCH"
+                or value.get("purpose") == "LEGACY_UNBOUND_REASSESSMENT"
                 or value.get("evidence_mode") == "RESTATED_RESEARCH"):
             return True
         return any(is_research_only(item) for item in value.values())

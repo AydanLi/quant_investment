@@ -12,9 +12,9 @@ import pandas as pd
 
 from data.models import CorporateAction
 from data.calendar import NyseCalendar
-from execution.validation import finite_number
+from execution.validation import finite_number, validate_exchange_session
 
-ACCOUNTING_MODEL_VERSION = "raw_shares_close_payments_v3"
+ACCOUNTING_MODEL_VERSION = "raw_shares_settlement_clock_v4"
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,7 @@ class CorporateActionState:
     last_session: str | None = None
     last_phase: str = "OPEN"
     payments: tuple[DividendPayment, ...] = ()
+    last_settlement_session: str | None = None
 
     def available_cash(self, session: object) -> float:
         date = pd.Timestamp(session)
@@ -94,6 +95,8 @@ def _validate_state(state: CorporateActionState) -> None:
             raise ValueError("Distribution payment and availability dates are invalid.")
     if state.last_phase not in {"OPEN", "CLOSE"}:
         raise ValueError("Unknown accounting phase.")
+    if state.last_settlement_session is not None:
+        validate_exchange_session(state.last_settlement_session)
 
 
 def apply_corporate_actions(
@@ -197,6 +200,7 @@ def apply_corporate_actions(
         average_costs=costs, settled_cash=settled_cash, receivables=tuple(unpaid),
         applied_actions=applied, started_session=started, last_session=date_text,
         last_phase=phase, payments=tuple(payments),
+        last_settlement_session=state.last_settlement_session,
     )
     _validate_state(result)
     return result

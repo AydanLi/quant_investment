@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from hashlib import sha256
+import gzip
+import json
 from typing import Iterable, Mapping, Sequence
 
 import numpy as np
@@ -20,6 +23,7 @@ from data.quality import apply_data_quality_decisions, verify_raw_market_data_ha
 from storage.repositories.base import BaseRepository, upsert
 from storage.schema import (
     corporate_actions,
+    data_ingestion_attempts,
     data_quality_decisions,
     data_revisions,
     dataset_snapshots,
@@ -49,6 +53,82 @@ def _different(left: float | None, right: float | None) -> bool:
 
 
 class TrustedMarketDataRepository(BaseRepository):
+    @staticmethod
+    def _ingestion_record_hash(record) -> str:
+        material = {key: record[key] for key in (
+            "attempt_key", "input_contract_hash", "outcome", "payload_encoding", "payload_sha256",
+            "requested_config_json", "diagnostic_json")}
+        material["recorded_at"] = record["recorded_at"].isoformat()
+        return sha256(json.dumps(material, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+    def record_ingestion_attempt(self, *, attempt_key: str, requested_config: dict,
+                                 sources: dict, outcome: str, diagnostic: dict,
+                                 recorded_at: datetime) -> int:
+        """Commit immutable rejected/captured inputs independently of snapshot writes."""
+        if not attempt_key or outcome not in {"CAPTURED", "FETCH_FAILED", "PARSE_FAILED", "QUARANTINED"}:
+            raise ValueError("Invalid ingestion identity or outcome.")
+        if recorded_at.tzinfo is None:
+            raise ValueError("Ingestion recording time must include a UTC offset.")
+        def reject_credentials(value):
+            if isinstance(value, Mapping):
+                for key, item in value.items():
+                    if str(key).lower() in {"authorization", "cookie", "set-cookie", "token", "api_key", "apikey", "password", "secret", "access_token"}:
+                        raise ValueError("Ingestion evidence must redact credential fields before storage.")
+                    reject_credentials(item)
+            elif isinstance(value, (list, tuple)):
+                for item in value:
+                    reject_credentials(item)
+        reject_credentials({"sources": sources, "config": requested_config, "diagnostic": diagnostic})
+        encoded = json.dumps(sources, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        config_hash = sha256(json.dumps(requested_config, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+        record = dict(attempt_key=attempt_key, recorded_at=recorded_at.astimezone(timezone.utc).replace(tzinfo=None),
+            requested_config_json=requested_config, input_contract_hash=config_hash, outcome=outcome,
+            payload_encoding="gzip-json-v1", payload_blob=gzip.compress(encoded, mtime=0),
+            payload_sha256=sha256(encoded).hexdigest(), diagnostic_json=diagnostic)
+        record["record_hash"] = self._ingestion_record_hash(record)
+        with self.engine.begin() as connection:
+            existing = connection.execute(select(data_ingestion_attempts).where(
+                data_ingestion_attempts.c.attempt_key == attempt_key)).mappings().one_or_none()
+            if existing is not None:
+                if existing["record_hash"] != record["record_hash"]:
+                    raise ValueError("Existing ingestion attempt has different immutable content.")
+                self._verified_ingestion_sources(existing)
+                return int(existing["id"])
+            return int(connection.execute(data_ingestion_attempts.insert().values(**record)).inserted_primary_key[0])
+
+    def _verified_ingestion_sources(self, record) -> dict:
+        if record["payload_encoding"] != "gzip-json-v1" or self._ingestion_record_hash(record) != record["record_hash"]:
+            raise ValueError("Ingestion evidence metadata hash is invalid.")
+        try:
+            payload = gzip.decompress(record["payload_blob"])
+        except (OSError, EOFError) as error:
+            raise ValueError("Ingestion evidence payload is corrupt.") from error
+        if sha256(payload).hexdigest() != record["payload_sha256"]:
+            raise ValueError("Ingestion evidence payload hash is invalid.")
+        return json.loads(payload)
+
+    def load_ingestion_attempt(self, identifier: int) -> dict:
+        with self.engine.connect() as connection:
+            record = connection.execute(select(data_ingestion_attempts).where(
+                data_ingestion_attempts.c.id == identifier)).mappings().one()
+        return {"id": identifier, "attempt_key": record["attempt_key"], "outcome": record["outcome"],
+            "recorded_at": record["recorded_at"].replace(tzinfo=timezone.utc).isoformat(),
+            "requested_config": record["requested_config_json"], "sources": self._verified_ingestion_sources(record),
+            "diagnostic": record["diagnostic_json"], "record_hash": record["record_hash"]}
+
+    def snapshot_contract(self, snapshot_id: int) -> dict | None:
+        from data.quality import input_contract_hash
+        with self.engine.connect() as connection:
+            row = connection.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == snapshot_id)).mappings().one()
+        contract = row["input_contract_json"]
+        if contract is None:
+            if row["input_contract_hash"] is not None:
+                raise ValueError("Snapshot input contract is missing while its hash is present.")
+            return None
+        if input_contract_hash(contract) != row["input_contract_hash"]:
+            raise ValueError("Snapshot input contract hash is invalid.")
+        return dict(contract)
+
     def save_quality_decision(self, decision: DataQualityDecision) -> int:
         """Insert one immutable decision after exact source-issue validation."""
         return self.save_quality_decisions([decision])[0]
@@ -448,7 +528,17 @@ class TrustedMarketDataRepository(BaseRepository):
         source_by_ticker: Mapping[str, str],
         secondary_payload: ProviderPayload | None = None,
         primary_metadata: Mapping[str, Mapping[str, object]] | None = None,
+        input_contract: dict | None = None,
+        ingestion_attempt_id: int | None = None,
     ) -> int:
+        from data.quality import input_contract_hash, validate_snapshot_storage_payload
+        actions = tuple(actions)
+        validate_snapshot_storage_payload(ProviderPayload(dict(bars), actions, dict(primary_metadata or {}), report.primary_source))
+        if secondary_payload is not None:
+            validate_snapshot_storage_payload(secondary_payload)
+        contract_hash = None if input_contract is None else input_contract_hash(input_contract)
+        if getattr(report, "input_contract_hash", None) != contract_hash:
+            raise ValueError("Snapshot report and input contract identity differ.")
         if not report.content_hash:
             raise ValueError("A dataset snapshot requires a content hash.")
         with self.engine.begin() as conn:
@@ -475,6 +565,9 @@ class TrustedMarketDataRepository(BaseRepository):
                         "secondary": None if secondary_payload is None else {
                             ticker: dict(item) for ticker, item in secondary_payload.metadata.items()},
                     },
+                    input_contract_json=input_contract,
+                    input_contract_hash=contract_hash,
+                    ingestion_attempt_id=ingestion_attempt_id,
                 )
             )
             snapshot_id = int(result.inserted_primary_key[0])

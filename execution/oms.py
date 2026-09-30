@@ -17,11 +17,13 @@ from execution.models import (
     Quote,
     ReconciliationResult,
     Side,
+    account_baseline_payload,
 )
 from execution.pretrade import PreTradeVerification
 from execution.budget import plan_rebalance
 from execution.validation import finite_number, validate_account, validate_fill
 from services.models import SignalDecision, SignalStatus
+from risk.controls import requires_sell_only
 
 if TYPE_CHECKING:
     from storage.repositories.execution import ExecutionRepository
@@ -141,12 +143,17 @@ class OrderManagementSystem:
             if weight > self.config.max_asset_weight + 1e-9:
                 raise ValueError(f"{ticker} target exceeds the risky-asset maximum.")
 
+        sell_only = requires_sell_only(account, decision_risk_state=decision.risk_state.upper())
+        required = set(account.positions) - {self.config.synthetic_cash_asset}
+        if not sell_only:
+            required |= set(decision.target_weights) - {self.config.synthetic_cash_asset}
         for ticker, quote in quotes.items():
+            if sell_only and ticker not in required:
+                continue
             finite_number(quote.bid, f"{ticker} bid", positive=True)
             finite_number(quote.ask, f"{ticker} ask", positive=True)
             if quote.ask < quote.bid or quote.spread_bps > self.config.spread_block_bps:
                 raise ValueError(f"{ticker} quote failed the 20 bp spread gate.")
-        required = (set(account.positions) | set(decision.target_weights)) - {self.config.synthetic_cash_asset}
         missing = required - set(quotes)
         if missing:
             raise ValueError(f"Missing reference quote for {', '.join(sorted(missing))}.")
@@ -155,55 +162,23 @@ class OrderManagementSystem:
             {ticker: position.quantity for ticker, position in account.positions.items()},
             decision.target_weights, {ticker: quote.mid for ticker, quote in quotes.items()},
             median_daily_dollar_volume, decision.regime == "risk_off",
+            sell_only=sell_only,
         )
-        account_before = {
-            "account_ref": account.account_ref,
-            "nav": account.nav,
-            "settled_cash": account.settled_cash,
-            "unsettled_cash": account.unsettled_cash,
-            "available_cash": account.available_cash,
-            "positions": {
-                ticker: {
-                    "quantity": position.quantity,
-                    "mark_price": position.mark_price,
-                }
-                for ticker, position in account.positions.items()
-            },
-            "pending_settlements": [
-                {
-                    "movement_key": item.movement_key,
-                    "amount": item.amount,
-                    "trade_date": item.trade_date,
-                    "settlement_date": item.settlement_date,
-                    "status": item.status,
-                }
-                for item in account.pending_settlements
-            ],
-            "high_water": account.high_water,
-            "risk_state": account.risk_state,
-            "total_commission": account.total_commission,
-            "last_valuation_session": account.last_valuation_session,
-            "captured_at": account.captured_at.isoformat(),
-            "version": account.version,
-            "accounting_state": dict(account.accounting_state),
-            "dividend_receivable": account.dividend_receivable,
-            "halt_reasons": list(account.halt_reasons),
-            "drift_state": account.drift_state,
-        }
+        account_before = account_baseline_payload(account)
         drafts: list[OrderIntent] = []
         warnings: list[str] = []
-        drift_review = (account.drift_state == "DRIFT_REVIEW" or account.risk_state.upper() in
-                        {"DRIFT_REVIEW", "DAILY_LOSS_HALTED", "DRAWDOWN_HALTED", "VALUATION_HALTED"}
-                        or decision.risk_state.upper() in {"DRIFT_REVIEW", "DAILY_LOSS_HALTED", "DRAWDOWN_HALTED", "VALUATION_HALTED"})
+        if sell_only:
+            # Preserve the existing diagnostic without pricing a forbidden buy.
+            for ticker, weight in decision.target_weights.items():
+                if ticker == self.config.synthetic_cash_asset:
+                    continue
+                current = account.positions.get(ticker)
+                current_weight = 0. if current is None else current.market_value / account.nav
+                if weight > current_weight + 1e-9:
+                    warnings.append(f"BUY_BLOCKED_DRIFT_REVIEW:{ticker}")
         for planned in plan.orders:
             ticker = planned.ticker
             dollar_delta = planned.quantity * planned.reference_price * (1 if planned.side == "BUY" else -1)
-            if (
-                drift_review
-                and dollar_delta > 0.0
-            ):
-                warnings.append(f"BUY_BLOCKED_DRIFT_REVIEW:{ticker}")
-                continue
             if ticker not in quotes:
                 raise ValueError(f"Missing reference quote for {ticker}.")
             quote = quotes[ticker]

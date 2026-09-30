@@ -7,11 +7,11 @@
 预注册参数、成本假设和执行记录；任一关键证据缺失时，系统默认失败关闭
 （fail closed）。
 
-> 当前状态（2026-09-28 只读就绪检查）：数据库已到 `8d4b6a2c9e10`；5 个数据
-> 快照仍全部为 `BLOCKED`，最新快照还有 706 个未裁决阻断问题；`UV-001`
-> 为 `draft`，没有已核验冻结策略、准入运行或本地模拟成交。快照最新会话仍为
-> 2026-07-17，且缺少当前质量模型版本，需重新核验和更新数据。因此项目当前可以
-> 做诊断和工程验证，不能声称策略已准入、broker paper 已验证或可以实盘。
+> 当前状态（2026-09-29 ET 核验）：数据库已到 `9e5c7b3d1a20`，6 个快照均为
+> `BLOCKED`。原快照 1–3 哈希验证失败，保持阻断；原始源快照 4 的新评估 6
+> 使用 QA v4，仍有 7,491 个未解决项，未继承旧裁决。最新行情仍为 2026-07-17。
+> `UV-001` 为 draft；研究政策、付款证据、冻结策略、准入运行和本地模拟成交为空。
+> 第三轮工程修复不授予策略准入、broker paper 验证或实盘资格。
 
 ## 文档入口
 
@@ -21,6 +21,7 @@
 | [架构说明](quant_system_architecture_overview.md) | 数据流、治理状态机、存储模型和执行边界 |
 | [经济链路修复与验收](docs/remediation_status.md) | 问题—修改—测试对应、迁移与外部关卡 |
 | [第二轮修复与验收](docs/remediation_round2.md) | 48 项处置、付款证据、政策版本、账户清算与回归 |
+| [第三轮修复与验收](docs/remediation_round3.md) | 安全减仓、输入证据、统一实验与迁移回归 |
 | [运行手册](docs/upgrade_v3_runbook.md) | 数据事故、准入、本地模拟、停机和恢复流程 |
 | `docs/personal_research_operating_profile.md`（仅本地，不纳入 Git） | 账户、税务、数据源、告警和历史宇宙约束 |
 | [ETF 投资池实验室交付](docs/universe_lab_delivery.md) | 探索功能、迁移、验证与限制 |
@@ -94,14 +95,15 @@ SQLite 是当前唯一完成迁移、完整性、外键和重启恢复验证的�
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.validate_data_sources
-.\.venv\Scripts\python.exe -m scripts.build_trusted_snapshot
+.\.venv\Scripts\python.exe -m scripts.build_trusted_snapshot --universe-version UV-001
 ```
 
-HTTP 429 或供应商失败不会静默切换主源。供应商失败会输出 `BLOCKED` 并以退出码 3
-结束，此时不保证生成新快照。完成数据获取后，构建命令会先保存快照；若质量不满足
-可执行条件，当前实现随后抛出 `ValueError` 并非零退出。授权测试不保存快照。
-应结合异常和数据库记录核实结果，不能仅凭 `BLOCKED` 判断证据已落库。裁决和派生快照流程见
-[运行手册](docs/upgrade_v3_runbook.md)。
+HTTP 429 或供应商失败不会静默切换主源。构建命令返回供应商失败退出码 3、
+数据质量阻断退出码 2。正常获得但不合格的数据先保存 BLOCKED 快照；duplicate、
+NaT、非有限等无法无损存储的输入只保存不可变 ingestion 隔离记录和诊断，不建立假快照。
+输出同时包含 ingestion_attempt_id 与 dataset_snapshot_id（可能为空），应据此核对证据。
+真实 Universe 成员必须来自指定存储版本；draft 采集不能替代正式研究批准。
+裁决和派生快照流程见[运行手册](docs/upgrade_v3_runbook.md)。
 
 ## 运行入口
 
@@ -202,6 +204,14 @@ $commit = git rev-parse HEAD
 
 ## 验证
 
+统一验收使用全新临时数据库和无网络测试目录，不触碰业务数据库：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.validate_project
+```
+
+分项诊断：
+
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.check_environment
 .\.venv\Scripts\python.exe -m pytest -q
@@ -212,12 +222,11 @@ $commit = git rev-parse HEAD
 .\.venv\Scripts\python.exe -m scripts.check_readiness
 ```
 
-2026-09-23 的 368 项通过是第二轮修复前基线，见
-[第二轮修复与验收](docs/remediation_round2.md)。2026-09-28 的 ETF 投资池实验室
-交付记录报告 609 项通过，见[实验室交付与验证](docs/universe_lab_delivery.md)；
-这是既有交付证据，本次文档核查未重跑全套测试。本次实际确认 Python 3.14.3 和
-68 个锁定依赖匹配，并执行只读就绪检查。当前仓库迁移 head 为 `8d4b6a2c9e10`，
-第二轮的 `7c3f2a0b5e41` 是其前置版本。就绪检查报告实际版本和阻断条件，不授予准入资格。
+历史交付的 368/609 项通过仍保留为当时记录。本轮重新跑过修改前基线 609 项，
+新增缺陷回归及最终统一验收见[第三轮记录](docs/remediation_round3.md)。当前 head 为
+`9e5c7b3d1a20`；持久化应用入口只检查迁移，不运行 create_all。
+每日 03:00 ET 备份、健康检查和恢复演练见[运维说明](docs/round3_recovery.md)。
+当前主机注册计划任务被权限拒绝，尚需管理员执行安装脚本；异机副本仍未核验。
 
 ## ETF 投资池实验室
 

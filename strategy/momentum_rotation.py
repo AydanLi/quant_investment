@@ -62,7 +62,8 @@ class MomentumRotationStrategy:
             composite_momentum > self.config.min_momentum_threshold,
             other=0.0,
         )
-        return score.sort_values(ascending=False)
+        # Stable sorting keeps ticker order as the tie breaker for equal scores.
+        return score.sort_index().sort_values(ascending=False, kind="stable")
 
     def raw_risk_weights(self, date: pd.Timestamp, regime: str, prices: pd.DataFrame, features: dict) -> Dict[str, float]:
         """Relative risky allocations, before any cash budget or risk scaling."""

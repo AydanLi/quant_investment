@@ -13,7 +13,7 @@ class Config:
     start_date: str = "2006-01-01"
     end_date: Optional[str] = None
     warmup_start_date: Optional[str] = None
-    economic_model_version: str = "round2_close_cash_v3"
+    economic_model_version: str = "round3_safe_execution_v4"
 
     universe: List[str] = field(
         default_factory=lambda: list(INITIAL_ETF_UNIVERSE)

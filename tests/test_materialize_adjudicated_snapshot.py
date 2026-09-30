@@ -14,7 +14,7 @@ from data.models import (
     ProviderPayload,
     QualitySeverity,
 )
-from data.quality import assess_market_data_quality
+from data.quality import assess_market_data_quality, build_input_contract
 from scripts.materialize_adjudicated_snapshot import (
     materialize_adjudicated_snapshot,
 )
@@ -57,12 +57,14 @@ def test_materialization_creates_derived_snapshot_without_refetch_or_mutation():
         source="yahoo+fred_vixcls",
     )
     config = Config(universe=["SPY"], start_date="2024-01-01")
+    contract = build_input_contract(config)
     report = assess_market_data_quality(
         primary,
         secondary,
         required_tickers=["SPY", "^VIX"],
         config=config,
         as_of=pd.Timestamp("2024-01-03 21:00", tz="America/New_York"),
+        input_contract=contract,
     )
     assert report.status == DataQualityStatus.BLOCKED
     source_id = repository.create_snapshot(
@@ -75,6 +77,7 @@ def test_materialization_creates_derived_snapshot_without_refetch_or_mutation():
         source_by_ticker={"SPY": "tiingo", "^VIX": "cboe"},
         secondary_payload=secondary,
         primary_metadata=primary.metadata,
+        input_contract=contract,
     )
     blocking = [item for item in report.issues if item.severity == QualitySeverity.BLOCK]
     assert [item.code for item in blocking] == ["CROSS_SOURCE_CLOSE_MISMATCH"]

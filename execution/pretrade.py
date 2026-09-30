@@ -31,7 +31,8 @@ class PreTradeVerification:
 
 def verify_replay_pre_open(*, decision: SignalDecision, verified_at: datetime,
                           account: AccountSnapshot, reference_prices: Mapping[str, float],
-                          synthetic_cash_asset: str = "CASH_USD") -> PreTradeVerification:
+                          synthetic_cash_asset: str = "CASH_USD",
+                          sell_only: bool = False) -> PreTradeVerification:
     """Validate local replay inputs without claiming an observed bid/ask spread.
 
     The caller separately verifies the frozen runtime and trusted point-in-time
@@ -51,9 +52,11 @@ def verify_replay_pre_open(*, decision: SignalDecision, verified_at: datetime,
         reasons.append("APPROVAL_DEADLINE_MISSED")
     if account.captured_at > verified_at:
         reasons.append("ACCOUNT_FROM_FUTURE")
-    if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
+    if (set(account.halt_reasons) | {account.risk_state}) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
         reasons.append("INDEPENDENT_ACCOUNT_LOCK")
     required = (set(account.positions) | set(decision.target_weights)) - {synthetic_cash_asset}
+    if sell_only:
+        required = set(account.positions) - {synthetic_cash_asset}
     for ticker in required:
         finite_number(reference_prices.get(ticker), f"{ticker} replay reference", positive=True)
     return PreTradeVerification(verified_at, not reasons, tuple(reasons), "REPLAY_OPEN", False)
@@ -70,6 +73,7 @@ def verify_pre_open(
     risk_state: str,
     maximum_quote_age_seconds: float = 60.0,
     synthetic_cash_asset: str = "CASH_USD",
+    sell_only: bool = False,
 ) -> PreTradeVerification:
     now = pd.Timestamp(verified_at)
     if now.tzinfo is None:
@@ -88,12 +92,13 @@ def verify_pre_open(
         reasons.append("DATA_NOT_ACTIONABLE")
     if not reconciliation.matched:
         reasons.append("ACCOUNT_NOT_RECONCILED")
-    if risk_state.upper() not in {"NORMAL", "WARNING", "DRIFT_REVIEW"} or account.risk_state.upper() not in {
-        "NORMAL",
-        "WARNING",
-        "DRIFT_REVIEW",
-    }:
+    allowed_states = {"NORMAL", "WARNING", "DRIFT_REVIEW"}
+    if sell_only:
+        allowed_states |= {"DAILY_LOSS_HALTED", "DRAWDOWN_HALTED", "VALUATION_HALTED"}
+    if risk_state.upper() not in allowed_states or account.risk_state.upper() not in allowed_states:
         reasons.append("RISK_HALTED")
+    if (set(account.halt_reasons) | {account.risk_state}) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
+        reasons.append("INDEPENDENT_ACCOUNT_LOCK")
     if account.settled_cash < -1e-9 or account.available_cash < -1e-9:
         reasons.append("NEGATIVE_CASH_OR_FINANCING")
     if account.buying_power > account.nav + 1e-6:
@@ -128,9 +133,13 @@ def verify_pre_open(
         )
         > 1e-9
     }
+    if sell_only:
+        required_tickers = set(account.positions) - {synthetic_cash_asset}
     missing_quotes = sorted(required_tickers - set(quotes))
     reasons.extend(f"MISSING_QUOTE:{ticker}" for ticker in missing_quotes)
     for ticker, quote in quotes.items():
+        if sell_only and ticker not in required_tickers:
+            continue
         captured = pd.Timestamp(quote.captured_at)
         if captured.tzinfo is None:
             raise ValueError("Quote timestamp must include a UTC offset.")

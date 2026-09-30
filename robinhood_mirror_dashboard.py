@@ -18,7 +18,7 @@ from services.mirror_dashboard import (
     format_result_age,
     format_timestamp_utc,
 )
-from storage.db import get_engine
+from storage.db import create_db_engine
 from storage.repositories.brokerage_mirror import BrokerageMirrorRepository
 
 
@@ -49,10 +49,13 @@ def main() -> None:
         "Read-only research surface. Diagnostic allocations are not trade "
         "instructions and this application cannot submit orders."
     )
-    positions = BrokerageMirrorRepository(get_engine(mirror_db_url())).get_latest(
-        "robinhood",
-        "0908",
-    )
+    engine = create_db_engine(mirror_db_url())
+    try:
+        positions = BrokerageMirrorRepository(engine).get_latest("robinhood", "0908")
+    finally:
+        # This one-off read owns its pool; release it without disposing the
+        # process-wide engine used by other application surfaces.
+        engine.dispose()
     if positions.empty:
         st.error("No Robinhood mirror snapshot is available.")
         return
@@ -73,7 +76,7 @@ def main() -> None:
     if optimization:
         try:
             expected_source_fingerprint = calculate_optimizer_source_fingerprint(
-                Path.cwd()
+                Path(__file__).resolve().parent
             )
         except OSError as exc:
             optimization_error = (

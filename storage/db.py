@@ -8,8 +8,9 @@ installing the matching driver; nothing else in the codebase needs to change.
 from __future__ import annotations
 
 from typing import Optional
+from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, inspect, text
 
 from storage.schema import metadata
 
@@ -57,6 +58,37 @@ def create_all(engine: Engine) -> None:
     schema changes; prefer ``alembic upgrade head`` for managed environments.
     """
     metadata.create_all(engine)
+
+
+def require_migrated_schema(engine: Engine) -> None:
+    """Inspect only: application startup must never bootstrap an unversioned DB.
+
+    Explicitly built in-memory fixtures have no migration journal. Persistent
+    databases, including an unversioned create_all database, always need Alembic.
+    """
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if engine.dialect.name == "sqlite" and engine.url.database in {None, "", ":memory:"}:
+        if set(metadata.tables) <= tables and all(
+            set(table.columns.keys()) <= {column["name"] for column in inspector.get_columns(name)}
+            for name, table in metadata.tables.items()):
+            return
+    from alembic.config import Config as AlembicConfig
+    from alembic.script import ScriptDirectory
+    configuration = AlembicConfig(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    expected = ScriptDirectory.from_config(configuration).get_current_head()
+    with engine.connect() as connection:
+        current = (connection.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
+                   if "alembic_version" in tables else [])
+    if current != [expected]:
+        raise RuntimeError("Database schema is not current; run alembic upgrade head for this database.")
+    missing = set(metadata.tables) - tables
+    if missing:
+        raise RuntimeError("Database schema is incomplete; restore/migrate a consistent database: " + ", ".join(sorted(missing)))
+    incomplete = [name for name, table in metadata.tables.items()
+                  if not set(table.columns.keys()) <= {column["name"] for column in inspector.get_columns(name)}]
+    if incomplete:
+        raise RuntimeError("Database columns are incomplete; restore/migrate a consistent database: " + ", ".join(sorted(incomplete)))
 
 
 _default_engine: Optional[Engine] = None

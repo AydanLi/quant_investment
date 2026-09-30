@@ -14,7 +14,7 @@ import pandas as pd
 from sqlalchemy import Engine
 
 from config.settings import Config
-from storage.db import create_all, get_engine
+from storage.db import get_engine, require_migrated_schema
 from storage.repositories import (
     ExperimentRepository,
     GovernanceRepository,
@@ -50,12 +50,8 @@ class ResearchStore:
 
     # -- schema / lifecycle -------------------------------------------------- #
     def init_db(self) -> None:
-        """Create any missing tables (idempotent convenience).
-
-        Alembic remains the authoritative schema manager (``alembic upgrade
-        head``); this is a safety net so the app still works against a fresh DB.
-        """
-        create_all(self.engine)
+        """Compatibility entry point: validate the schema without changing it."""
+        require_migrated_schema(self.engine)
 
     def close(self) -> None:
         """No-op: the engine/pool is shared and managed elsewhere."""

@@ -27,7 +27,8 @@ from execution.budget import price_order, ExecutionBlocked
 from execution.validation import finite_number
 from execution.pretrade import PreTradeVerification, verify_replay_pre_open
 from services.models import PaperCycleStatus, SignalDecision, StoredSignalDecision
-from services.pushover import send_pushover
+from services.pushover import send_pushover, flush_notifications
+from risk.controls import requires_sell_only
 from storage.repositories.execution import ExecutionRepository
 from storage.repositories.signals import SignalRepository
 from storage.repositories.governance import GovernanceRepository
@@ -42,43 +43,6 @@ def _aware(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("Paper execution timestamp must include a UTC offset.")
     return value
-
-
-def _account_payload(account: AccountSnapshot) -> dict[str, object]:
-    return {
-        "account_ref": account.account_ref,
-        "nav": account.nav,
-        "settled_cash": account.settled_cash,
-        "unsettled_cash": account.unsettled_cash,
-        "available_cash": account.available_cash,
-        "positions": {
-            ticker: {
-                "quantity": position.quantity,
-                "mark_price": position.mark_price,
-            }
-            for ticker, position in account.positions.items()
-        },
-        "pending_settlements": [
-            {
-                "movement_key": item.movement_key,
-                "amount": item.amount,
-                "trade_date": item.trade_date,
-                "settlement_date": item.settlement_date,
-                "status": item.status,
-            }
-            for item in account.pending_settlements
-        ],
-        "high_water": account.high_water,
-        "risk_state": account.risk_state,
-        "total_commission": account.total_commission,
-        "last_valuation_session": account.last_valuation_session,
-        "captured_at": account.captured_at.isoformat(),
-        "version": account.version,
-        "accounting_state": dict(account.accounting_state),
-        "dividend_receivable": account.dividend_receivable,
-        "halt_reasons": list(account.halt_reasons),
-        "drift_state": account.drift_state,
-    }
 
 
 @dataclass(frozen=True)
@@ -113,7 +77,7 @@ class PaperCycle:
     @staticmethod
     def _liquidation_allowed(account: AccountSnapshot) -> bool:
         reasons = set(account.halt_reasons) | {account.risk_state}
-        return "DRAWDOWN_HALTED" in reasons and "RECONCILIATION_HALTED" not in reasons
+        return "DRAWDOWN_HALTED" in reasons and not reasons & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}
 
     def _assert_runtime(self, decision: SignalDecision) -> None:
         if decision.account_ref != self.account_ref:
@@ -272,21 +236,8 @@ class PaperCycle:
         )
 
     def flush_notifications(self) -> Mapping[int, str]:
-        outcomes: dict[int, str] = {}
-        from uuid import uuid4
-        token = uuid4().hex
-        for incident in self.execution.claim_notifications(claim_token=token):
-            title = f"Quant Research [{incident.severity}]"
-            message = f"{incident.code} | account={incident.account_ref or '-'}"
-            try:
-                request_id = self.notifier(message, title)
-            except Exception as exc:  # network/credentials must not erase the incident
-                self.execution.mark_notification_failed(incident.incident_id, str(exc), claim_token=token)
-                outcomes[incident.incident_id] = "FAILED"
-            else:
-                self.execution.mark_notification_sent(incident.incident_id, request_id, claim_token=token)
-                outcomes[incident.incident_id] = "SENT"
-        return outcomes
+        return flush_notifications(self.execution, notifier=self.notifier,
+            account_ref=self.account_ref, strategy_version=self.config.strategy_version)
 
     def _miss(self, stored: StoredSignalDecision, *, reason: str, at: datetime) -> None:
         self.signals.transition_cycle(
@@ -402,12 +353,12 @@ class PaperCycle:
         try:
             account, _trigger, _trigger_value, _incident_id = self.execution.mark_account(
                 self.account_ref,
-                prices=reference_prices,
+                prices={ticker: reference_prices.get(ticker) for ticker in account.positions},
                 valuation_session=stored.decision.next_rebalance_session,
                 at=now,
                 drawdown_limit=self.config.portfolio_drawdown_stop,
                 daily_loss_limit=self.config.daily_loss_halt,
-            config=self.config,
+                config=self.config,
                 paper_cycle_id=stored.paper_cycle_id,
             )
         except Exception as exc:
@@ -421,13 +372,16 @@ class PaperCycle:
         if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
             self._halt_cycle(stored, account=account, prices=reference_prices, at=now)
             raise ValueError("Paper account has an independent execution lock.")
+        sell_only = requires_sell_only(account, decision_risk_state=stored.decision.risk_state)
+        required = set(account.positions) if sell_only else set(account.positions) | set(stored.decision.target_weights)
         quotes = {
             ticker: Quote(ticker, float(price), float(price), now)
             for ticker, price in reference_prices.items()
-            if float(price) > 0.0
+            if ticker in required and float(price) > 0.0
         }
         verification = verify_replay_pre_open(decision=stored.decision, verified_at=now,
-            account=account, reference_prices=reference_prices, synthetic_cash_asset=self.config.synthetic_cash_asset)
+            account=account, reference_prices=reference_prices, synthetic_cash_asset=self.config.synthetic_cash_asset,
+            sell_only=sell_only)
         broker = InMemoryPaperBroker(account, quotes)
         oms = OrderManagementSystem(
             self.config, broker, repository=self.execution
@@ -633,11 +587,17 @@ class PaperCycle:
             raise ValueError("Open prices belong to the wrong execution session.")
         if local.time().replace(tzinfo=None) < time(9, 30):
             raise ValueError("Open prices cannot be materialized before 09:30 ET.")
-        required = (set(stored.decision.target_weights) | set(self.execution.get_account(self.account_ref).positions)) - {self.config.synthetic_cash_asset}
+        required = set(self.execution.get_account(self.account_ref).positions) - {self.config.synthetic_cash_asset}
+        if stored.cycle_status == PaperCycleStatus.COMPLETED:
+            required |= set(stored.decision.target_weights) - {self.config.synthetic_cash_asset}
         self.execution.verify_execution_snapshot(source_snapshot_id, session=stored.decision.next_rebalance_session,
             tickers=required, opens=open_prices)
-        self.execution.verify_frozen_replay_inputs(stored.paper_cycle_id,
-            order_type="REPLAY_OPEN", prices=open_prices, source_snapshot_id=source_snapshot_id)
+        frozen_tickers = self.execution.frozen_replay_tickers(stored.paper_cycle_id)
+        if frozen_tickers is not None:
+            self.execution.verify_frozen_replay_inputs(stored.paper_cycle_id,
+                order_type="REPLAY_OPEN",
+                prices={ticker: value for ticker, value in open_prices.items() if ticker in frozen_tickers},
+                source_snapshot_id=source_snapshot_id)
         if stored.cycle_status == PaperCycleStatus.HALTED:
             account = self.execution.get_account(self.account_ref)
             return self._halt_cycle(stored, account=account, prices=open_prices, at=now)
@@ -675,13 +635,6 @@ class PaperCycle:
             PaperCycleStatus.RECONCILED,
         }:
             raise ValueError("Paper cycle must be approved before open replay.")
-        open_prices = {ticker: finite_number(value, f"{ticker} open", positive=True)
-                       for ticker, value in open_prices.items()}
-        invalid = [ticker for ticker, value in open_prices.items() if float(value) <= 0.0]
-        if invalid:
-            raise ValueError(f"Invalid open prices: {', '.join(sorted(invalid))}.")
-        tickers = (set(stored.decision.target_weights) | set(self.execution.get_account(self.account_ref).positions)) - {self.config.synthetic_cash_asset}
-        self.execution.verify_execution_snapshot(source_snapshot_id, session=stored.decision.next_rebalance_session, tickers=tickers)
         self.process_actions(session=stored.decision.next_rebalance_session, at=now, source_snapshot_id=source_snapshot_id)
         account = self.execution.settle_due(
             self.account_ref,
@@ -691,12 +644,12 @@ class PaperCycle:
         try:
             account, _trigger, _trigger_value, _incident_id = self.execution.mark_account(
                 self.account_ref,
-                prices=open_prices,
+                prices={ticker: open_prices.get(ticker) for ticker in account.positions},
                 valuation_session=stored.decision.next_rebalance_session,
                 at=now,
                 drawdown_limit=self.config.portfolio_drawdown_stop,
                 daily_loss_limit=self.config.daily_loss_halt,
-            config=self.config,
+                config=self.config,
                 paper_cycle_id=stored.paper_cycle_id,
             )
         except Exception as exc:
@@ -710,10 +663,24 @@ class PaperCycle:
         hard_locks = set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}
         if hard_locks:
             return self._halt_cycle(stored, account=account, prices=open_prices, at=now)
-        sell_only = bool(set(account.halt_reasons) & {"DRAWDOWN_HALTED", "DAILY_LOSS_HALTED", "VALUATION_HALTED"}) or account.drift_state == "DRIFT_REVIEW"
+        sell_only = requires_sell_only(account, decision_risk_state=stored.decision.risk_state)
         if sell_only:
             self.execution.restrict_batch_to_sells(self.account_ref, paper_cycle_id=stored.paper_cycle_id, at=now)
             account = self.execution.get_account(self.account_ref)
+        if sell_only:
+            # A prohibited buy must not make an approved risk-reducing sale
+            # depend on that asset's unavailable quote or liquidity evidence.
+            input_tickers = set(frozen_tickers) if frozen_tickers is not None else required | {
+                order.ticker for order in self.execution.list_intents(paper_cycle_id=stored.paper_cycle_id)
+                if order.side == Side.SELL
+            }
+            open_prices = {ticker: value for ticker, value in open_prices.items() if ticker in input_tickers}
+        else:
+            required |= set(stored.decision.target_weights) - {self.config.synthetic_cash_asset}
+        open_prices = {ticker: finite_number(value, f"{ticker} open", positive=True)
+                       for ticker, value in open_prices.items()}
+        self.execution.verify_execution_snapshot(source_snapshot_id, session=stored.decision.next_rebalance_session,
+            tickers=required, opens=open_prices)
         quotes = {
             ticker: Quote(ticker, float(price), float(price), now)
             for ticker, price in open_prices.items()
@@ -1003,12 +970,13 @@ class PaperCycle:
             config=self.config,
             paper_cycle_id=(stored.paper_cycle_id if stored is not None else None),
         )
-        if stored is not None and account.risk_state not in {
-            "NORMAL",
-            "WARNING",
-            "DRIFT_REVIEW",
-        }:
-            self._halt_cycle(stored, account=account, prices=prices, at=at, source_snapshot_id=source_snapshot_id)
+        if stored is not None:
+            if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
+                self._halt_cycle(stored, account=account, prices=prices, at=at, source_snapshot_id=source_snapshot_id)
+            elif requires_sell_only(account):
+                # Preserve approvals for fixed sell quantities. Liquidation
+                # reserves only the residual after those sells are terminal.
+                self.execution.restrict_batch_to_sells(self.account_ref, paper_cycle_id=stored.paper_cycle_id, at=_aware(at))
         if self._liquidation_allowed(account):
             self.execution.ensure_account_liquidation(self.account_ref, prices=prices, at=_aware(at), config=self.config, source_snapshot_id=source_snapshot_id)
             account = self.execution.get_account(self.account_ref)

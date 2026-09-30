@@ -1,18 +1,19 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import datetime
 from enum import StrEnum
 import hashlib
 import json
 import math
+from numbers import Integral, Real
 from types import MappingProxyType
 from typing import Mapping
 
 import pandas as pd
 
 
-DATA_QUALITY_MODEL_VERSION = "raw_ohlcv_actions_v3"
+DATA_QUALITY_MODEL_VERSION = "raw_ohlcv_actions_v4"
 RAW_DATA_HASH_MODEL_VERSION = "canonical_daily_v2"
 
 
@@ -311,6 +312,7 @@ class DataQualityReport:
     adjudicated_issue_fingerprints: tuple[str, ...] = field(default_factory=tuple)
     quality_model_version: str | None = None
     raw_hash_model: str | None = None
+    input_contract_hash: str | None = None
 
     @property
     def actionable(self) -> bool:
@@ -349,6 +351,7 @@ class DataQualityReport:
             "decision_set_hash": self.decision_set_hash,
             "quality_model_version": self.quality_model_version,
             "raw_hash_model": self.raw_hash_model,
+            "input_contract_hash": self.input_contract_hash,
             "adjudicated_issue_fingerprints": list(
                 self.adjudicated_issue_fingerprints
             ),
@@ -419,6 +422,8 @@ class DataQualityReport:
                 else str(payload["quality_model_version"])
             ),
             raw_hash_model=payload.get("raw_hash_model"),
+            input_contract_hash=(None if payload.get("input_contract_hash") is None
+                                 else str(payload["input_contract_hash"])),
         )
 
 
@@ -428,6 +433,42 @@ class ProviderPayload:
     actions: tuple[CorporateAction, ...]
     metadata: Mapping[str, Mapping[str, object]]
     source: str
+    ingestion_evidence: Mapping[str, object] | None = None
+
+
+def capture_evidence_value(value: object) -> object:
+    """JSON-safe evidence without normalizing dates, dropping rows or rounding."""
+    if value is pd.NaT:
+        return {"type": "NaT"}
+    if value is pd.NA:
+        return {"type": "NA"}
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, Real):
+        numeric = float(value)
+        return numeric if math.isfinite(numeric) else {"type": "nonfinite_float", "value": str(numeric)}
+    if isinstance(value, (pd.Timestamp, datetime)):
+        return {"type": "timestamp", "value": value.isoformat()}
+    if isinstance(value, pd.DataFrame):
+        return {"representation": "PROVIDER_LIBRARY_RESULT", "columns": capture_evidence_value(list(value.columns)),
+                "dtypes": [str(item) for item in value.dtypes], "index_dtype": str(value.index.dtype),
+                "index": capture_evidence_value(list(value.index)),
+                "rows": [capture_evidence_value(list(row)) for row in value.itertuples(index=False, name=None)]}
+    if isinstance(value, Mapping):
+        return {str(key): capture_evidence_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [capture_evidence_value(item) for item in value]
+    if is_dataclass(value):
+        return {item.name: capture_evidence_value(getattr(value, item.name)) for item in fields(value)}
+    return {"type": type(value).__name__, "value": str(value)}
+
+
+def capture_provider_payload(payload: ProviderPayload) -> dict[str, object]:
+    return {"source": payload.source, "bars": capture_evidence_value(payload.bars),
+            "actions": capture_evidence_value(payload.actions), "metadata": capture_evidence_value(payload.metadata),
+            "provider_capture": capture_evidence_value(payload.ingestion_evidence)}
 
 
 def _date_text(value: object) -> str:

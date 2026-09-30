@@ -261,12 +261,13 @@ class GovernanceRepository(BaseRepository):
             if result.rowcount != 1:
                 raise ValueError("Universe approval changed concurrently; the original evidence was preserved.")
 
-    def config_for_universe(self, version: str, *, base_config: Config | None = None) -> Config:
-        """Resolve actual approved members; a version label never selects a default pool."""
+    def config_for_universe(self, version: str, *, base_config: Config | None = None,
+                            require_approved: bool = True) -> Config:
+        """Resolve real members; draft access is only for data collection/diagnostics."""
         with self.engine.connect() as conn:
             row = conn.execute(select(universe_versions).where(
                 universe_versions.c.version == version)).mappings().one_or_none()
-        if row is None or row["status"] != "approved":
+        if row is None or (require_approved and row["status"] != "approved"):
             raise ValueError("Research requires a real approved universe version.")
         if row["rules_json"] != asdict(EligibilityRules()):
             raise ValueError("Universe eligibility rules are unsupported by this research engine.")

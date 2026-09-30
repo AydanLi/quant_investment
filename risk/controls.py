@@ -20,11 +20,12 @@ def risk_state_projection(halt_reasons, drift_state: str = "NORMAL") -> str:
 @dataclass(frozen=True)
 class AccountRiskAssessment:
     high_water: float
-    drawdown: float
+    drawdown: float | None
     daily_return: float | None
     halt_reasons: tuple[str, ...]
     drift_state: str
     new_halts: tuple[str, ...]
+    valuation_reasons: tuple[str, ...] = ()
 
     @property
     def state(self) -> str:
@@ -33,16 +34,18 @@ class AccountRiskAssessment:
 
 def evaluate_account_risk(*, config: Config, nav: float, high_water: float,
                           previous_close_nav: float | None, weights: Mapping[str, float],
-                          halt_reasons=(), is_official_close: bool = False) -> AccountRiskAssessment:
+                          halt_reasons=(), is_official_close: bool = False,
+                          high_water_verified: bool = True) -> AccountRiskAssessment:
     """Financial halts latch independently; valuation never clears another lock."""
     if not all(isfinite(x) and x > 0 for x in (nav, high_water)):
         raise ValueError("Risk NAV and high water must be finite and positive.")
-    if is_official_close:
+    if is_official_close and high_water_verified:
         high_water = max(nav, high_water)
-    drawdown = nav / high_water - 1
+    drawdown = nav / high_water - 1 if high_water_verified else None
     daily_return = None
     before = set(halt_reasons)
     reasons = set(before)
+    valuation_reasons = [] if high_water_verified else ["HIGH_WATER_BASIS_MISSING"]
     if previous_close_nav is not None:
         if not isfinite(previous_close_nav) or previous_close_nav <= 0:
             raise ValueError("Previous close NAV must be finite and positive.")
@@ -52,7 +55,10 @@ def evaluate_account_risk(*, config: Config, nav: float, high_water: float,
             reasons.add("DAILY_LOSS_HALTED")
     else:
         reasons.add("VALUATION_HALTED")
-    if drawdown <= -config.portfolio_drawdown_stop:
+        valuation_reasons.append("PREVIOUS_OFFICIAL_CLOSE_MISSING")
+    if valuation_reasons:
+        reasons.add("VALUATION_HALTED")
+    if drawdown is not None and drawdown <= -config.portfolio_drawdown_stop:
         reasons.add("DRAWDOWN_HALTED")
     risky = [weight for ticker, weight in weights.items()
              if ticker not in {config.cash_asset, config.synthetic_cash_asset}]
@@ -64,7 +70,15 @@ def evaluate_account_risk(*, config: Config, nav: float, high_water: float,
                           warning + config.drift_review_weight - config.drift_warning_weight))
     drift = "DRIFT_REVIEW" if largest > review else "WARNING" if largest > warning else "NORMAL"
     return AccountRiskAssessment(high_water, drawdown, daily_return, tuple(sorted(reasons)),
-                                 drift, tuple(sorted(reasons - before)))
+                                 drift, tuple(sorted(reasons - before)), tuple(sorted(valuation_reasons)))
+
+
+def requires_sell_only(account, *, decision_risk_state: str | None = None) -> bool:
+    """Financial restrictions suppress buys without authorizing independent locks."""
+    states = set(account.halt_reasons) | {account.risk_state, account.drift_state}
+    if decision_risk_state is not None:
+        states.add(decision_risk_state)
+    return bool(states & {"DAILY_LOSS_HALTED", "DRAWDOWN_HALTED", "VALUATION_HALTED", "DRIFT_REVIEW"})
 
 
 class RiskStatus(StrEnum):

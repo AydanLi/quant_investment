@@ -348,6 +348,9 @@ def _trigger_drawdown(engine):
     snapshot_id = _execution_snapshot(engine, "2026-08-03", prices)
     halted = cycle.value_account(decision_id=decision_id, prices=prices,
         valuation_session="2026-08-03", at=datetime(2026, 8, 3, 21, tzinfo=ET), source_snapshot_id=snapshot_id)
+    # The approved monthly sell was never executed during its real session.
+    # End that opportunity explicitly before reserving a new liquidation.
+    cycle.expire_batch(decision_id=decision_id, at=datetime(2026, 8, 3, 21, tzinfo=ET))
     cycle.record_close(session="2026-08-03", prices=prices, at=datetime(2026, 8, 3, 21, tzinfo=ET), source_snapshot_id=snapshot_id)
     assert halted.risk_state == "DRAWDOWN_HALTED"
     return cycle, decision_id
@@ -493,12 +496,11 @@ def test_drawdown_halt_persists_and_creates_unapproved_next_session_liquidation(
     restarted = PaperCycle(
         Config(strategy_version="SV-001"), engine=engine, notifier=lambda _m, _t: "id"
     )
-    again = _materialize_open(restarted,
-        decision_id,
-        open_prices={"SPY": 80.0, "BIL": 100.0},
-        published_at=datetime(2026, 8, 3, 9, 32, tzinfo=ET),
-    )
-    assert again.status == PaperCycleStatus.HALTED
+    with pytest.raises(ValueError, match="wrong execution session"):
+        _materialize_open(restarted, decision_id,
+            open_prices={"SPY": 80.0, "BIL": 100.0},
+            published_at=datetime(2026, 8, 4, 9, 32, tzinfo=ET))
+    assert restarted.execution.get_account("local-paper").risk_state == "DRAWDOWN_HALTED"
     with engine.connect() as conn:
         assert conn.execute(select(func.count()).select_from(execution_fills)).scalar_one() == 0
         liquidations = tuple(
@@ -511,7 +513,7 @@ def test_drawdown_halt_persists_and_creates_unapproved_next_session_liquidation(
         assert len(liquidations) == 1
         assert liquidations[0]["status"] == "DRAFT"
         assert liquidations[0]["execution_session"] == "2026-08-04"
-        assert conn.execute(select(paper_cycles.c.status)).scalar_one() == "HALTED"
+        assert conn.execute(select(paper_cycles.c.status)).scalar_one() == "MISSED"
         assert conn.execute(
             select(func.count()).select_from(risk_incidents).where(
                 risk_incidents.c.code == "DRAWDOWN_HALTED"
@@ -579,23 +581,24 @@ def test_drawdown_recovery_waits_until_next_month_end_and_resets_high_water():
         published_at=datetime(2026, 8, 4, 9, 31, tzinfo=ET),
     )
     cycle.settle(session="2026-08-05", at=datetime(2026, 8, 5, 8, 0, tzinfo=ET))
-    reconciliation = cycle.reconcile_halted_account(
-        decision_id,
+    liquidation_batch_id = int(cycle.execution.list_liquidation_batches("local-paper")[-1]["id"])
+    reconciliation = cycle.reconcile_account_state(
+        liquidation_batch_id=liquidation_batch_id,
         prices={},
         at=datetime(2026, 8, 5, 9, 0, tzinfo=ET),
         source_snapshot_id=_execution_snapshot(engine, "2026-08-05", {}),
     )
-    assert reconciliation.account.positions == {}
+    assert reconciliation["account"].positions == {}
     with engine.connect() as conn:
         assert conn.execute(
             select(reconciliations.c.status).where(
-                reconciliations.c.id == reconciliation.reconciliation_id
+                reconciliations.c.id == reconciliation["reconciliation_id"]
             )
         ).scalar_one() == "matched"
 
     with pytest.raises(ValueError, match="not eligible"):
         cycle.authorize_risk_recovery(
-            reconciliation_id=int(reconciliation.reconciliation_id),
+            reconciliation_id=int(reconciliation["reconciliation_id"]),
             authorized_by="risk-operator",
             note="Liquidation and account reconciliation reviewed.",
             at=datetime(2026, 8, 28, 16, 0, tzinfo=ET),
@@ -604,11 +607,11 @@ def test_drawdown_recovery_waits_until_next_month_end_and_resets_high_water():
         recorded_at=datetime(2026, 8, 28, 20, tzinfo=ET))
     cycle.record_close(session="2026-08-31", prices={}, at=datetime(2026, 8, 31, 20, 30, tzinfo=ET),
         source_snapshot_id=_execution_snapshot(engine, "2026-08-31", {}))
-    reconciliation = cycle.reconcile_halted_account(decision_id, prices={},
+    reconciliation = cycle.reconcile_account_state(liquidation_batch_id=liquidation_batch_id, prices={},
         at=datetime(2026, 8, 31, 20, 30, tzinfo=ET),
         source_snapshot_id=_execution_snapshot(engine, "2026-08-31", {}))
     recovered = cycle.authorize_risk_recovery(
-        reconciliation_id=int(reconciliation.reconciliation_id),
+        reconciliation_id=int(reconciliation["reconciliation_id"]),
         authorized_by="risk-operator",
         note="Liquidation and account reconciliation reviewed.",
         at=datetime(2026, 8, 31, 20, 31, tzinfo=ET),

@@ -11,25 +11,16 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy import select, func
 
-from backtest.engine import Backtester
 from config.settings import Config
-from data.features import FeatureEngineer
 from data.adjustments import locally_adjust_ohlcv
-from data.trusted_loader import TrustedMarketDataLoader
-from data.providers import FredRiskFreeProvider, ProviderError
-from report.benchmarks import build_benchmark_returns
-from report.reporter import ReportGenerator
-from risk.engine import RiskEngine
 from services.dashboard_display import equity_chart, eligible_comparison_runs, format_parameter_display_value, runtime_is_verified, evidence_period_metrics
 from services.dashboard_i18n import localize_frame, translate, translate_warning
 from services.experiment_validation import validate_experiment_parameters
+from services.experiment_runner import run_and_save_experiment
 from services.factor_monitor import FACTOR_LABELS, build_factor_monitor
 from services.monte_carlo_monitor import build_monte_carlo_monitor
-from services.signal_service import SignalService
 from storage.schema import admission_runs, dataset_snapshots, strategy_versions
 from storage.store import ResearchStore
-from strategy.momentum_rotation import MomentumRotationStrategy
-from strategy.regime import RegimeDetector
 
 
 DB_PATH = "quant_research.db"
@@ -346,93 +337,28 @@ def execute_experiment_and_save(
         ewma_half_life_days=ewma_half_life_days,
         pca_stress_multiplier=pca_stress_multiplier,
     )
-    if frozen_strategy_version is not None:
-        store = ResearchStore(db_url=config.db_url)
-        try:
-            manifest = store.governance.load_frozen_runtime(frozen_strategy_version)
-            frozen = manifest.to_config(db_url=config.db_url)
-        finally:
-            store.close()
-        editable_fields = (
-            "start_date", "rebalance_frequency", "top_n", "min_momentum_threshold",
-            "target_annual_vol", "max_asset_weight", "risk_off_cash_weight",
-            "vix_risk_off_threshold", "vix_high_threshold", "trading_cost_bps",
-            "slippage_bps", "risk_model", "ewma_half_life_days", "pca_stress_multiplier",
-        )
-        changed = [field for field in editable_fields if getattr(config, field) != getattr(frozen, field)]
-        if changed:
-            raise ValueError("Frozen strategy fields cannot change in the dashboard: " + ", ".join(changed))
-        config = frozen
-
-    loader = TrustedMarketDataLoader(config)
-    data = loader.load()
-
-    fe = FeatureEngineer(data, config)
-    prices = fe.make_price_frame()
-    execution_prices = fe.make_open_frame().reindex(prices.index)
-    raw_close_prices = fe.make_raw_close_frame().reindex(prices.index)
-    median_dollar_volume = fe.make_median_dollar_volume_frame().reindex(prices.index)
-    returns = fe.make_returns_frame(prices)
-    features = fe.compute_features(prices, returns)
-
-    regime_detector = RegimeDetector(config)
-    strategy = MomentumRotationStrategy(config)
-    risk_engine = RiskEngine(config)
-
-    bt = Backtester(
-        config=config,
-        prices=prices,
-        returns=returns,
-        features=features,
-        regime_detector=regime_detector,
-        strategy=strategy,
-        risk_engine=risk_engine,
-        execution_prices=execution_prices,
-        raw_close_prices=raw_close_prices,
-        corporate_actions=fe.corporate_actions(),
-        median_dollar_volume=median_dollar_volume,
-    )
-    results = bt.run()
-    portfolio = results["portfolio"]
-    orders = results["orders"]
-
-    reporter = ReportGenerator(config)
-    try:
-        risk_free = FredRiskFreeProvider().fetch_daily_returns(
-            config.start_date, config.end_date
-        )
-    except ProviderError:
-        risk_free = None
-    summary = reporter.summarize(
-        portfolio,
-        risk_free_returns=risk_free,
-        risk_free_source="FRED DGS3MO",
-        benchmark_returns=build_benchmark_returns(prices),
-        orders=orders,
-        asset_returns=returns,
-    )
-
-    signal_service = SignalService(config, loader=loader)
-    latest_signal = signal_service.generate_latest_allocation()
-
-    store = ResearchStore()
+    store = ResearchStore(db_url=config.db_url)
     try:
         store.init_db()
-        run_id = store.save_full_run(
-            scenario_name=scenario_name,
-            config=config,
-            summary=summary,
-            portfolio=portfolio,
-            order_df=orders,
-            latest_signal=latest_signal,
-            dataset_snapshot_id=loader.dataset_snapshot_id,
-            universe_version=config.universe_version,
-            strategy_version=config.strategy_version,
+        if frozen_strategy_version is not None:
+            manifest = store.governance.load_frozen_runtime(frozen_strategy_version)
+            frozen = manifest.to_config(db_url=config.db_url)
+            editable_fields = (
+                "start_date", "rebalance_frequency", "top_n", "min_momentum_threshold",
+                "target_annual_vol", "max_asset_weight", "risk_off_cash_weight",
+                "vix_risk_off_threshold", "vix_high_threshold", "trading_cost_bps",
+                "slippage_bps", "risk_model", "ewma_half_life_days", "pca_stress_multiplier",
+            )
+            changed = [field for field in editable_fields if getattr(config, field) != getattr(frozen, field)]
+            if changed:
+                raise ValueError("Frozen strategy fields cannot change in the dashboard: " + ", ".join(changed))
+            config = frozen
+        result = run_and_save_experiment(
+            config, scenario_name, store=store,
         )
+        return result.run_id
     finally:
         store.close()
-
-    return run_id
 
 
 

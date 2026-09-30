@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 import hashlib
 import json
 from typing import Mapping
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import numpy as np
 import pandas as pd
@@ -14,12 +16,16 @@ from config.settings import Config
 from config.universe import INITIAL_SECURITY_CLASSIFICATION
 from data.adjustments import locally_adjust_ohlcv
 from data.calendar import NyseCalendar
-from data.models import DataQualityIssue, DataQualityStatus, ProviderPayload, QualitySeverity
+from data.models import (DataQualityIssue, DataQualityStatus, ProviderPayload, QualitySeverity,
+                         capture_provider_payload, capture_evidence_value)
 from data.payment_evidence import resolve_payment_evidence
 from data.providers import (CboeVixProvider, FredVixProvider, ProviderError,
                             TiingoMarketDataProvider, YahooMarketDataProvider)
 from data.quality import (_quality_snapshot_hash, _validate_raw_payload,
-                          assess_market_data_quality, dataset_content_hash)
+                          assess_market_data_quality, dataset_content_hash, build_input_contract,
+                          validate_snapshot_storage_payload)
+from data.usage import EXPLORATORY_PURPOSE
+from storage.db import require_migrated_schema
 from storage.repositories.trusted_data import TrustedMarketDataRepository
 from storage.repositories.governance import GovernanceRepository
 
@@ -64,6 +70,7 @@ class ExplorationDataLoader:
                  approved_universe_version: str | None = None):
         self.config = replace(config, universe=list(config.universe))
         self.repository = repository or TrustedMarketDataRepository(db_url=config.db_url)
+        require_migrated_schema(self.repository.engine)
         self.calendar = NyseCalendar()
         self.approved_universe_version = approved_universe_version
         self.approved_classifications = ({} if approved_universe_version is None else
@@ -89,7 +96,7 @@ class ExplorationDataLoader:
             raise ValueError("Exploration tickers must be nonempty.")
 
     def _fetch_role(self, provider, vix_provider, role):
-        bars, metadata, actions, issues = {}, {}, [], []
+        bars, metadata, actions, issues, captures = {}, {}, [], [], {}
         provider_name = "tiingo" if provider is None else provider.name
         completed = self.calendar.latest_completed_session(self.as_of)
         requested_end = pd.Timestamp(self.config.end_date).normalize() if self.config.end_date else completed
@@ -110,6 +117,9 @@ class ExplorationDataLoader:
                     payload = provider.fetch([ticker], self.config.start_date, self.config.end_date)
                 if not isinstance(payload, ProviderPayload):
                     raise ValueError("Provider returned an unsupported payload.")
+                # Keep the original sequence, including rows rejected below.
+                # The accepted daily snapshot cannot represent duplicate dates.
+                captures[ticker] = capture_provider_payload(payload)
                 if set(payload.bars) - {ticker} or any(action.ticker.upper() != ticker for action in payload.actions):
                     raise ValueError("Provider returned another symbol's evidence.")
                 frame = payload.bars.get(ticker)
@@ -121,12 +131,21 @@ class ExplorationDataLoader:
                     continue
                 if not isinstance(frame, pd.DataFrame):
                     raise ValueError("Provider history is not a dataframe.")
+                storage_error = None
+                try:
+                    validate_snapshot_storage_payload(payload)
+                except (ValueError, TypeError, OverflowError) as exc:
+                    storage_error = str(exc)
                 frame = frame.copy()
                 frame.index = pd.DatetimeIndex(frame.index).tz_localize(None).normalize()
                 payload = ProviderPayload({ticker: frame}, tuple(payload.actions),
                                           {ticker: metadata[ticker]}, source)
                 validation = _validate_raw_payload(payload, required_tickers=[ticker],
                     config=self.config, calendar=self.calendar, role=role)
+                if storage_error and not validation:
+                    validation.append(_issue("UNREPRESENTABLE_ORIGINAL_INPUT",
+                        "The original provider rows cannot be stored without changing their meaning.",
+                        ticker, role, reason=storage_error))
                 if role == "primary" and not is_vix and metadata[ticker]["price_split_basis"] != "as_traded":
                     if not any(issue.code == "PRIMARY_PRICE_BASIS_NOT_AS_TRADED" for issue in validation):
                         validation.append(_issue("PRIMARY_PRICE_BASIS_NOT_AS_TRADED",
@@ -161,10 +180,13 @@ class ExplorationDataLoader:
                 bars[ticker] = frame
                 actions.extend(payload.actions)
             except (ProviderError, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
+                captures.setdefault(ticker, {"failure_type": type(exc).__name__,
+                    "provider_evidence": capture_evidence_value(getattr(exc, "evidence", None))})
                 issues.append(_issue("PRIMARY_PROVIDER_FAILED" if role == "primary" else "SECONDARY_PROVIDER_FAILED",
                     "Provider history could not be prepared; this failure is not an empty result.",
                     ticker, role, error_type=type(exc).__name__))
-        return ProviderPayload(bars, tuple(actions), metadata, f"{provider_name}+{vix_provider.name}"), issues
+        return ProviderPayload(bars, tuple(actions), metadata, f"{provider_name}+{vix_provider.name}",
+                               ingestion_evidence={"symbols": captures}), issues
 
     def _classification(self, payload, declarations):
         metadata = {ticker: dict(item) for ticker, item in payload.metadata.items()}
@@ -257,11 +279,12 @@ class ExplorationDataLoader:
         return extra, locally_explained
 
     def load(self, declarations=None) -> ExplorationDataset:
+        contract = build_input_contract(self.config, purpose=EXPLORATORY_PURPOSE)
         primary, primary_issues = self._fetch_role(self.primary_provider, self.vix_provider, "primary")
         secondary, secondary_issues = self._fetch_role(self.secondary_provider, self.vix_validation_provider, "secondary")
         primary, declaration_issues = self._classification(primary, declarations)
         report = assess_market_data_quality(primary, secondary, required_tickers=self.tickers,
-            config=self.config, calendar=self.calendar, as_of=self.as_of)
+            config=self.config, calendar=self.calendar, as_of=self.as_of, input_contract=contract)
         extreme_issues, locally_explained = self._extremes(primary, report)
         payment_issues = [_issue("UNCONFIRMED_DIVIDEND_PAYMENT",
             "Dividend entitlement is known, but payment remains unconfirmed and stays receivable.", action.ticker,
@@ -308,17 +331,25 @@ class ExplorationDataLoader:
         report = replace(report, issues=all_issues, status=status, content_hash=_quality_snapshot_hash(
             status=status, expected_session=report.expected_session, latest_session=report.latest_session,
             stale_sessions=report.stale_sessions, issues=all_issues, raw_data_hash=report.raw_data_hash,
-            quality_model_version=report.quality_model_version))
+            quality_model_version=report.quality_model_version, contract_hash=report.input_contract_hash))
+        ingestion_attempt_id = self.repository.record_ingestion_attempt(
+            attempt_key=str(uuid4()), requested_config=contract,
+            sources={"primary": {"provider": primary.source, "capture": primary.ingestion_evidence},
+                     "secondary": {"provider": secondary.source, "capture": secondary.ingestion_evidence}},
+            outcome="QUARANTINED" if primary_issues or secondary_issues else "CAPTURED",
+            diagnostic={"quality_report": report.to_dict()}, recorded_at=datetime.now(timezone.utc))
         snapshot_id = self.repository.create_snapshot(report, as_of=self.as_of.isoformat(),
             start_date=self.config.start_date, end_date=self.config.end_date, bars=primary.bars, actions=primary.actions,
             source_by_ticker={ticker: str(primary.metadata[ticker]["source"]) for ticker in primary.bars},
-            secondary_payload=secondary, primary_metadata=primary.metadata)
+            secondary_payload=secondary, primary_metadata=primary.metadata, input_contract=contract,
+            ingestion_attempt_id=ingestion_attempt_id)
         issue_records = report.to_dict()["issues"]
         for issue in issue_records:
             issue["exploration_blocking"] = issue["code"] in blocked.get(issue["ticker"], set())
         metadata = {**_SCOPE, "as_of": self.as_of.isoformat(), "start_date": self.config.start_date,
             "end_date": self.config.end_date, "primary_source": primary.source, "secondary_source": secondary.source,
             "quality_status": report.status.value, "raw_data_hash": report.raw_data_hash,
+            "input_contract_hash": report.input_contract_hash, "ingestion_attempt_id": ingestion_attempt_id,
             "approved_universe_version": self.approved_universe_version,
             "admissible": False, "paper_eligible": False, "historical_universe_integrity": False,
             "risk_free_source": "fred_dgs3mo", "risk_free_fetch": "comparison_service",

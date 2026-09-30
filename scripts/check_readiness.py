@@ -21,6 +21,33 @@ from data.calendar import NyseCalendar
 from storage.repositories.governance import GovernanceRepository
 
 
+def snapshot_decision_statistics(repository, snapshot_id: int, quality: DataQualityReport) -> dict:
+    """Reapply the bound adjudication rules; unknown legacy scope is not approval."""
+    from data.quality import config_from_input_contract, summarize_quality_decisions
+    from storage.schema import dataset_snapshots
+    from sqlalchemy import select
+    source_id = quality.source_snapshot_id or snapshot_id
+    sources = repository.verified_snapshot_sources(source_id)
+    contract = repository.snapshot_contract(source_id)
+    if contract is None:
+        raise ValueError("LEGACY_UNBOUND_REASSESSMENT_REQUIRED")
+    with repository.engine.connect() as connection:
+        row = connection.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == source_id)).mappings().one()
+    source_report = DataQualityReport.from_dict(row["quality_json"])
+    if source_report.quality_model_version != DATA_QUALITY_MODEL_VERSION:
+        raise ValueError("CURRENT_QUALITY_MODEL_REQUALIFICATION_REQUIRED")
+    config = config_from_input_contract(contract, db_url=str(repository.engine.url))
+    decisions = repository.quality_decisions(source_id)
+    if quality.source_snapshot_id is not None:
+        from data.quality import apply_data_quality_decisions
+        derived = apply_data_quality_decisions(source_report, decisions, source_snapshot_id=source_id,
+            primary=sources.get("primary"), secondary=sources.get("secondary"), config=config)
+        if derived.decision_set_hash != quality.decision_set_hash:
+            raise ValueError("Derived snapshot decision-set hash differs from its source decisions.")
+    return summarize_quality_decisions(source_report, decisions, source_snapshot_id=source_id,
+        primary=sources.get("primary"), secondary=sources.get("secondary"), config=config)
+
+
 def build_readiness_report(database: Path) -> dict[str, object]:
     database = Path(database).resolve(strict=True)
     blockers = []
@@ -40,20 +67,32 @@ def build_readiness_report(database: Path) -> dict[str, object]:
             blockers.append("SCHEMA_MIGRATION_REQUIRED")
         snapshots = (connection.execute("SELECT id,status,quality_json FROM dataset_snapshots ORDER BY id").fetchall()
                      if "dataset_snapshots" in tables else [])
-        decisions = (connection.execute("SELECT source_snapshot_id,issue_fingerprint FROM data_quality_decisions").fetchall()
-                     if "data_quality_decisions" in tables else [])
-        adjudicated = {(row[0], row[1]) for row in decisions}
         snapshot_facts = []
-        for snapshot in snapshots:
-            quality = DataQualityReport.from_dict(json.loads(snapshot["quality_json"]))
-            applied = set(quality.adjudicated_issue_fingerprints)
-            pending = sum(issue.severity.value == "BLOCK" and issue.fingerprint not in applied
-                          and (snapshot["id"], issue.fingerprint) not in adjudicated
-                          for issue in quality.issues)
-            snapshot_facts.append({"id": snapshot["id"], "status": snapshot["status"],
-                                   "unadjudicated_blocking_issues": pending,
-                                   "quality_model_version": quality.quality_model_version,
-                                   "latest_session": quality.latest_session})
+        stats_engine = (create_engine("sqlite://", creator=lambda: sqlite3.connect(database.as_uri() + "?mode=ro", uri=True))
+                        if facts["schema_revision"] == head else None)
+        try:
+            from storage.repositories.trusted_data import TrustedMarketDataRepository
+            repository = None if stats_engine is None else TrustedMarketDataRepository(engine=stats_engine)
+            for snapshot in snapshots:
+                quality = DataQualityReport.from_dict(json.loads(snapshot["quality_json"]))
+                fact = {"id": snapshot["id"], "status": snapshot["status"],
+                    "quality_model_version": quality.quality_model_version, "latest_session": quality.latest_session,
+                    "raw_blocking_issues": sum(issue.severity.value == "BLOCK" for issue in quality.issues)}
+                try:
+                    if repository is None:
+                        raise ValueError("SCHEMA_MIGRATION_REQUIRED")
+                    stats = snapshot_decision_statistics(repository, snapshot["id"], quality)
+                    fact.update(stats, statistics_state="VERIFIED", unadjudicated_blocking_issues=stats["unreviewed"])
+                except (ValueError, KeyError, TypeError) as error:
+                    # Keep an upper bound visible; failed verification is never zero issues.
+                    fact.update(statistics_state="REQUALIFICATION_REQUIRED", statistics_error=str(error),
+                        accepted_exception=None, rejected=None, unreviewed=None,
+                        unresolved=fact["raw_blocking_issues"],
+                        unadjudicated_blocking_issues=fact["raw_blocking_issues"])
+                snapshot_facts.append(fact)
+        finally:
+            if stats_engine is not None:
+                stats_engine.dispose()
         facts["snapshots"] = snapshot_facts
         latest = snapshots[-1] if snapshots else None
         if latest is None or latest["status"] not in {"TRUSTED", "WARNING", "TRUSTED_WITH_EXCEPTIONS"}:

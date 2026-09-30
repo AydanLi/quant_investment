@@ -174,6 +174,33 @@ def test_valid_schema_v2_result_renders_full_read_only_audit(monkeypatch, tmp_pa
     assert len(at.dataframe) == 3
 
 
+def test_valid_result_source_identity_is_independent_of_launch_directory(monkeypatch, tmp_path):
+    captured_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    snapshot_id = _save_snapshot(f"sqlite:///{(tmp_path / 'seed.db').as_posix()}",
+        captured_at=captured_at)
+    result = _valid_result(snapshot_id, generated_at=captured_at + timedelta(minutes=30))
+    launch_directory = tmp_path / "unrelated-launch-directory"
+    launch_directory.mkdir()
+    monkeypatch.chdir(launch_directory)
+
+    at = _run_app(monkeypatch, tmp_path, result=result, captured_at=captured_at)
+
+    _assert_read_only(at)
+    assert len(at.error) == 0, _messages(at.error)
+    assert _metrics(at)["Result integrity"] == "Valid"
+
+
+def test_mirror_read_releases_its_owned_database_connection(monkeypatch, tmp_path):
+    at = _run_app(monkeypatch, tmp_path)
+    _assert_read_only(at)
+    database_path = tmp_path / "mirror.db"
+    released_path = tmp_path / "released-mirror.db"
+
+    # Windows refuses this rename while SQLite's pooled handle remains open.
+    database_path.rename(released_path)
+    assert released_path.is_file()
+
+
 def test_no_result_degrades_to_instructions_without_exception(monkeypatch, tmp_path):
     at = _run_app(monkeypatch, tmp_path)
 

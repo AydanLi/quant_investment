@@ -12,6 +12,7 @@ from data.calendar import NyseCalendar
 from data.models import CorporateAction
 from execution.accounting import CorporateActionState, apply_corporate_actions, apply_fill, portfolio_nav
 from execution.budget import plan_rebalance
+from execution.validation import validate_exchange_session
 
 
 @dataclass
@@ -55,17 +56,23 @@ class PortfolioLedger:
         return ledger
 
     def settle(self, session: pd.Timestamp) -> None:
+        session_text = validate_exchange_session(str(pd.Timestamp(session).date()))
+        last = self.corporate_action_state.last_settlement_session
+        if last is not None and session_text < last:
+            raise ValueError("Settlement sessions must be processed chronologically.")
         pending = []
+        settled_cash = self.settled_cash_balance
         for item in self.settlement_queue:
             if item.settlement_date <= pd.Timestamp(session).normalize():
-                self.settled_cash_balance += item.amount
+                settled_cash += item.amount
             else:
                 pending.append(item)
-        self.settlement_queue = pending
-        if not np.isfinite(self.settled_cash_balance) or self.settled_cash_balance < -1e-6:
+        if not np.isfinite(settled_cash) or settled_cash < -1e-6:
             raise ValueError("Settled cash became invalid; cash-account invariant failed.")
-        if self.settled_cash_balance < 0.:
-            self.settled_cash_balance = 0.  # Floating-point dust, never financing.
+        self.settled_cash_balance = max(settled_cash, 0.)  # Floating-point dust, never financing.
+        self.settlement_queue = pending
+        self.corporate_action_state = replace(self.corporate_action_state,
+                                              last_settlement_session=session_text)
 
     def apply_corporate_actions(self, actions: Iterable[CorporateAction], session: object,
                                 *, phase: str = "OPEN") -> None:
@@ -111,11 +118,13 @@ class PortfolioLedger:
 
     def rebalance(self, *, signal_date: pd.Timestamp, execution_date: pd.Timestamp,
                   target_weights: Mapping[str, float], prices: pd.Series,
-                  median_dollar_volume: pd.Series | None = None, risk_off: bool = False) -> dict[str, float]:
+                  median_dollar_volume: pd.Series | None = None, risk_off: bool = False,
+                  sell_only: bool = False) -> dict[str, float]:
         open_nav = self.mark(prices)
         plan = plan_rebalance(self.config, nav=open_nav, cash_available=self.cash,
                               quantities=self.quantities, target_weights=target_weights, prices=prices,
-                              median_dollar_volume=median_dollar_volume, risk_off=risk_off)
+                              median_dollar_volume=median_dollar_volume, risk_off=risk_off,
+                              sell_only=sell_only)
         quantities, costs = dict(self.quantities), dict(self.average_costs)
         orders = []
         net_settlement = 0.

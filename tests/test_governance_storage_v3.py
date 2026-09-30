@@ -406,6 +406,7 @@ def test_execution_repository_is_environment_scoped_and_fill_idempotent():
         price=100.0,
         commission=0.35,
         implementation_shortfall_bps=-2.0,
+        settlement_date="2026-07-17",
     )
     repository.save_fill(intent_id, fill)
     repository.save_fill(intent_id, fill)

@@ -69,6 +69,39 @@ Evaluator = Callable[
 TrialCallback = Callable[[Mapping[str, object]], None]
 
 
+def _failed_evaluation_record(exc: Exception) -> dict[str, object]:
+    failed = EvaluationMetrics(
+        excess_sharpe=float("-inf"), net_return=float("-inf"),
+        benchmark_return=float("nan"), max_drawdown=float("nan"),
+    )
+    return {"status": "failed", "error": f"{type(exc).__name__}: {exc}",
+            "metrics": asdict(failed)}
+
+
+def _initial_account_summary(state: object | None) -> dict[str, object]:
+    if state is None:
+        return {"initialization": "CASH_START"}
+    ledger = getattr(state, "ledger", None)
+    if ledger is None:
+        # Injected research evaluators may use their own explicit state type.
+        return {"state_type": type(state).__name__, "value": str(state)}
+    return {
+        "last_session": str(pd.Timestamp(state.last_session).date()),
+        "previous_nav": state.previous_nav,
+        "quantities": dict(ledger.quantities),
+        "average_costs": dict(ledger.average_costs),
+        "settled_cash": ledger.settled_cash_balance,
+        "unsettled_cash": ledger.unsettled_cash,
+        "dividend_receivable": ledger.dividend_receivable,
+        "settlements": [{"session": str(item.settlement_date.date()), "amount": item.amount}
+                        for item in ledger.settlement_queue],
+        "risk_state": deepcopy(state.risk_monitor_state),
+        "pending_target": deepcopy(state.pending_target),
+        "pending_signal_date": (None if state.pending_signal_date is None else
+                                str(pd.Timestamp(state.pending_signal_date).date())),
+    }
+
+
 def _evaluation_record(
     evaluator: Evaluator,
     candidate: CandidateParameters,
@@ -83,17 +116,7 @@ def _evaluation_record(
             "metrics": asdict(metric),
         }
     except Exception as exc:  # individual trial failure must remain auditable
-        failed = EvaluationMetrics(
-            excess_sharpe=float("-inf"),
-            net_return=float("-inf"),
-            benchmark_return=float("nan"),
-            max_drawdown=float("nan"),
-        )
-        return {
-            "status": "failed",
-            "error": f"{type(exc).__name__}: {exc}",
-            "metrics": asdict(failed),
-        }
+        return _failed_evaluation_record(exc)
 
 
 def _record_score(record: Mapping[str, object]) -> float:
@@ -311,19 +334,35 @@ class NestedExpandingAdmissionRunner:
         # cached scores. A score cannot reconstruct unsettled cash or orders.
         if continuous:
             key = (stage, cost_bps)
-            path = self.evaluator.evaluate_path(
-                candidate, training, validation, cost_bps,
-                initial_state=self._outer_states.get(key),
-            )
-            self._outer_states[key] = path["final_state"]
-            self._outer_paths.setdefault(key, []).append(path["portfolio"])
-            metric = path["metrics"]
-            record = {"status": "DEGENERATE_ALL_CASH" if metric.degenerate_all_cash else "evaluated",
-                      "metrics": asdict(metric)}
-            if not metric.confirmed_cash_flows:
-                record["status"] = "PROVISIONAL_CASH_FLOWS"
+            initial_state = deepcopy(self._outer_states.get(key))
+            initial_account = _initial_account_summary(initial_state)
+            try:
+                path = self.evaluator.evaluate_path(
+                    candidate, training, validation, cost_bps,
+                    initial_state=initial_state,
+                )
+                final_state, portfolio, metric = path["final_state"], path["portfolio"], path["metrics"]
+                record = {"status": evaluation_status(metric), "metrics": asdict(metric)}
+            except Exception as exc:
+                record = _failed_evaluation_record(exc)
+                # The existing persistence callback stores metrics as a complete
+                # payload, so structured context survives the same journal path.
+                record["metrics"]["failure_context"] = {
+                    "training_start": str(min(frame.index.min() for frame in training.values() if not frame.empty).date()),
+                    "training_end": str(max(frame.index.max() for frame in training.values() if not frame.empty).date()),
+                    "validation_start": str(min(frame.index.min() for frame in validation.values() if not frame.empty).date()),
+                    "validation_end": str(max(frame.index.max() for frame in validation.values() if not frame.empty).date()),
+                    "initial_account": initial_account,
+                }
+                self._notify_trial(stage=stage, fold_key=fold_key, candidate=candidate,
+                                   cost_bps=cost_bps, record=record)
+                raise
             self._notify_trial(stage=stage, fold_key=fold_key, candidate=candidate,
                                cost_bps=cost_bps, record=record)
+            # Neither evaluator failure nor journal failure advances the carried
+            # account. The next window receives only a fully recorded result.
+            self._outer_states[key] = final_state
+            self._outer_paths.setdefault(key, []).append(portfolio)
             return record
         cached = self.trial_cache.get((stage, fold_key, candidate.label))
         if cached is not None:

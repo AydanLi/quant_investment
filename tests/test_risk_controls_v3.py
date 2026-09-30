@@ -88,12 +88,14 @@ def _run_monthly(prices, opens, *, mode="next_month_end"):
         min_asset_weight=0.0,
         trading_cost_bps=0.0,
         slippage_bps=0.0,
+        impact_coefficient_bps=0.0,
     )
     return Backtester(
         config=config,
         prices=prices,
         raw_close_prices=prices,
         execution_prices=opens,
+        median_dollar_volume=pd.DataFrame(1e8, index=prices.index, columns=prices.columns),
         returns=prices.pct_change(fill_method=None),
         features={},
         regime_detector=_Neutral(),

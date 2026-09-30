@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 from typing import Iterable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
+import pandas_market_calendars
 
 from config.settings import Config
+from config.universe import EligibilityRules, INITIAL_SECURITY_CLASSIFICATION
 from data.calendar import NyseCalendar
+from data.usage import EXPLORATORY_PURPOSE
 from data.models import (
     DATA_QUALITY_MODEL_VERSION,
     RAW_DATA_HASH_MODEL_VERSION,
@@ -22,6 +25,82 @@ from data.models import (
     ProviderPayload,
     QualitySeverity,
 )
+
+
+def build_input_contract(config: Config, *, purpose: str = "FORMAL_DATA", lineage: dict | None = None) -> dict:
+    """Capture actual economics; storage locations and approval state are not identity."""
+    configuration = asdict(config)
+    configuration.pop("db_url")
+    return json.loads(json.dumps({
+        "version": "snapshot_input_contract_v1", "purpose": purpose,
+        "configuration": configuration,
+        "universe": {"version": config.universe_version, "members": list(config.universe),
+                     "rules": asdict(EligibilityRules()), "effective_date": config.universe_effective_date,
+                     "historical_universe_integrity": config.historical_universe_integrity},
+        "qa": {"quality_model_version": DATA_QUALITY_MODEL_VERSION,
+               "raw_hash_model": RAW_DATA_HASH_MODEL_VERSION,
+               "calendar_version": pandas_market_calendars.__version__},
+        "required_tickers": sorted(set(config.universe + [config.benchmark, config.fear_gauge])),
+        "lineage": dict(lineage or {}),
+    }, allow_nan=False))
+
+
+def input_contract_hash(contract: Mapping[str, object]) -> str:
+    if contract.get("version") != "snapshot_input_contract_v1":
+        raise ValueError("Unsupported snapshot input contract.")
+    return hashlib.sha256(json.dumps(dict(contract), sort_keys=True, separators=(",", ":"),
+                                    allow_nan=False).encode()).hexdigest()
+
+
+def config_from_input_contract(contract: Mapping[str, object], *, db_url: str) -> Config:
+    input_contract_hash(contract)
+    configuration = dict(contract.get("configuration") or {})
+    expected = set(asdict(Config())) - {"db_url"}
+    if set(configuration) != expected:
+        raise ValueError("Snapshot input contract does not contain the complete known configuration.")
+    configuration["cost_scenarios_bps"] = tuple(configuration["cost_scenarios_bps"])
+    return Config(**configuration, db_url=db_url)
+
+
+def assert_config_matches_contract(config: Config, contract: Mapping[str, object]) -> None:
+    current = build_input_contract(config, purpose=str(contract.get("purpose")),
+                                   lineage=dict(contract.get("lineage") or {}))
+    if (current["configuration"] != contract.get("configuration")
+            or current["universe"] != contract.get("universe")
+            or current["required_tickers"] != contract.get("required_tickers")):
+        raise ValueError("Requested economic configuration differs from the immutable snapshot input contract.")
+
+
+def validate_snapshot_storage_payload(payload: ProviderPayload) -> None:
+    """Reject evidence that daily SQL rows cannot preserve without alteration."""
+    for ticker, frame in payload.bars.items():
+        if ticker != str(ticker).upper():
+            raise ValueError("Snapshot ticker spelling cannot be changed during storage.")
+        if not isinstance(frame, pd.DataFrame):
+            raise ValueError(f"Snapshot {ticker} bars must be a dataframe.")
+        if len(frame.index) == 0:
+            continue
+        if not set(("Open", "High", "Low", "Close", "Volume")).issubset(frame.columns):
+            raise ValueError(f"Snapshot {ticker} is missing original OHLCV fields.")
+        if frame.columns.duplicated().any():
+            raise ValueError(f"Snapshot {ticker} has duplicate original fields.")
+        index = pd.DatetimeIndex(frame.index)
+        normalized = index.tz_localize(None).normalize()
+        if index.hasnans or normalized.duplicated().any() or not index.tz_localize(None).equals(normalized):
+            raise ValueError(f"Snapshot {ticker} has NaT, duplicate or non-daily session dates.")
+        values = frame[["Open", "High", "Low", "Close", "Volume"]].apply(pd.to_numeric, errors="coerce")
+        if not np.isfinite(values.to_numpy(dtype=float)).all():
+            raise ValueError(f"Snapshot {ticker} contains nonfinite or unconvertible original values.")
+    seen = set()
+    for raw in payload.actions:
+        action = raw.normalized()
+        if (action.action_type not in {"dividend", "split"} or not np.isfinite(action.cash_amount)
+                or action.cash_amount < 0 or not np.isfinite(action.split_factor) or action.split_factor <= 0
+                or (action.payment_date is not None and action.payment_date < action.ex_date)):
+            raise ValueError("Snapshot contains an invalid original corporate action.")
+        if action.action_key in seen:
+            raise ValueError("Snapshot contains duplicate original corporate actions.")
+        seen.add(action.action_key)
 
 
 def _legacy_dataset_content_hash(
@@ -190,6 +269,7 @@ def _quality_snapshot_hash(
     issues: Sequence[DataQualityIssue],
     raw_data_hash: str,
     quality_model_version: str | None = None,
+    contract_hash: str | None = None,
 ) -> str:
     material = {
         "raw_data_hash": raw_data_hash,
@@ -220,6 +300,8 @@ def _quality_snapshot_hash(
     }
     if quality_model_version is not None:
         material["quality_model_version"] = quality_model_version
+    if contract_hash is not None:
+        material["input_contract_hash"] = contract_hash
     return hashlib.sha256(
         json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
@@ -308,6 +390,20 @@ def apply_data_quality_decisions(
         decision_set_hash=decision_set_hash,
         adjudicated_issue_fingerprints=tuple(sorted(accepted)),
     )
+
+
+def summarize_quality_decisions(report: DataQualityReport, decisions: Sequence[DataQualityDecision], *,
+                                source_snapshot_id: int, primary: ProviderPayload | None = None,
+                                secondary: ProviderPayload | None = None, config: Config | None = None) -> dict[str, int]:
+    """Count remaining issues from the same validated exception application."""
+    applied = apply_data_quality_decisions(report, decisions, source_snapshot_id=source_snapshot_id,
+        primary=primary, secondary=secondary, config=config)
+    blocked = {item.fingerprint for item in report.issues if item.severity == QualitySeverity.BLOCK}
+    accepted = blocked.intersection(applied.adjudicated_issue_fingerprints)
+    rejected = {item.issue_fingerprint for item in decisions if item.disposition == DataQualityDisposition.REJECTED}
+    rejected = blocked.intersection(rejected) - accepted
+    return {"blocked": len(blocked), "accepted_exception": len(accepted), "rejected": len(rejected),
+            "unreviewed": len(blocked - accepted - rejected), "unresolved": len(blocked - accepted)}
 
 
 def _bounded_close_normalization_matches(
@@ -604,10 +700,25 @@ def assess_market_data_quality(
     config: Config,
     calendar: NyseCalendar | None = None,
     as_of: pd.Timestamp | None = None,
+    input_contract: Mapping[str, object] | None = None,
 ) -> DataQualityReport:
     calendar = calendar or NyseCalendar()
     issues: list[DataQualityIssue] = []
     expected = calendar.latest_completed_session(as_of)
+    contract_digest = None
+    if input_contract is not None:
+        assert_config_matches_contract(config, input_contract)
+        contract_digest = input_contract_hash(input_contract)
+        formal_members = config.universe if input_contract.get("purpose") != EXPLORATORY_PURPOSE else ()
+        for ticker in formal_members:
+            if ticker in INITIAL_SECURITY_CLASSIFICATION:
+                continue
+            classification = primary.metadata.get(ticker, {})
+            if (classification.get("status") != "VERIFIED"
+                    or classification.get("instrument_type") != "ETF"
+                    or classification.get("leveraged_or_inverse") is not False):
+                issues.append(DataQualityIssue(QualitySeverity.BLOCK, "UNVERIFIED_SECURITY_CLASSIFICATION",
+                    "A new universe member requires independently verified ETF classification.", ticker=ticker))
     latest_sessions: list[pd.Timestamp] = []
     issues.extend(_validate_raw_payload(primary, required_tickers=required_tickers, config=config, calendar=calendar, role="primary"))
     if secondary is not None:
@@ -836,6 +947,7 @@ def assess_market_data_quality(
         issues=tuple(issues),
         raw_data_hash=raw_data_hash,
         raw_hash_model=RAW_DATA_HASH_MODEL_VERSION,
+        input_contract_hash=contract_digest,
         quality_model_version=DATA_QUALITY_MODEL_VERSION,
         content_hash=_quality_snapshot_hash(
             status=status,
@@ -845,6 +957,7 @@ def assess_market_data_quality(
             issues=issues,
             raw_data_hash=raw_data_hash,
             quality_model_version=DATA_QUALITY_MODEL_VERSION,
+            contract_hash=contract_digest,
         ),
     )
 

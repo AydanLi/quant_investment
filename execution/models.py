@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
+import json
 from enum import StrEnum
 from typing import Mapping
 
@@ -88,6 +89,17 @@ class AccountSnapshot:
     accounting_state: Mapping[str, object] = field(default_factory=dict)
     high_water_close_id: int | None = None
     risk_epoch: int = 0
+    account_id: int | None = None
+
+
+def account_baseline_payload(account: AccountSnapshot) -> dict[str, object]:
+    """Capture the same immutable economic baseline at every execution entry."""
+    payload = asdict(account)
+    payload.update(baseline_payload_version=1, captured_at=account.captured_at.isoformat(),
+        positions={ticker: {"quantity": position.quantity, "mark_price": position.mark_price}
+                   for ticker, position in account.positions.items()})
+    # JSON round trips must not turn tuple/list differences into false conflicts.
+    return json.loads(json.dumps(payload, allow_nan=False))
 
 
 @dataclass

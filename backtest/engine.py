@@ -120,7 +120,6 @@ class Backtester:
         *,
         ledger: PortfolioLedger,
         prices: pd.Series,
-        target: dict[str, float],
         previous_close_nav: float,
         risk_monitor: PortfolioRiskMonitor,
     ) -> str | None:
@@ -138,15 +137,7 @@ class Backtester:
         reasons = list(assessment.halt_reasons)
         if assessment.drift_state == "DRIFT_REVIEW":
             reasons.append(assessment.drift_state)
-        cash_assets = {self.config.cash_asset, self.config.synthetic_cash_asset}
-        increases_risk = any(
-            weight * open_nav > open_weights.get(ticker, 0.) * open_nav + 1e-8
-            for ticker, weight in target.items()
-            if ticker not in cash_assets
-        )
-        if reasons and increases_risk:
-            return ",".join(reasons)
-        return None
+        return ",".join(reasons) if reasons else None
 
     def run(self) -> dict[str, object]:
         self.config.validate_risk_constraints()
@@ -283,30 +274,30 @@ class Backtester:
                 "maximum_adv_fraction": float("nan"),
             }
             execution_skip_reason = None
+            execution_restriction_reason = None
             if pending_target is not None and pending_signal_date is not None:
                 if date != self.calendar.next_session(pending_signal_date):
                     raise ValueError("Pending order cannot silently skip its intended execution session.")
                 ledger.config = pending_execution_config or self.config
-                execution_skip_reason = self._pending_execution_risk_reason(
+                execution_restriction_reason = self._pending_execution_risk_reason(
                     ledger=ledger,
                     prices=self.execution_prices.loc[date],
-                    target=pending_target,
                     previous_close_nav=previous_equity,
                     risk_monitor=risk_monitor,
                 )
-                if execution_skip_reason is None:
-                    try:
-                        execution = ledger.rebalance(
-                            signal_date=pending_signal_date,
-                            execution_date=date,
-                            target_weights=pending_target,
-                            prices=self.execution_prices.loc[date],
-                            median_dollar_volume=(
-                                None if self.median_dollar_volume is None
-                                else self.median_dollar_volume.loc[pending_signal_date]),
-                            risk_off=pending_regime == "risk_off")
-                    except ExecutionBlocked as exc:
-                        execution_skip_reason = f"EXECUTION_BLOCKED:{exc}"
+                try:
+                    execution = ledger.rebalance(
+                        signal_date=pending_signal_date,
+                        execution_date=date,
+                        target_weights=pending_target,
+                        prices=self.execution_prices.loc[date],
+                        median_dollar_volume=(
+                            None if self.median_dollar_volume is None
+                            else self.median_dollar_volume.loc[pending_signal_date]),
+                        risk_off=pending_regime == "risk_off",
+                        sell_only=execution_restriction_reason is not None)
+                except ExecutionBlocked as exc:
+                    execution_skip_reason = f"EXECUTION_BLOCKED:{exc}"
                 pending_target = None
                 pending_signal_date = None
                 pending_regime = None
@@ -417,6 +408,7 @@ class Backtester:
                 "drawdown_reentry_mode": self.drawdown_reentry_mode,
                 "maximum_adv_fraction": execution["maximum_adv_fraction"],
                 "execution_skip_reason": execution_skip_reason,
+                "execution_restriction_reason": execution_restriction_reason,
             }
             for ticker in set(self.config.universe).union(
                 {self.config.synthetic_cash_asset}

@@ -8,14 +8,13 @@ research conclusion traceable to a code commit, immutable data snapshot, ETF
 universe version, preregistered parameters, cost assumptions, and execution
 records. If any critical evidence is missing, the system fails closed.
 
-> Current status (read-only readiness check on 2026-09-28): the database is at
-> `8d4b6a2c9e10`. All five data snapshots remain `BLOCKED`, with 706 unresolved
-> blocking issues in the latest snapshot. `UV-001` remains a `draft`, and there
-> are no verified frozen strategies, admission runs, or local replay fills.
-> The latest snapshot session is still 2026-07-17, and the snapshots lack a current
-> quality-model version; data must be requalified and refreshed. The project can
-> support diagnostics and engineering verification, but it cannot claim strategy
-> admission, validated broker paper trading, or live readiness.
+> Current status (verified on 2026-09-29 ET): the database is at `9e5c7b3d1a20`.
+> All six snapshots are BLOCKED. Old snapshots 1–3 fail raw-hash verification and remain
+> blocked. New assessment 6 of raw source 4 uses QA v4 but still has 7,491 unresolved
+> issues and inherits no old adjudications. Latest market data remains 2026-07-17.
+> UV-001 is draft; policies, payment evidence, frozen strategies, admission runs and
+> replay fills are absent. Third-round engineering fixes grant no strategy admission,
+> broker-paper verification or live eligibility.
 
 ## Documentation
 
@@ -26,6 +25,7 @@ records. If any critical evidence is missing, the system fails closed.
 | [Architecture](quant_system_architecture_overview_en.md) | Data flow, governance state machines, storage model, and execution boundaries |
 | [Operations runbook](docs/upgrade_v3_runbook.md) | Data incidents, admission, local replay, halts, and recovery |
 | [Second remediation](docs/remediation_round2_en.md) | 48 dispositions, payment evidence, policy versions, account liquidation and regressions |
+| [Third remediation](docs/remediation_round3_en.md) | Safe reductions, input evidence, shared experiments and migration regressions |
 | `docs/personal_research_operating_profile.md` (local only, Git-ignored) | Account, tax, data-source, alerting, and historical-universe constraints |
 | [ETF Universe Lab delivery](docs/universe_lab_delivery_en.md) | Exploration features, migration, validation, and limitations |
 
@@ -112,18 +112,17 @@ Validate data-source access and build a complete snapshot with:
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.validate_data_sources
-.\.venv\Scripts\python.exe -m scripts.build_trusted_snapshot
+.\.venv\Scripts\python.exe -m scripts.build_trusted_snapshot --universe-version UV-001
 ```
 
-An HTTP 429 or provider failure does not silently switch the primary source.
-A provider failure reports `BLOCKED` and exits with code 3; it does not guarantee
-a new snapshot. Once data retrieval completes, the build command saves the
-snapshot before rejecting non-actionable quality. The current implementation then
-raises `ValueError` and exits unsuccessfully. The access-validation command does
-not save snapshots. Inspect the exception and database records; `BLOCKED` alone
-does not prove that evidence was persisted. See the
-[operations runbook](docs/upgrade_v3_runbook.md) for adjudication and derived
-snapshot procedures.
+An HTTP 429 and provider failures never silently promote a secondary source. The build
+command returns code 3 for provider failures and code 2 for quality blocks. Normally
+representable but invalid data retains a BLOCKED snapshot. Duplicate, NaT or nonfinite
+inputs that cannot be stored losslessly retain immutable ingestion quarantine records
+and diagnostics instead of fake snapshots. Output includes ingestion_attempt_id and
+dataset_snapshot_id (possibly null); verify those actual records. Universe members must
+come from the selected stored version; draft collection does not authorize research.
+See the [operations runbook](docs/upgrade_v3_runbook.md) for adjudication and derivation.
 
 ## Entry Points
 
@@ -240,6 +239,15 @@ fractional-share routing.
 
 ## Validation
 
+The common validation command uses new temporary databases and a network-disabled test
+working directory without touching the business database:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.validate_project
+```
+
+Individual diagnostics:
+
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.check_environment
 .\.venv\Scripts\python.exe -m pytest -q
@@ -252,13 +260,13 @@ fractional-share routing.
 
 The 368 passing tests on 2026-09-23 were the baseline before the second remediation;
 see [second remediation and acceptance](docs/remediation_round2_en.md).
-The ETF Universe Lab delivery record dated 2026-09-28 reports 609 passing tests;
-see [lab delivery and validation](docs/universe_lab_delivery_en.md). That is existing
-delivery evidence: this documentation review did not rerun the full test suite.
-This review confirmed Python 3.14.3 and all 68 locked dependencies and ran the
-read-only readiness check. The current repository migration head is `8d4b6a2c9e10`;
-the second remediation's `7c3f2a0b5e41` is its predecessor. The readiness command
-reports the actual schema and blockers without granting admission.
+Historical 368/609-test delivery evidence remains dated evidence. This round freshly
+reran the 609-test pre-change baseline; new regressions and final common validation are
+in the [third remediation record](docs/remediation_round3_en.md). Current head is
+`9e5c7b3d1a20`. Persistent application startup checks migrations without create_all.
+See [operations](docs/round3_recovery_en.md) for daily 03:00 ET backups, health checks and
+recovery drills. Task registration was denied by Windows permissions on this host and
+requires the installer in an administrator terminal; off-device copies remain unverified.
 
 ## ETF Universe Lab
 

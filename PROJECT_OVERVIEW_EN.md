@@ -2,11 +2,13 @@
 
 Language: [中文](PROJECT_OVERVIEW.md) | English
 
-Last updated: 2026-09-28
+Last updated: 2026-09-29
 
 See the [second remediation record](docs/remediation_round2_en.md) for economic and execution fixes,
 and the [ETF Universe Lab delivery record](docs/universe_lab_delivery_en.md) for the latest feature
 and validation results. Tests do not grant strategy admission.
+
+See the [third remediation record](docs/remediation_round3_en.md) for safe execution, input evidence and maintenance boundaries.
 
 ## Project Positioning
 
@@ -99,7 +101,7 @@ no earlier than the next session and remains manual.
 
 | Stage | Objective | Current state |
 |---|---|---|
-| Trusted data | A reproducible actionable snapshot | **Blocked**: all five snapshots are `BLOCKED` |
+| Trusted data | A reproducible actionable snapshot | **Blocked**: all six snapshots are `BLOCKED` (five historical snapshots and one new assessment) |
 | Trustworthy backtest | T+1, cash, cost, and look-ahead tests pass | Implemented; historical validation is recorded in delivery records, while the trusted-data gate remains blocked |
 | Historical admission | Complete the fixed 135-candidate run | Not started |
 | Prospective local replay | Post-freeze out-of-sample records | Clock not started |
@@ -114,36 +116,17 @@ independent holdout return for the final fixed strategy. See the
 universe, new samples, and broker evidence remain separate gates;
 `CURRENT_UNIVERSE_BACKCAST` remains in effect.
 
-Read-only verification of the local `quant_research.db` on 2026-09-28 follows. These counts do not
-describe other deployments; use the [README readiness check](README_EN.md) for subsequent status:
+Verified local `quant_research.db` on 2026-09-29 ET (not other deployments):
 
-- The database revision and code migration head both equal `8d4b6a2c9e10`.
-- Five data snapshots, all `BLOCKED`.
-- Two narrow XLF 2016 event decisions cover 2,640 derivative blocking issues.
-- The latest snapshot still contains 706 unresolved issues: 588 close-price
-  mismatches, 85 corporate-action value mismatches, nine missing
-  corporate-action records, and 24 unconfirmed extreme returns.
-- `UV-001` remains a `draft`, with
-  `historical_universe_integrity=false`.
-- Every snapshot still ends at the `2026-07-17` market session; the expected session at review
-  time was `2026-09-28`. The old snapshots lack the current quality-model version and must be
-  requalified rather than relying only on historical adjudications.
-- Research policies, payment evidence, strategy versions, admission runs, parameter trials,
-  signal decisions, paper accounts, v3 order intents, fills, reconciliations, incidents, and
-  forward-validation runs are all zero.
-- The legacy research `orders` table retains 16,166 rows; these are not v3 `order_intents`
-  or a v3 execution history.
-- Eleven legacy experiments are marked `invalid_data_v1` and cannot enter
-  comparisons or admission.
+- Working database and migration head both equal `9e5c7b3d1a20`; every old table retains its old-column content and row count after upgrade.
+- Old snapshots 1–5 remain BLOCKED. Raw-hash verification fails for 1–3, so they cannot be reissued as trusted results.
+- New assessment 6 of source 4 binds actual UV-001 inputs and QA v4 but is BLOCKED: 7,491 unresolved/unreviewed issues, zero accepted and zero rejected. It inherits no old adjudication.
+- Derived snapshot 5 and its historical 706-issue report remain preserved, outside current verified adjudication statistics. Unknown legacy contracts cannot be supplemented with defaults.
+- Market data still ends on 2026-07-17; the expected session is 2026-09-29.
+- UV-001 is draft and historical-universe integrity remains false. Policies, payment evidence, frozen strategies, admission runs, replay accounts and fills remain absent.
+- Eleven invalid old experiments and 16,166 legacy orders remain preserved; they cannot represent v3 order_intents or actual execution.
 
-The read-only readiness report returns `ready_for_live=false`. The latest delivery record's
-609 passing tests describe that feature's full validation run. This documentation review checked
-the existing log and did not rerun the full suite.
-
-The most important current conclusion is therefore not “how well did the
-strategy perform?” but “there is not yet a trustworthy historical conclusion
-under the system's own standards.” This is not a reason to bypass the system;
-it shows that the quality gate is working as designed.
+Readiness remains `ready_for_live=false`. See the [third remediation record](docs/remediation_round3_en.md) for regressions, migrations, independent review and full validation.
 
 ## Intended and Unsupported Uses
 

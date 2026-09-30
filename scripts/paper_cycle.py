@@ -9,8 +9,10 @@ from pathlib import Path
 from config.settings import Config
 from services.models import SignalDecision
 from services.paper_cycle import PaperCycle
+from services.pushover import flush_notifications
 from storage.db import create_db_engine
 from storage.repositories.governance import GovernanceRepository
+from storage.repositories.execution import ExecutionRepository
 
 
 def _datetime(value: str) -> datetime:
@@ -145,6 +147,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> None:
     args = build_parser().parse_args()
     engine = create_db_engine(args.db_url)
+    if args.command == "retry-notifications":
+        result = flush_notifications(ExecutionRepository(engine=engine, environment="PAPER"),
+            account_ref=args.account_ref, strategy_version=args.strategy_version)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     manifest = GovernanceRepository(engine=engine).load_frozen_runtime(args.strategy_version)
     config = manifest.to_config(db_url=args.db_url, operating_mode="PERSONAL_RESEARCH",
                                 broker_connectivity_enabled=False, live_order_submission_enabled=False)
@@ -246,7 +253,7 @@ def main() -> None:
         result = cycle.value_account(prices=_json_file(args.prices), valuation_session=args.session,
                                       at=args.at, decision_id=args.decision_id, source_snapshot_id=args.snapshot_id)
     else:
-        result = cycle.flush_notifications()
+        raise ValueError(f"Unsupported paper command: {args.command}.")
     payload = asdict(result) if hasattr(result, "__dataclass_fields__") else result
     print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
 

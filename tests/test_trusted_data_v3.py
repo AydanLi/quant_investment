@@ -303,6 +303,8 @@ class _RecordingSession:
                         "low": 99.0,
                         "close": 100.5,
                         "volume": 1_000_000,
+                        "divCash": 0.0,
+                        "splitFactor": 1.0,
                     }
                 ]
             )

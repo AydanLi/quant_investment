@@ -58,6 +58,7 @@ def record_payment_evidence(
         "source_uri": source_uri, "document_sha256": document_digest,
         "publication_time": None if publication is None else publication.isoformat(),
         "knowledge_role": "historical_issuer_publication", "use_scope": "research_only",
+        "kind": "ISSUER_SCHEDULE", "allowed_uses": ["HISTORICAL_RESEARCH", "LOCAL_REPLAY"],
         "source_snapshot_id": int(source_snapshot_id),
     }
     economic = {"event_key": action.action_key, "entitlement_hash": entitlement_hash(action),
@@ -123,14 +124,19 @@ def resolve_payment_evidence(repository, payload: ProviderPayload, *, known_at: 
             "publication_time": evidence.get("publication_time"),
             "recorded_at": recorded_at.isoformat(), "selection_known_at": cutoff.isoformat(),
             "supersedes_evidence_id": row["supersedes_evidence_id"],
+            "kind": evidence.get("kind", "ISSUER_SCHEDULE" if
+                                 evidence.get("knowledge_role") == "historical_issuer_publication" else "UNKNOWN"),
+            "recorded_scope": evidence.get("use_scope"),
         }
+        trace["allowed_uses"] = (["HISTORICAL_RESEARCH", "LOCAL_REPLAY"]
+                                 if trace["kind"] == "ISSUER_SCHEDULE" else [])
         if recorded_at > cutoff:
             retrospective_records.append(trace)
         ticker_metadata = metadata.setdefault(action.ticker, {})
         existing = {item["event_key"]: dict(item) for item in ticker_metadata.get("payment_evidence", ())}
         existing[action.action_key] = trace
         ticker_metadata["payment_evidence"] = [existing[key] for key in sorted(existing)]
-        if row["status"] == "REVOKED":
+        if row["status"] == "REVOKED" or trace["kind"] != "ISSUER_SCHEDULE":
             resolved.append(replace(action, payment_date=None, payment_source=None))
         else:
             resolved.append(replace(action, payment_date=pd.Timestamp(row["payment_date"]),
@@ -147,3 +153,32 @@ def resolve_payment_evidence(repository, payload: ProviderPayload, *, known_at: 
         for ticker in payload.bars:
             metadata.setdefault(ticker, {})["research_restatement"] = provenance
     return replace(payload, actions=tuple(resolved), metadata=metadata)
+
+
+def require_payment_scope(payload: ProviderPayload | dict, *, use: str, account_ref: str | None = None) -> None:
+    """Issuer schedules support local simulation; they are never broker receipts."""
+    if use not in {"HISTORICAL_RESEARCH", "LOCAL_REPLAY", "BROKER_ACCOUNT"}:
+        raise ValueError("Unknown payment evidence use.")
+    metadata = payload.metadata if isinstance(payload, ProviderPayload) else payload
+    records = []
+    def collect(value):
+        if isinstance(value, dict) or hasattr(value, "items"):
+            for key, item in value.items():
+                if key == "payment_evidence":
+                    records.extend(item)
+                else:
+                    collect(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                collect(item)
+    collect(metadata)
+    if use == "BROKER_ACCOUNT":
+        for record in records:
+            if (record.get("kind") != "BROKER_CASH_RECEIPT" or not account_ref
+                    or record.get("account_ref") != account_ref or not record.get("movement_id")):
+                raise ValueError("Issuer or unknown payment evidence cannot establish actual broker account receipt.")
+        if isinstance(payload, ProviderPayload):
+            by_event = {record.get("event_key"): record for record in records}
+            for action in payload.actions:
+                if action.payment_date is not None and action.action_key not in by_event:
+                    raise ValueError("Unknown payment source cannot establish actual broker account receipt.")

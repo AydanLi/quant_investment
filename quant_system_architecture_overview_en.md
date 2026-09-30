@@ -2,9 +2,11 @@
 
 Language: [中文](quant_system_architecture_overview.md) | English
 
-Last updated: 2026-09-28
+Last updated: 2026-09-29
 
 See the [second remediation record](docs/remediation_round2_en.md) for interfaces, migration and the complete issue mapping.
+
+See the [third remediation record](docs/remediation_round3_en.md) for safe execution, input evidence and maintenance boundaries.
 
 ## 1. Architecture Goals
 
@@ -406,7 +408,7 @@ Receiving a notification does not mean the incident has been reconciled or recov
 | Research policy | `research_policies` | Immutable economics, separate approval, families and cross-protocol attempts |
 | Account exits | `risk_liquidation_batches`, `execution_batch_events` | Account/risk-event identity, atomic batch operations and actual residual positions |
 
-The current Alembic head is `8d4b6a2c9e10`. Legacy `market_data` and experiment
+The current Alembic head is `9e5c7b3d1a20`. Legacy `market_data` and experiment
 tables remain for audit, but old experiments without a trusted snapshot
 reference are marked `invalid_data_v1`. SQLite is the only database backend for
 which the full migration and recovery path has been validated.
@@ -453,28 +455,22 @@ registration and freezing check them again. Migration `8d4b6a2c9e10` requires fo
 
 ## 11. Current Operating State
 
-Read-only verification of the local default database on 2026-09-28:
+Verified local `quant_research.db` on 2026-09-29 ET (not other deployments):
 
-- All five `DatasetSnapshot` records are `BLOCKED`; the latest snapshot still
-  has 706 unresolved issues.
-- The latest snapshot's market session is 2026-07-17 and this readiness check expects
-  2026-09-28. All five lack the current `quality_model_version`; their old reports cannot clear the block.
-- `UV-001` is a `draft`, with `historical_universe_integrity=false`.
-- `StrategyVersion`, `AdmissionRun`, and `ParameterTrial` counts are all zero.
-- v3 signal, paper-cycle, account, order-intent (`order_intents`), fill, reconciliation and incident counts
-  are all zero.
-- The legacy `orders` table retains 16,166 rows; all 11 historical experiments are
-  `invalid_data_v1` with `admissible=0`. These are not v3 execution evidence.
-- Research policies, payment evidence and prospective validation records are empty;
-  `ready_for_live=false`.
-- The 283 passing tests are a historical baseline in an earlier remediation record,
-  not a new test run for this documentation review. See the
-  [remediation record](docs/remediation_status_en.md) for historical regression, migration and integrity evidence.
+- Working database and migration head both equal `9e5c7b3d1a20`; every old table retains its old-column content and row count after upgrade.
+- Old snapshots 1–5 remain BLOCKED. Raw-hash verification fails for 1–3, so they cannot be reissued as trusted results.
+- New assessment 6 of source 4 binds actual UV-001 inputs and QA v4 but is BLOCKED: 7,491 unresolved/unreviewed issues, zero accepted and zero rejected. It inherits no old adjudication.
+- Derived snapshot 5 and its historical 706-issue report remain preserved, outside current verified adjudication statistics. Unknown legacy contracts cannot be supplemented with defaults.
+- Market data still ends on 2026-07-17; the expected session is 2026-09-29.
+- UV-001 is draft and historical-universe integrity remains false. Policies, payment evidence, frozen strategies, admission runs, replay accounts and fills remain absent.
+- Eleven invalid old experiments and 16,166 legacy orders remain preserved; they cannot represent v3 order_intents or actual execution.
 
-The current system state is therefore “infrastructure implemented, research
-conclusion not yet produced.” Do not start the prospective local replay clock
-or infer a live-trading date until the data issues are resolved and formal
-admission has completed.
+Readiness remains `ready_for_live=false`. See the [third remediation record](docs/remediation_round3_en.md) for regressions, migrations, independent review and full validation.
 
-See the [project overview](PROJECT_OVERVIEW_EN.md) for positioning and roadmap,
-and the [operations runbook](docs/upgrade_v3_runbook.md) for procedures.
+### Third-Round Input and Execution Boundaries
+
+`data_ingestion_attempts` retains compressed typed invalid responses, request contracts, digests and diagnostics; snapshots reference complete contracts and capture IDs. Unknown legacy fields remain NULL. Normal snapshots and quarantine captures remain separate; rejected rows cannot enter research by weakened keys.
+
+Account baselines share one versioned encoder. New fill entry points share atomic accounting and NYSE/T+1 checks. Missing prior close blocks added risk while verified high-water evidence permits drawdown reductions; independent hard locks remain. Approved SELL quantities stay fixed and account liquidation follows completion/cancellation of monthly residual sells. `execution_restriction_reason` denotes sell-only limits, while `execution_skip_reason` denotes actual rejection.
+
+Dashboard/CLI share an experiment service and one loader. Notification claims recheck backoff, limits and scope; independent dispatch needs no successful manifest load. See [third remediation](docs/remediation_round3_en.md) and [operations](docs/round3_recovery_en.md) for migrations and recovery.

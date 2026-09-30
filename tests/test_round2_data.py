@@ -351,7 +351,9 @@ def test_payment_restatement_preserves_original_as_of_and_marks_research_role(tm
     record_payment_evidence(repo, source_snapshot_id=sid, event_key=action.action_key, payment_date="2024-02-20",
         document_path=document, source_uri="https://issuer.test/dividend", recorded_by="reviewer")
     unchanged_id, _ = requalify_snapshot(repo, sid, config=config, include_payment_evidence=True)
-    assert unchanged_id == sid
+    assert unchanged_id != sid
+    assert repo.snapshot_contract(sid) is None
+    assert repo.snapshot_contract(unchanged_id)["purpose"] == "LEGACY_UNBOUND_REASSESSMENT"
     known_at = pd.Timestamp.now(tz="UTC").isoformat()
     new_id, restated_report = requalify_snapshot(repo, sid, config=config,
         include_payment_evidence=True, evidence_known_at=known_at)

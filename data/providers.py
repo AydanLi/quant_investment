@@ -1,17 +1,20 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import base64
 from io import BytesIO, StringIO
 import os
+import math
 import time
 from typing import Mapping, Sequence
 from zipfile import ZipFile
 
+import numpy as np
 import pandas as pd
 import requests
 import yfinance as yf
 
-from data.models import CorporateAction, ProviderPayload
+from data.models import CorporateAction, ProviderPayload, capture_evidence_value
 
 
 _OHLCV_RENAME = {
@@ -23,8 +26,62 @@ _OHLCV_RENAME = {
 }
 
 
+def _safe_evidence(value: Mapping[str, object], *, secret: str | None = None) -> dict:
+    """Keep response evidence while removing credentials before persistence."""
+    redactions = set(value.get("redactions") or ())
+    credential_fields = {"authorization", "cookie", "set-cookie", "token", "api_key", "apikey",
+                         "password", "secret", "access_token"}
+
+    def sanitize(item):
+        if isinstance(item, str):
+            if secret and secret in item:
+                redactions.add("KNOWN_PROVIDER_TOKEN")
+                return item.replace(secret, "[REDACTED]")
+            return item
+        if isinstance(item, Mapping):
+            result = {}
+            for key, child in item.items():
+                if str(key).lower() in credential_fields:
+                    # Preserve the field's presence, not its credential value.
+                    sanitize(child)
+                    redactions.add("CREDENTIAL_FIELDS")
+                    result[f"[redacted_field:{key}]"] = "[REDACTED]"
+                else:
+                    result[sanitize(str(key))] = sanitize(child)
+            return result
+        if isinstance(item, (list, tuple)):
+            return [sanitize(child) for child in item]
+        return item
+
+    result = sanitize(capture_evidence_value(value))
+    result["redactions"] = sorted(redactions)
+    return result
+
+
+def _response_evidence(response, *, provider: str, operation: str, ticker: str | None = None,
+                       secret: str | None = None, binary: bool = False) -> dict:
+    """Capture bodies only; authenticated request headers never enter evidence."""
+    text = getattr(response, "text", None)
+    result = {"provider": provider, "operation": operation, "http_status": response.status_code,
+              "representation": "HTTP_RESPONSE" if isinstance(text, str) else "DECODED_JSON",
+              "body": text if isinstance(text, str) else None}
+    if ticker is not None:
+        result["ticker"] = ticker
+    if binary:
+        content = getattr(response, "content", None)
+        if isinstance(content, bytes):
+            if secret and secret.encode() in content:
+                content = content.replace(secret.encode(), b"[REDACTED]")
+                result["redactions"] = ["KNOWN_PROVIDER_TOKEN"]
+            result.update(representation="HTTP_BINARY_RESPONSE", body_base64=base64.b64encode(content).decode("ascii"),
+                          body_encoding="base64")
+    return _safe_evidence(result, secret=secret)
+
+
 class ProviderError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, evidence: Mapping[str, object] | None = None) -> None:
+        super().__init__(message)
+        self.evidence = evidence
 
 
 class ProviderRateLimitError(ProviderError):
@@ -130,6 +187,21 @@ class MarketDataProvider(ABC):
 class YahooMarketDataProvider(MarketDataProvider):
     name = "yahoo"
 
+    def __init__(self) -> None:
+        self._received_evidence: dict = {}
+
+    def fetch(self, tickers, start, end):  # noqa: ANN001
+        self._received_evidence = {}
+        try:
+            payload = super().fetch(tickers, start, end)
+        except ProviderError as exc:
+            exc.evidence = {"provider": self.name, "received_results": self._received_evidence,
+                            "failure_phase": (exc.evidence or {}).get("failure_phase", "FETCH"),
+                            "failed_source_evidence": exc.evidence}
+            raise
+        return ProviderPayload(payload.bars, payload.actions, payload.metadata, payload.source,
+                               ingestion_evidence=self._received_evidence)
+
     @staticmethod
     def _extract_ticker_frame(data: pd.DataFrame, ticker: str) -> pd.DataFrame:
         if data.empty:
@@ -163,6 +235,7 @@ class YahooMarketDataProvider(MarketDataProvider):
             group_by="ticker",
             threads=True,
         ), description="bars")
+        self._received_evidence["bars"] = capture_evidence_value(data)
         result = {
             ticker: _closed_interval(self._extract_ticker_frame(data, ticker), start, end)
             for ticker in tickers
@@ -178,12 +251,20 @@ class YahooMarketDataProvider(MarketDataProvider):
                 start=start, end=_inclusive_yahoo_end(end), auto_adjust=False,
                 actions=True, raise_errors=True,
             ), description=f"actions for {ticker}")
+            captured = capture_evidence_value(history)
+            self._received_evidence.setdefault("actions", {})[ticker] = captured
             history.index = pd.DatetimeIndex(history.index).tz_localize(None).normalize()
             history = _closed_interval(history, start, end)
             if not {"Dividends", "Stock Splits"}.issubset(history.columns):
-                raise ProviderError(f"Yahoo actions unavailable for {ticker}: required event columns are missing.")
-            distributions = history["Dividends"].fillna(0.)
-            distributions = distributions.add(history.get("Capital Gains", pd.Series(0., index=history.index)).fillna(0.), fill_value=0.)
+                raise ProviderError(f"Yahoo actions unavailable for {ticker}: required event columns are missing.",
+                                    evidence={"provider": self.name, "ticker": ticker,
+                                              "failure_phase": "PARSE", "payload": captured})
+            event_columns = [column for column in ("Dividends", "Stock Splits", "Capital Gains") if column in history]
+            numeric = history[event_columns].apply(pd.to_numeric, errors="coerce")
+            if not np.isfinite(numeric.to_numpy(dtype=float)).all() or (numeric < 0.).any().any():
+                raise ProviderError(f"Yahoo action fields are invalid for {ticker}.", evidence={
+                    "provider": self.name, "ticker": ticker, "failure_phase": "PARSE", "payload": captured})
+            distributions = numeric["Dividends"].add(numeric.get("Capital Gains", 0.))
             for session, value in distributions.items():
                 if pd.notna(value) and float(value) != 0.0:
                     actions.append(
@@ -225,6 +306,7 @@ class TiingoMarketDataProvider(MarketDataProvider):
         self._payload_cache: dict[tuple[str, str | None, str | None], list[dict]] = {}
         self._metadata_cache: dict[str, Mapping[str, object]] = {}
         self._catalog_cache: pd.DataFrame | None = None
+        self._response_evidence: dict[tuple[str, str | None, str | None], dict] = {}
 
     @property
     def request_count(self) -> int:
@@ -254,7 +336,17 @@ class TiingoMarketDataProvider(MarketDataProvider):
             )
         if required_requests > self.remaining_request_budget:
             raise ProviderRateLimitError(self.name, retry_after="next hourly reset")
-        return super().fetch(unique_tickers, start, end)
+        try:
+            payload = super().fetch(unique_tickers, start, end)
+        except ProviderError as exc:
+            exc.evidence = _safe_evidence({**dict(exc.evidence or {}), "received_price_responses": [
+                self._response_evidence[(ticker, start, end)] for ticker in unique_tickers
+                if (ticker, start, end) in self._response_evidence]}, secret=self.token)
+            raise
+        return ProviderPayload(payload.bars, payload.actions, payload.metadata, payload.source,
+            ingestion_evidence={"representation": "PROVIDER_RESPONSES", "prices": [
+                self._response_evidence[(ticker, start, end)] for ticker in unique_tickers
+                if (ticker, start, end) in self._response_evidence]})
 
     def _prices(self, ticker: str, start: str | None, end: str | None) -> list[dict]:
         key = (ticker, start, end)
@@ -271,16 +363,25 @@ class TiingoMarketDataProvider(MarketDataProvider):
             headers={"Authorization": f"Token {self.token}"},
             timeout=self.timeout_seconds,
         )
+        evidence = _response_evidence(response, provider=self.name, ticker=ticker,
+                                      operation="prices", secret=self.token)
+        self._response_evidence[key] = evidence
         if response.status_code == 429:
-            raise ProviderRateLimitError(
-                self.name,
-                retry_after=response.headers.get("Retry-After"),
-            )
+            error = ProviderRateLimitError(self.name, retry_after=response.headers.get("Retry-After"))
+            error.evidence = evidence
+            raise error
         if response.status_code != 200:
-            raise ProviderError(f"Tiingo prices failed for {ticker}: HTTP {response.status_code}")
-        payload = response.json()
+            raise ProviderError(f"Tiingo prices failed for {ticker}: HTTP {response.status_code}", evidence=evidence)
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            raise ProviderError(f"Tiingo prices returned invalid JSON for {ticker}.",
+                                evidence={**evidence, "failure_phase": "PARSE"}) from exc
         if not isinstance(payload, list):
-            raise ProviderError(f"Tiingo returned an invalid price payload for {ticker}.")
+            raise ProviderError(f"Tiingo returned an invalid price payload for {ticker}.",
+                                evidence=_safe_evidence({**evidence, "failure_phase": "PARSE",
+                                                         "payload": payload}, secret=self.token))
+        evidence.update(_safe_evidence({**evidence, "payload": payload}, secret=self.token))
         self._payload_cache[key] = payload
         return payload
 
@@ -290,13 +391,26 @@ class TiingoMarketDataProvider(MarketDataProvider):
             payload = self._prices(ticker, start, end)
             if not payload:
                 continue
-            frame = pd.DataFrame(payload)
+            try:
+                frame = pd.DataFrame(payload)
+            except (ValueError, TypeError) as exc:
+                raise ProviderError(f"Tiingo price rows are invalid for {ticker}.", evidence={
+                    "provider": self.name, "ticker": ticker, "failure_phase": "PARSE",
+                    "payload": capture_evidence_value(payload),
+                    "response": self._response_evidence.get((ticker, start, end))}) from exc
             if "date" not in frame:
-                continue
-            frame["date"] = pd.to_datetime(frame["date"], utc=True).dt.tz_localize(None).dt.normalize()
+                raise ProviderError(f"Tiingo price dates are unavailable for {ticker}.", evidence={
+                    "provider": self.name, "ticker": ticker, "failure_phase": "PARSE",
+                    "payload": capture_evidence_value(payload)})
+            try:
+                frame["date"] = pd.to_datetime(frame["date"], utc=True).dt.tz_localize(None).dt.normalize()
+            except (ValueError, TypeError, OverflowError) as exc:
+                raise ProviderError(f"Tiingo price dates are invalid for {ticker}.", evidence={
+                    "provider": self.name, "ticker": ticker, "failure_phase": "PARSE",
+                    "payload": capture_evidence_value(payload)}) from exc
             frame = frame.set_index("date").sort_index().rename(columns=_OHLCV_RENAME)
             columns = [name for name in ("Open", "High", "Low", "Close", "Volume") if name in frame]
-            result[ticker] = _closed_interval(frame[columns].apply(pd.to_numeric, errors="coerce").dropna(how="all"), start, end)
+            result[ticker] = _closed_interval(frame[columns].apply(pd.to_numeric, errors="coerce"), start, end)
         return result
 
     def fetch_actions(self, tickers, start, end):  # noqa: ANN001
@@ -305,16 +419,27 @@ class TiingoMarketDataProvider(MarketDataProvider):
             if ticker.startswith("^"):
                 continue
             for row in self._prices(ticker, start, end):
-                session = pd.Timestamp(row["date"]).tz_localize(None).normalize()
+                evidence = _safe_evidence({"provider": self.name, "ticker": ticker, "operation": "actions",
+                            "failure_phase": "PARSE", "payload": capture_evidence_value([row]),
+                            "response": self._response_evidence.get((ticker, start, end))}, secret=self.token)
+                if not isinstance(row, Mapping) or any(row.get(field) is None for field in ("date", "divCash", "splitFactor")):
+                    raise ProviderError(f"Tiingo action fields are unavailable for {ticker}.", evidence=evidence)
+                try:
+                    session = pd.Timestamp(row["date"]).tz_localize(None).normalize()
+                    dividend = float(row["divCash"])
+                    split = float(row["splitFactor"])
+                except (ValueError, TypeError, OverflowError) as exc:
+                    raise ProviderError(f"Tiingo action fields are invalid for {ticker}.", evidence=evidence) from exc
+                if (pd.isna(session) or not math.isfinite(dividend) or dividend < 0.
+                        or not math.isfinite(split) or split <= 0.):
+                    raise ProviderError(f"Tiingo action fields are invalid for {ticker}.", evidence=evidence)
                 if (start is not None and session < pd.Timestamp(start)) or (end is not None and session > pd.Timestamp(end)):
                     continue
-                dividend = float(row.get("divCash") or 0.0)
-                split = float(row.get("splitFactor") or 1.0)
                 if dividend != 0.0:
                     actions.append(
                         CorporateAction(ticker, session, "dividend", cash_amount=dividend, source=self.name)
                     )
-                if split not in (0.0, 1.0):
+                if split != 1.0:
                     actions.append(
                         CorporateAction(ticker, session, "split", split_factor=split, source=self.name)
                     )
@@ -356,15 +481,23 @@ class TiingoMarketDataProvider(MarketDataProvider):
                 headers={"Authorization": f"Token {self.token}"},
                 timeout=self.timeout_seconds,
             )
+            evidence = _response_evidence(response, provider=self.name, ticker=ticker,
+                                          operation="metadata", secret=self.token)
             if response.status_code == 429:
-                raise ProviderRateLimitError(
-                    self.name,
-                    retry_after=response.headers.get("Retry-After"),
-                )
+                error = ProviderRateLimitError(self.name, retry_after=response.headers.get("Retry-After"))
+                error.evidence = evidence
+                raise error
             if response.status_code != 200:
-                raise ProviderError(f"Tiingo metadata failed for {ticker}: HTTP {response.status_code}")
-            payload = response.json()
-            metadata = payload if isinstance(payload, dict) else {}
+                raise ProviderError(f"Tiingo metadata failed for {ticker}: HTTP {response.status_code}", evidence=evidence)
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise ProviderError(f"Tiingo metadata returned invalid JSON for {ticker}.",
+                    evidence={**evidence, "failure_phase": "PARSE"}) from exc
+            if not isinstance(payload, dict):
+                raise ProviderError(f"Tiingo metadata returned an invalid object for {ticker}.", evidence=
+                    _safe_evidence({**evidence, "failure_phase": "PARSE", "payload": payload}, secret=self.token))
+            metadata = _safe_evidence({"payload": payload}, secret=self.token)["payload"]
             self._metadata_cache[ticker] = metadata
             result[ticker] = metadata
         return result
@@ -376,9 +509,11 @@ class TiingoMarketDataProvider(MarketDataProvider):
             self.bulk_metadata_url,
             timeout=self.timeout_seconds,
         )
+        evidence = _response_evidence(response, provider=self.name, operation="bulk_metadata",
+                                      secret=self.token, binary=True)
         if response.status_code != 200:
             raise ProviderError(
-                f"Tiingo bulk metadata failed: HTTP {response.status_code}"
+                f"Tiingo bulk metadata failed: HTTP {response.status_code}", evidence=evidence
             )
         try:
             with ZipFile(BytesIO(response.content)) as archive:
@@ -387,7 +522,8 @@ class TiingoMarketDataProvider(MarketDataProvider):
                     raise ValueError("expected one CSV")
                 catalog = pd.read_csv(archive.open(csv_names[0]), dtype=str)
         except Exception as exc:
-            raise ProviderError("Tiingo bulk metadata returned an invalid archive.") from exc
+            raise ProviderError("Tiingo bulk metadata returned an invalid archive.",
+                                evidence={**evidence, "failure_phase": "PARSE"}) from exc
         required = {
             "ticker",
             "exchange",
@@ -397,7 +533,8 @@ class TiingoMarketDataProvider(MarketDataProvider):
             "endDate",
         }
         if not required.issubset(catalog.columns):
-            raise ProviderError("Tiingo bulk metadata is missing required fields.")
+            raise ProviderError("Tiingo bulk metadata is missing required fields.",
+                                evidence={**evidence, "failure_phase": "PARSE"})
         catalog["ticker"] = catalog["ticker"].astype(str).str.upper()
         self._catalog_cache = catalog.set_index("ticker").sort_index()
         return self._catalog_cache
@@ -413,20 +550,25 @@ class CboeVixProvider:
 
     def fetch(self, start: str | None = None, end: str | None = None) -> pd.DataFrame:
         response = _get_with_retries(self.session, self.history_url, timeout=self.timeout_seconds)
+        evidence = _response_evidence(response, provider=self.name, operation="vix_history")
         if response.status_code != 200:
-            raise ProviderError(f"CBOE VIX history failed: HTTP {response.status_code}")
-        frame = pd.read_csv(StringIO(response.text))
-        frame.columns = [str(column).strip().title() for column in frame.columns]
-        date_column = "Date" if "Date" in frame else frame.columns[0]
-        frame[date_column] = pd.to_datetime(frame[date_column])
-        frame = frame.set_index(date_column).sort_index()
-        frame = frame.rename(columns={"Vix Open": "Open", "Vix High": "High", "Vix Low": "Low", "Vix Close": "Close"})
-        if start:
-            frame = frame.loc[pd.Timestamp(start):]
-        if end:
-            frame = frame.loc[:pd.Timestamp(end)]
-        frame["Volume"] = 0.0
-        return frame[["Open", "High", "Low", "Close", "Volume"]]
+            raise ProviderError(f"CBOE VIX history failed: HTTP {response.status_code}", evidence=evidence)
+        try:
+            frame = pd.read_csv(StringIO(response.text))
+            frame.columns = [str(column).strip().title() for column in frame.columns]
+            date_column = "Date" if "Date" in frame else frame.columns[0]
+            frame[date_column] = pd.to_datetime(frame[date_column])
+            frame = frame.set_index(date_column).sort_index()
+            frame = frame.rename(columns={"Vix Open": "Open", "Vix High": "High", "Vix Low": "Low", "Vix Close": "Close"})
+            if start:
+                frame = frame.loc[pd.Timestamp(start):]
+            if end:
+                frame = frame.loc[:pd.Timestamp(end)]
+            frame["Volume"] = 0.0
+            return frame[["Open", "High", "Low", "Close", "Volume"]]
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
+            raise ProviderError("CBOE VIX history returned an invalid CSV.",
+                                evidence={**evidence, "failure_phase": "PARSE"}) from exc
 
 
 class FredVixProvider:
@@ -441,24 +583,29 @@ class FredVixProvider:
 
     def fetch(self, start: str | None = None, end: str | None = None) -> pd.DataFrame:
         response = _get_with_retries(self.session, self.csv_url, timeout=self.timeout_seconds)
+        evidence = _response_evidence(response, provider=self.name, operation="vix_history")
         if response.status_code != 200:
-            raise ProviderError(f"FRED VIXCLS failed: HTTP {response.status_code}")
-        frame = pd.read_csv(StringIO(response.text))
-        date_column = "DATE" if "DATE" in frame else "observation_date"
-        if date_column not in frame or "VIXCLS" not in frame:
-            raise ProviderError("FRED VIXCLS returned an invalid payload.")
-        frame[date_column] = pd.to_datetime(frame[date_column])
-        values = pd.to_numeric(frame["VIXCLS"], errors="coerce")
-        close = pd.Series(values.to_numpy(), index=frame[date_column]).dropna().sort_index()
-        if start:
-            close = close.loc[pd.Timestamp(start):]
-        if end:
-            close = close.loc[:pd.Timestamp(end)]
-        result = pd.DataFrame(index=close.index)
-        for column in ("Open", "High", "Low", "Close"):
-            result[column] = close
-        result["Volume"] = 0.0
-        return result
+            raise ProviderError(f"FRED VIXCLS failed: HTTP {response.status_code}", evidence=evidence)
+        try:
+            frame = pd.read_csv(StringIO(response.text))
+            date_column = "DATE" if "DATE" in frame else "observation_date"
+            if date_column not in frame or "VIXCLS" not in frame:
+                raise ValueError("Required VIXCLS CSV columns are missing.")
+            frame[date_column] = pd.to_datetime(frame[date_column])
+            values = pd.to_numeric(frame["VIXCLS"], errors="coerce")
+            close = pd.Series(values.to_numpy(), index=frame[date_column]).dropna().sort_index()
+            if start:
+                close = close.loc[pd.Timestamp(start):]
+            if end:
+                close = close.loc[:pd.Timestamp(end)]
+            result = pd.DataFrame(index=close.index)
+            for column in ("Open", "High", "Low", "Close"):
+                result[column] = close
+            result["Volume"] = 0.0
+            return result
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
+            raise ProviderError("FRED VIXCLS returned an invalid CSV.",
+                                evidence={**evidence, "failure_phase": "PARSE"}) from exc
 
 
 class FredRiskFreeProvider:

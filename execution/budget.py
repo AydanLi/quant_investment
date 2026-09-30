@@ -85,7 +85,7 @@ def price_order(config: Config, *, ticker: str, side: str, quantity: float,
 def plan_rebalance(config: Config, nav: float, cash_available: float,
                    quantities: Mapping[str, float], target_weights: Mapping[str, float],
                    prices: Mapping[str, float], median_dollar_volume: Mapping[str, float] | None = None,
-                   risk_off: bool = False) -> RebalancePlan:
+                   risk_off: bool = False, *, sell_only: bool = False) -> RebalancePlan:
     nav = finite_number(nav, "NAV", positive=True)
     cash_available = finite_number(cash_available, "Available cash", nonnegative=True)
     weights = {k: finite_number(v, f"{k} target", nonnegative=True) for k, v in target_weights.items()}
@@ -93,6 +93,8 @@ def plan_rebalance(config: Config, nav: float, cash_available: float,
         raise ValueError("Target weights must sum to 1 before execution.")
     holdings = {k: finite_number(v, f"{k} quantity", nonnegative=True) for k, v in quantities.items()}
     tickers = sorted((set(holdings) | set(weights)) - {config.synthetic_cash_asset})
+    if sell_only:
+        tickers = [ticker for ticker in tickers if holdings.get(ticker, 0.) > 0.]
     marks = {k: finite_number(prices.get(k), f"{k} execution price", positive=True) for k in tickers}
     synthetic_weight = weights.get(config.synthetic_cash_asset, 0.0)
     reserve = min(nav, nav * synthetic_weight + max(config.operational_cash_buffer_min,
@@ -103,14 +105,16 @@ def plan_rebalance(config: Config, nav: float, cash_available: float,
         for ticker in tickers:
             target = investment * weights.get(ticker, 0.0) / max(1 - synthetic_weight, 1e-12)
             delta = target / marks[ticker] - holdings.get(ticker, 0.0)
+            if sell_only and delta >= 0.:
+                continue
             if abs(delta) * marks[ticker] <= max(nav * 1e-8, 1e-6):
                 continue
             adv = None if median_dollar_volume is None else median_dollar_volume.get(ticker)
-            if median_dollar_volume is not None and adv is None:
+            if (sell_only or median_dollar_volume is not None) and adv is None:
                 raise ExecutionBlocked(f"Missing positive ADV for {ticker}.")
             orders.append(price_order(config, ticker=ticker, side="BUY" if delta > 0 else "SELL",
                                       quantity=abs(delta), reference_price=marks[ticker], adv=adv, risk_off=risk_off,
-                                      enforce_adv=False))
+                                      enforce_adv=sell_only))
         orders.sort(key=lambda item: item.side == "BUY")
         cash = finite_number(cash_available + sum(x.signed_cash_flow for x in orders), "Projected cash")
         return tuple(orders), cash
@@ -118,6 +122,15 @@ def plan_rebalance(config: Config, nav: float, cash_available: float,
     # A bounded search sizes the whole basket including nonlinear impact and
     # both sides' fees. No account or order is mutated during planning.
     upper = max(nav - reserve, 0.0)
+    if sell_only:
+        # Risk reduction follows the requested sales. It must not introduce
+        # extra sales just to fund a buffer for purchases that are prohibited.
+        orders, cash = evaluate(nav * (1 - synthetic_weight))
+        if cash < -1e-8:
+            raise ExecutionBlocked("Available funds cannot pay the sale costs.")
+        return RebalancePlan(orders, min(reserve, max(cash, 0.)), cash,
+                             sum(x.commission for x in orders), sum(x.slippage for x in orders),
+                             sum(x.impact for x in orders))
     lower = 0.0
     if median_dollar_volume is not None:
         for ticker in tickers:

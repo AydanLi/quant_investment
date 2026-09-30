@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from datetime import datetime, timezone
 from typing import Mapping
+from uuid import uuid4
 
 import pandas as pd
 
@@ -14,7 +16,8 @@ from config.universe import (
 )
 from data.adjustments import locally_adjust_ohlcv
 from data.calendar import NyseCalendar
-from data.models import DataQualityReport, DataQualityStatus, ProviderPayload
+from data.models import (DATA_QUALITY_MODEL_VERSION, DataQualityIssue, DataQualityReport,
+                         DataQualityStatus, ProviderPayload, QualitySeverity, capture_provider_payload)
 from data.providers import (
     CboeVixProvider,
     FredVixProvider,
@@ -23,10 +26,11 @@ from data.providers import (
     TiingoMarketDataProvider,
     YahooMarketDataProvider,
 )
-from data.quality import assess_market_data_quality, report_actionable_at
+from data.quality import (assess_market_data_quality, build_input_contract, input_contract_hash,
+                          report_actionable_at, validate_snapshot_storage_payload)
 from data.payment_evidence import resolve_payment_evidence
 from data.decision_dependencies import inherit_quality_decisions
-from storage.db import create_all
+from storage.db import require_migrated_schema
 from storage.repositories import GovernanceRepository, TrustedMarketDataRepository
 
 
@@ -65,11 +69,13 @@ class TrustedMarketDataLoader:
             self.secondary_provider = None
         self.repository = repository
         if persist and self.repository is None:
-            repo = TrustedMarketDataRepository(db_url=config.db_url)
-            create_all(repo.engine)
-            self.repository = repo
+            self.repository = TrustedMarketDataRepository(db_url=config.db_url)
+        if self.repository is not None:
+            require_migrated_schema(self.repository.engine)
         self.quality_report: DataQualityReport | None = None
         self.dataset_snapshot_id: int | None = None
+        self.ingestion_attempt_id: int | None = None
+        self.input_contract = build_input_contract(config)
         self.primary_payload: ProviderPayload | None = None
         self.secondary_payload: ProviderPayload | None = None
         self.universe_version_recorded = False
@@ -121,9 +127,17 @@ class TrustedMarketDataLoader:
                 raise ProviderError(
                     f"{provider.name} did not return {self.config.fear_gauge}."
                 )
-            bars[self.config.fear_gauge] = vix_provider.fetch(
-                self.config.start_date, self.config.end_date
-            )
+            try:
+                bars[self.config.fear_gauge] = vix_provider.fetch(
+                    self.config.start_date, self.config.end_date
+                )
+            except (ProviderError, ValueError, TypeError, KeyError, OverflowError) as exc:
+                failed_evidence = getattr(exc, "evidence", None)
+                raise ProviderError(f"{vix_provider.name} history could not be prepared.", evidence={
+                    "provider": vix_provider.name,
+                    "failure_phase": "PARSE" if failed_evidence and failed_evidence.get("failure_phase") == "PARSE" else "FETCH",
+                    "received_payload": capture_provider_payload(payload),
+                    "failed_source_evidence": failed_evidence}) from exc
             metadata[self.config.fear_gauge] = {
                 "source": vix_provider.name,
                 "validation_role": "official_close_redistribution",
@@ -135,7 +149,25 @@ class TrustedMarketDataLoader:
             actions=payload.actions,
             metadata=metadata,
             source=source,
+            ingestion_evidence=payload.ingestion_evidence,
         )
+
+    def _record_ingestion(self, sources: dict, *, outcome: str, diagnostic: dict) -> None:
+        if self.repository is not None:
+            self.ingestion_attempt_id = self.repository.record_ingestion_attempt(
+                attempt_key=str(uuid4()), requested_config=self.input_contract,
+                sources=sources, outcome=outcome, diagnostic=diagnostic,
+                recorded_at=datetime.now(timezone.utc))
+
+    def _failure_report(self, code: str, message: str) -> DataQualityReport:
+        return DataQualityReport(status=DataQualityStatus.BLOCKED,
+            primary_source=self.primary_provider.name,
+            secondary_source=None if self.secondary_provider is None else self.secondary_provider.name,
+            expected_session=str(self.calendar.latest_completed_session(self.as_of).date()),
+            latest_session=None, stale_sessions=None,
+            issues=(DataQualityIssue(QualitySeverity.BLOCK, code, message),),
+            quality_model_version=DATA_QUALITY_MODEL_VERSION,
+            input_contract_hash=input_contract_hash(self.input_contract))
 
     @staticmethod
     def _actions_by_ticker(payload: ProviderPayload) -> dict[str, list]:
@@ -175,34 +207,79 @@ class TrustedMarketDataLoader:
         require_actionable: bool = True,
     ) -> dict[str, pd.DataFrame]:
         if self._loaded_data is not None and not force_refresh:
+            if input_contract_hash(build_input_contract(self.config)) != input_contract_hash(self.input_contract):
+                raise ValueError("Loader economic configuration changed; require an explicit new data load.")
             self._raise_if_not_actionable(require_actionable)
             return {
                 ticker: frame.copy(deep=True)
                 for ticker, frame in self._loaded_data.items()
             }
 
-        primary = self._provider_payload(self.primary_provider)
-        secondary = (
-            None
-            if self.secondary_provider is None
-            else self._provider_payload(self.secondary_provider)
-        )
-        if self.repository is not None:
-            known_at = pd.Timestamp.now(tz="UTC") if self.as_of is None else self.as_of
-            primary = resolve_payment_evidence(self.repository, primary, known_at=known_at)
+        self.dataset_snapshot_id = None
+        self.ingestion_attempt_id = None
+        self._loaded_data = None
+        self.input_contract = build_input_contract(self.config)
+        sources = {}
+        payloads = {}
+        for role, provider in (("primary", self.primary_provider), ("secondary", self.secondary_provider)):
+            if provider is None:
+                continue
+            request = {"tickers": sorted(set(self.config.universe + [self.config.benchmark])),
+                       "start": self.config.start_date, "end": self.config.end_date}
+            try:
+                payload = self._provider_payload(provider)
+            except (ProviderError, ValueError, TypeError, KeyError, OverflowError) as exc:
+                evidence = getattr(exc, "evidence", None)
+                sources[role] = {"provider": provider.name, "request": request, "capture": evidence}
+                phase = "PARSE" if evidence and evidence.get("failure_phase") == "PARSE" else "FETCH"
+                self.quality_report = self._failure_report("SOURCE_" + phase + "_FAILED", "Source publication could not be prepared.")
+                self._record_ingestion(sources, outcome=phase + "_FAILED", diagnostic={
+                    "error_type": type(exc).__name__, "failure_phase": phase,
+                    "quality_report": self.quality_report.to_dict()})
+                raise
+            payloads[role] = payload
+            sources[role] = {"provider": provider.name, "request": request,
+                             "capture": capture_provider_payload(payload)}
+        primary = payloads["primary"]
+        secondary = payloads.get("secondary")
         required = sorted(
             set(self.config.universe + [self.config.benchmark, self.config.fear_gauge])
         )
-        report = assess_market_data_quality(
-            primary,
-            secondary,
-            required_tickers=required,
-            config=self.config,
-            calendar=self.calendar,
-            as_of=self.as_of,
-        )
+        storage_error = None
+        try:
+            for payload in payloads.values():
+                validate_snapshot_storage_payload(payload)
+        except (ValueError, TypeError, OverflowError) as exc:
+            storage_error = str(exc)
+        if storage_error is None and self.repository is not None:
+            known_at = pd.Timestamp.now(tz="UTC") if self.as_of is None else self.as_of
+            try:
+                primary = resolve_payment_evidence(self.repository, primary, known_at=known_at)
+            except ValueError:
+                self.quality_report = self._failure_report("PAYMENT_EVIDENCE_CONFLICT", "Issuer evidence requires review and replay.")
+                self._record_ingestion(sources, outcome="QUARANTINED", diagnostic={
+                    "failure_phase": "PAYMENT_EVIDENCE", "quality_report": self.quality_report.to_dict()})
+                raise
+        try:
+            report = assess_market_data_quality(primary, secondary, required_tickers=required,
+                config=self.config, calendar=self.calendar, as_of=self.as_of, input_contract=self.input_contract)
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            storage_error = storage_error or str(exc)
+            report = self._failure_report("UNREPRESENTABLE_SOURCE_PAYLOAD", "Original source fields cannot be assessed as daily bars.")
+        if storage_error is not None and report.status != DataQualityStatus.BLOCKED:
+            report = replace(report, status=DataQualityStatus.BLOCKED, content_hash=None,
+                issues=(*report.issues, DataQualityIssue(QualitySeverity.BLOCK, "UNREPRESENTABLE_SOURCE_PAYLOAD",
+                                                       "Original source fields cannot be stored without alteration.")))
         self.primary_payload = primary
         self.secondary_payload = secondary
+        self.quality_report = report
+        self._record_ingestion(sources, outcome="QUARANTINED" if storage_error else "CAPTURED", diagnostic={
+            "failure_phase": "STORAGE_VALIDATION" if storage_error else "QUALITY_ASSESSMENT",
+            "storage_error": storage_error, "quality_report": report.to_dict()})
+        if storage_error is not None:
+            self._loaded_data = {ticker: frame.copy(deep=True) for ticker, frame in primary.bars.items()}
+            self._raise_if_not_actionable(require_actionable)
+            return {ticker: frame.copy(deep=True) for ticker, frame in self._loaded_data.items()}
 
         if self.repository is not None:
             for ticker, frame in primary.bars.items():
@@ -247,6 +324,8 @@ class TrustedMarketDataLoader:
                 source_by_ticker=source_by_ticker,
                 secondary_payload=secondary,
                 primary_metadata=primary.metadata,
+                input_contract=self.input_contract,
+                ingestion_attempt_id=self.ingestion_attempt_id,
             )
             self.dataset_snapshot_id = source_snapshot_id
             inherit_quality_decisions(self.repository, source_snapshot_id, config=self.config)
@@ -266,6 +345,8 @@ class TrustedMarketDataLoader:
                         source_by_ticker=source_by_ticker,
                         secondary_payload=secondary,
                         primary_metadata=primary.metadata,
+                        input_contract=self.input_contract,
+                        ingestion_attempt_id=self.ingestion_attempt_id,
                     )
                     report = adjudicated
             if report.latest_session is not None:

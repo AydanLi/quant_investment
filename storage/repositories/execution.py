@@ -24,6 +24,7 @@ from execution.models import (
     Quote,
     ReconciliationResult,
     Side,
+    account_baseline_payload,
 )
 from storage.repositories.base import BaseRepository
 from execution.validation import finite_number, validate_account, validate_fill
@@ -296,6 +297,10 @@ class ExecutionRepository(BaseRepository):
             batch = conn.execute(select(table).where(table.c.id == batch_id)).mappings().one()
             if (liquidation_batch_id is not None and batch["account_id"] != account["id"]) or (paper_cycle_id is not None and batch["account_ref"] != account_ref):
                 raise ValueError("Execution batch belongs to another account or has unknown ownership.")
+            if liquidation_batch_id is not None:
+                reasons = set(account["halt_reasons_json"] or ()) | {str(account["risk_state"])}
+                if reasons & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"} or not self._high_water_basis_is_verified(conn, account):
+                    raise ValueError("Liquidation approval requires verified account evidence without hard locks.")
             rows = conn.execute(select(order_intents).where(order_column == batch_id,
                 order_intents.c.environment == self.environment)).mappings().all()
             if any(row["account_id"] != account["id"] for row in rows):
@@ -368,9 +373,9 @@ class ExecutionRepository(BaseRepository):
             self._update_account(conn, account)
             return ids
 
-    def restrict_batch_to_sells(self, account_ref: str, *, paper_cycle_id: int, at: datetime) -> None:
+    def restrict_batch_to_sells(self, account_ref: str, *, paper_cycle_id: int, at: datetime, connection=None) -> None:
         """Cancel BUY remainders, including BIL, without changing approved SELL quantities."""
-        with self.engine.begin() as conn:
+        with (nullcontext(connection) if connection is not None else self.engine.begin()) as conn:
             account = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
                 paper_accounts.c.account_ref == account_ref)).mappings().one()
             positions = self._decode_positions(account["positions_json"])
@@ -381,9 +386,11 @@ class ExecutionRepository(BaseRepository):
                     raise ValueError("Order ownership is unknown or differs from account.")
                 if row["side"] == "SELL" and float(row["quantity"]) - float(row["filled_quantity"]) > positions.get(row["ticker"], {}).get("quantity", 0) + 1e-8:
                     raise ValueError("Risk-reduction SELL exceeds trusted holdings.")
-            conn.execute(order_intents.update().where(order_intents.c.paper_cycle_id == paper_cycle_id,
+            changed = conn.execute(order_intents.update().where(order_intents.c.paper_cycle_id == paper_cycle_id,
                 order_intents.c.side == "BUY", order_intents.c.status.not_in(TERMINAL_ORDER_STATES)).values(
                     status="CANCELED", version=order_intents.c.version + 1))
+            if not changed.rowcount:
+                return
             self._batch_event(conn, account_id=account["id"], operation="SELL_ONLY", before="APPROVED",
                 after="APPROVED", at=at, actor="risk_policy", reason="FINANCIAL_HALT_OR_DRIFT",
                 paper_cycle_id=paper_cycle_id)
@@ -450,7 +457,9 @@ class ExecutionRepository(BaseRepository):
             row = conn.execute(select(paper_accounts).where(paper_accounts.c.environment == self.environment,
                 paper_accounts.c.account_ref == account_ref)).mappings().one()
             reasons = set(row["halt_reasons_json"] or ())
-            if "DRAWDOWN_HALTED" not in reasons or reasons & {"RECONCILIATION_HALTED", "VALUATION_HALTED", "EXECUTION_HALTED"}:
+            if "DRAWDOWN_HALTED" not in reasons or reasons & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
+                return None
+            if not self._high_water_basis_is_verified(conn, row):
                 return None
             active = conn.execute(select(risk_liquidation_batches.c.id).where(
                 risk_liquidation_batches.c.account_id == row["id"],
@@ -463,6 +472,14 @@ class ExecutionRepository(BaseRepository):
             cycles = conn.execute(select(order_intents.c.paper_cycle_id).where(order_intents.c.account_id == row["id"],
                 order_intents.c.paper_cycle_id.is_not(None), order_intents.c.liquidation_batch_id.is_(None),
                 order_intents.c.status.not_in(TERMINAL_ORDER_STATES)).distinct()).scalars().all()
+            for cycle_id in cycles:
+                self.restrict_batch_to_sells(account_ref, paper_cycle_id=cycle_id, at=at, connection=conn)
+            live_sells = conn.execute(select(order_intents.c.id).where(
+                order_intents.c.account_id == row["id"], order_intents.c.liquidation_batch_id.is_(None),
+                order_intents.c.side == "SELL", order_intents.c.status.in_(["APPROVED", "SUBMITTED", "PARTIAL"]),
+                order_intents.c.quantity > order_intents.c.filled_quantity)).first()
+            if live_sells is not None:
+                return None
             for cycle_id in cycles:
                 self.terminate_batch(account_ref, target="CANCELED", reason="ACCOUNT_DRAWDOWN_LIQUIDATION",
                     at=at, actor="risk_policy", paper_cycle_id=cycle_id, connection=conn)
@@ -555,6 +572,13 @@ class ExecutionRepository(BaseRepository):
         existing = payload.get(order_type)
         if existing is not None and existing["input_hash"] != digest:
             raise ValueError("Replay inputs differ from the immutable approved replay batch.")
+
+    def frozen_replay_tickers(self, paper_cycle_id: int, *, order_type: str = "REPLAY_OPEN") -> tuple[str, ...] | None:
+        with self.engine.connect() as connection:
+            payload = dict(connection.execute(select(paper_cycles.c.execution_payload_json).where(
+                paper_cycles.c.id == paper_cycle_id)).scalar_one() or {})
+        existing = payload.get(order_type)
+        return None if existing is None else tuple(sorted(existing["prices"]))
 
     def freeze_replay_inputs(self, paper_cycle_id: int, *, account: AccountSnapshot,
                              order_type: str, prices: Mapping[str, float], at: datetime,
@@ -731,6 +755,20 @@ class ExecutionRepository(BaseRepository):
     def save_fill(self, order_intent_id: int, fill: ExecutionFill) -> int:
         """Journal a fill idempotently and derive PARTIAL/FILLED from quantity."""
         validate_fill(fill)
+        # Account-bound orders must never create a journal-only economic fact.
+        # apply_paper_fill rechecks identity, state and account CAS atomically.
+        with self.engine.connect() as conn:
+            account_ref = conn.execute(select(paper_accounts.c.account_ref).select_from(
+                order_intents.join(paper_accounts, order_intents.c.account_id == paper_accounts.c.id)
+            ).where(order_intents.c.id == order_intent_id,
+                    order_intents.c.environment == self.environment,
+                    paper_accounts.c.environment == self.environment)).scalar_one_or_none()
+        if account_ref is not None:
+            self.apply_paper_fill(account_ref=str(account_ref), order_intent_id=order_intent_id, fill=fill)
+            with self.engine.connect() as conn:
+                return int(conn.execute(select(execution_fills.c.id).where(
+                    execution_fills.c.environment == self.environment,
+                    execution_fills.c.broker_execution_id == fill.broker_execution_id)).scalar_one())
         with self.engine.begin() as conn:
             order = conn.execute(
                 select(order_intents).where(order_intents.c.id == order_intent_id)
@@ -748,6 +786,7 @@ class ExecutionRepository(BaseRepository):
             if existing is not None:
                 self._verify_duplicate_fill(existing, order_intent_id, fill)
                 return int(existing["id"])
+            self._validate_new_local_fill(conn, order, fill)
             if order["status"] not in {
                 OrderState.SUBMITTED.value,
                 OrderState.PARTIAL.value,
@@ -794,6 +833,53 @@ class ExecutionRepository(BaseRepository):
                     "filled_at": _utc_naive(fill.filled_at)}
         if any(existing[name] != value for name, value in expected.items()):
             raise ValueError("Duplicate broker execution identity has conflicting fill data.")
+
+    def _observation_mode(self, conn, account) -> str:
+        run = conn.execute(select(validation_runs.c.observation_mode).where(
+            validation_runs.c.environment == self.environment,
+            validation_runs.c.account_ref == account["account_ref"],
+            validation_runs.c.strategy_version == account["strategy_version"]
+        ).order_by(validation_runs.c.id.desc()).limit(1)).scalar_one_or_none()
+        return str(run) if run in {"HISTORICAL_REPLAY", "PROSPECTIVE"} else "UNRECORDED"
+
+    def _validate_new_local_fill(self, conn, order, fill, account=None) -> str:
+        from execution.validation import validate_local_fill_calendar, validate_execution_clock
+        trade_session = validate_local_fill_calendar(fill, execution_session=order["execution_session"]
+            if str(order["order_type"]).startswith("REPLAY_OPEN") else None)
+        if account is None and order["account_id"] is not None:
+            account = conn.execute(select(paper_accounts).where(
+                paper_accounts.c.id == order["account_id"], paper_accounts.c.environment == self.environment)).mappings().one()
+        fill_at = _utc_naive(fill.filled_at)
+        for name in ("created_at", "approved_at"):
+            if order[name] is not None and fill_at < order[name]:
+                raise ValueError("Fill timestamp precedes the order creation or approval event.")
+        if str(order["order_type"]).startswith("REPLAY_OPEN"):
+            opening = NyseCalendar().schedule(trade_session, trade_session).iloc[0]["market_open"]
+            if fill_at < _utc_naive(opening.to_pydatetime()):
+                raise ValueError("REPLAY_OPEN fills cannot precede the NYSE open.")
+        if account is not None:
+            state = dict(account["accounting_state_json"] or {})
+            last = max((str(value) for value in (state.get("last_settlement_session"), account["last_valuation_session"])
+                        if value is not None), default=None)
+            mode = self._observation_mode(conn, account)
+            validate_execution_clock(trade_session, fill.filled_at,
+                observation_mode=mode, last_session=last)
+            # Historical submission records use real receipt time, while fills
+            # use declared replay time. Only prospective events share this clock.
+            if mode == "PROSPECTIVE":
+                if order["submitted_at"] is None:
+                    raise ValueError("Prospective fill requires actual submission time evidence.")
+                if fill_at < order["submitted_at"]:
+                    raise ValueError("Prospective fill precedes its actual submission.")
+            reasons = set(account["halt_reasons_json"] or ()) | {str(account["risk_state"])}
+            if reasons & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
+                raise ValueError("Account hard lock prevents local fills.")
+            if order["side"] == "BUY" and (any(reason.endswith("HALTED") for reason in reasons)
+                    or account["drift_state"] == "DRIFT_REVIEW"):
+                raise ValueError("Risk halt forbids every BUY, including BIL.")
+            if order["liquidation_batch_id"] is not None and not self._high_water_basis_is_verified(conn, account):
+                raise ValueError("Liquidation requires verified high-water evidence.")
+        return trade_session
 
     def initialize_account(
         self,
@@ -867,30 +953,7 @@ class ExecutionRepository(BaseRepository):
 
     @staticmethod
     def _account_payload(account: AccountSnapshot) -> dict[str, object]:
-        return {
-            "account_ref": account.account_ref,
-            "nav": account.nav,
-            "settled_cash": account.settled_cash,
-            "unsettled_cash": account.unsettled_cash,
-            "available_cash": account.available_cash,
-            "positions": {
-                ticker: {
-                    "quantity": position.quantity,
-                    "mark_price": position.mark_price,
-                }
-                for ticker, position in account.positions.items()
-            },
-            "pending_settlements": [asdict(item) for item in account.pending_settlements],
-            "high_water": account.high_water,
-            "risk_state": account.risk_state,
-            "total_commission": account.total_commission,
-            "last_valuation_session": account.last_valuation_session,
-            "version": account.version,
-            "halt_reasons": list(account.halt_reasons),
-            "drift_state": account.drift_state,
-            "dividend_receivable": account.dividend_receivable,
-            "accounting_state": dict(account.accounting_state),
-        }
+        return account_baseline_payload(account)
 
     def save_cycle_baseline(
         self,
@@ -986,6 +1049,7 @@ class ExecutionRepository(BaseRepository):
         )
         account = AccountSnapshot(
             account_ref=account_ref,
+            account_id=int(row["id"]),
             nav=float(row["nav"]),
             settled_cash=float(row["settled_cash"]),
             available_cash=float(row["available_cash"]),
@@ -1237,7 +1301,13 @@ class ExecutionRepository(BaseRepository):
             captured_at=_aware_utc(at),
             unsettled_cash=unsettled_cash,
             pending_settlements=tuple(pending),
-            high_water=float(pre.get("high_water") or nav),
+            high_water=None if pre.get("high_water") is None else float(pre["high_water"]),
+            high_water_close_id=pre.get("high_water_close_id"),
+            risk_epoch=int(pre.get("risk_epoch") or 0),
+            account_id=pre.get("account_id"),
+            halt_reasons=tuple(pre.get("halt_reasons") or ()),
+            drift_state=str(pre.get("drift_state") or "NORMAL"),
+            accounting_state=payment_state,
             risk_state=str(pre.get("risk_state") or "NORMAL"),
             total_commission=float(pre.get("total_commission") or 0.0) + cycle_commission,
             last_valuation_session=(
@@ -1323,12 +1393,20 @@ class ExecutionRepository(BaseRepository):
             duplicate = existing is not None
             if duplicate:
                 self._verify_duplicate_fill(existing, order_intent_id, fill)
+                movement = conn.execute(select(paper_cash_movements).where(
+                    paper_cash_movements.c.movement_key == f"FILL:{self.environment}:{fill.broker_execution_id}",
+                    paper_cash_movements.c.account_id == account["id"],
+                    paper_cash_movements.c.order_intent_id == order_intent_id)).mappings().one_or_none()
+                expected_cash = (-1 if order["side"] == Side.BUY.value else 1) * fill.quantity * fill.price - fill.commission
+                if movement is None or abs(float(movement["amount"]) - expected_cash) > 1e-8:
+                    raise ValueError("ACCOUNTING_INCOMPLETE: existing fill lacks matching account cash evidence; repair forward.")
             elif order["status"] not in {
                 OrderState.SUBMITTED.value,
                 OrderState.PARTIAL.value,
             }:
                 raise ValueError("A paper fill requires a SUBMITTED or PARTIAL order.")
             else:
+                trade_session = self._validate_new_local_fill(conn, order, fill, account)
                 cumulative = float(order["filled_quantity"] or 0.0) + fill.quantity
                 if fill.quantity <= 0.0 or cumulative > float(order["quantity"]) + 1e-8:
                     raise ValueError("Fill quantity is non-positive or exceeds the order quantity.")
@@ -1380,7 +1458,7 @@ class ExecutionRepository(BaseRepository):
                         account_id=account["id"],
                         order_intent_id=order_intent_id,
                         amount=cash_amount,
-                        trade_date=fill.filled_at.date().isoformat(),
+                        trade_date=trade_session,
                         settlement_date=fill.settlement_date,
                         status="PENDING",
                         created_at=_utc_naive(fill.filled_at),
@@ -1446,6 +1524,10 @@ class ExecutionRepository(BaseRepository):
             ).mappings().one_or_none()
             if account is None:
                 raise KeyError(account_ref)
+            from execution.validation import validate_execution_clock
+            last_settlement = dict(account["accounting_state_json"] or {}).get("last_settlement_session")
+            validate_execution_clock(session, _aware_utc(now),
+                observation_mode=self._observation_mode(conn, account), last_session=last_settlement)
             due = float(
                 conn.execute(
                     select(func.coalesce(func.sum(paper_cash_movements.c.amount), 0.0)).where(
@@ -1465,7 +1547,7 @@ class ExecutionRepository(BaseRepository):
             pending_total = conn.execute(select(func.coalesce(func.sum(paper_cash_movements.c.amount), 0.)).where(
                 paper_cash_movements.c.account_id == account["id"], paper_cash_movements.c.status == "PENDING")).scalar_one()
             recomputed_available = state_before.available_cash(session) + float(pending_total)
-            if due_count or abs(recomputed_available - float(account["available_cash"])) > 1e-8:
+            if due_count or last_settlement != session or abs(recomputed_available - float(account["available_cash"])) > 1e-8:
                 conn.execute(
                     paper_cash_movements.update()
                     .where(
@@ -1488,6 +1570,7 @@ class ExecutionRepository(BaseRepository):
                 finite_number(settled_cash, "Settled cash", nonnegative=True)
                 state_payload = dict(account["accounting_state_json"] or {})
                 state_payload["settled_cash"] = settled_cash
+                state_payload["last_settlement_session"] = session
                 self._update_account(conn, account, settled_cash=settled_cash,
                     available_cash=CorporateActionState.from_dict(state_payload).available_cash(session) + remaining, accounting_state_json=state_payload, updated_at=now)
         return self.get_account(account_ref)
@@ -1544,13 +1627,14 @@ class ExecutionRepository(BaseRepository):
             legacy = str(account["risk_state"])
             if legacy.endswith("HALTED"):
                 reasons.add(legacy)
+            basis_valid = self._high_water_basis_is_verified(conn, account)
             assessment = evaluate_account_risk(
                 config=policy, nav=nav, high_water=float(account["high_water"]),
                 previous_close_nav=float(close["nav"]) if close is not None else None,
                 weights={k: v["quantity"] * v["mark_price"] / nav for k, v in positions.items()},
                 halt_reasons=reasons,
+                high_water_verified=basis_valid,
             )
-            basis_valid = self._high_water_basis_is_verified(conn, account)
             if not basis_valid:
                 assessment = replace(assessment,
                     halt_reasons=tuple(sorted(set(assessment.halt_reasons) | {"VALUATION_HALTED"})),
@@ -1573,10 +1657,27 @@ class ExecutionRepository(BaseRepository):
                         details_json={"nav": nav, "high_water": assessment.high_water,
                                       "valuation_session": valuation_session, "triggered_at": _aware_utc(at).isoformat(),
                                       "previous_close_session": prior_session,
+                                      "valuation_reasons": list(assessment.valuation_reasons),
                                       "high_water_basis": "VERIFIED" if basis_valid else "HIGH_WATER_BASIS_MISSING"},
                         notification_status="PENDING", notification_attempts=0,
                     )).inserted_primary_key[0])
                 trigger, trigger_value, incident_id = reason, value, int(incident)
+            if "VALUATION_HALTED" not in assessment.halt_reasons and close is not None and basis_valid:
+                unresolved = conn.execute(select(risk_incidents).where(
+                    risk_incidents.c.environment == self.environment,
+                    risk_incidents.c.account_ref == account_ref,
+                    risk_incidents.c.strategy_version == account["strategy_version"],
+                    risk_incidents.c.code == "VALUATION_HALTED",
+                    risk_incidents.c.status == "open")).mappings().all()
+                for incident in unresolved:
+                    evidence = {"previous_close_id": close["id"], "previous_close_session": close["session"],
+                        "source_snapshot_id": close["source_snapshot_id"], "high_water_close_id": account["high_water_close_id"],
+                        "account_version": int(account["version"]) + 1, "risk_epoch": account["risk_epoch"],
+                        "valuation_session": valuation_session, "resolved_at": at.isoformat()}
+                    conn.execute(risk_incidents.update().where(risk_incidents.c.id == incident["id"],
+                        risk_incidents.c.status == "open").values(status="resolved", resolved_at=_utc_naive(at),
+                        resolution_note="Exact close and high-water evidence verified by account valuation.",
+                        details_json={**dict(incident["details_json"] or {}), "resolution_evidence": evidence}))
             if assessment.drift_state != str(account["drift_state"]):
                 conn.execute(risk_incidents.update().where(
                     risk_incidents.c.environment == self.environment, risk_incidents.c.account_ref == account_ref,
@@ -1836,31 +1937,43 @@ class ExecutionRepository(BaseRepository):
             account_ref=str(row["account_ref"]) if row["account_ref"] else None,
             details=dict(row["details_json"] or {}), attempts=int(row["notification_attempts"] or 0))
 
-    def pending_notifications(self, *, limit: int = 20) -> tuple[IncidentNotification, ...]:
+    def _notification_filters(self, now, *, account_ref=None, strategy_version=None):
+        filters = [risk_incidents.c.environment == self.environment,
+            risk_incidents.c.notification_status.in_(["PENDING", "FAILED"]),
+            risk_incidents.c.notification_attempts < 5,
+            or_(risk_incidents.c.notification_next_attempt_at.is_(None), risk_incidents.c.notification_next_attempt_at <= now),
+            or_(risk_incidents.c.notification_claimed_until.is_(None), risk_incidents.c.notification_claimed_until <= now)]
+        if account_ref is not None:
+            filters.append(risk_incidents.c.account_ref == account_ref)
+        if strategy_version is not None:
+            filters.append(risk_incidents.c.strategy_version == strategy_version)
+        return filters
+
+    def pending_notifications(self, *, limit: int = 20, account_ref=None, strategy_version=None) -> tuple[IncidentNotification, ...]:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         with self.engine.connect() as conn:
             rows = conn.execute(select(risk_incidents).where(
-                risk_incidents.c.environment == self.environment,
-                risk_incidents.c.notification_status.in_(["PENDING", "FAILED"]),
-                risk_incidents.c.notification_attempts < 5,
-                or_(risk_incidents.c.notification_next_attempt_at.is_(None), risk_incidents.c.notification_next_attempt_at <= now),
-                or_(risk_incidents.c.notification_claimed_until.is_(None), risk_incidents.c.notification_claimed_until <= now),
+                *self._notification_filters(now, account_ref=account_ref, strategy_version=strategy_version),
             ).order_by(case((risk_incidents.c.severity == "CRITICAL", 0),
                 (risk_incidents.c.severity == "HIGH", 1), else_=2), risk_incidents.c.id).limit(limit)).mappings().all()
         return tuple(self._notification(row) for row in rows)
 
-    def claim_notifications(self, *, claim_token: str, limit: int = 20) -> tuple[IncidentNotification, ...]:
+    def claim_notifications(self, *, claim_token: str, limit: int = 20,
+                            account_ref=None, strategy_version=None) -> tuple[IncidentNotification, ...]:
+        if not claim_token.strip():
+            raise ValueError("Notification claim token is required.")
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        candidates = self.pending_notifications(limit=limit)
+        candidates = self.pending_notifications(limit=limit, account_ref=account_ref, strategy_version=strategy_version)
         claimed = []
         with self.engine.begin() as conn:
             for incident in candidates:
                 changed = conn.execute(risk_incidents.update().where(risk_incidents.c.id == incident.incident_id,
-                    risk_incidents.c.notification_status.in_(["PENDING", "FAILED"]),
-                    or_(risk_incidents.c.notification_claimed_until.is_(None), risk_incidents.c.notification_claimed_until <= now)
+                    *self._notification_filters(now, account_ref=account_ref, strategy_version=strategy_version)
                 ).values(notification_claim_token=claim_token, notification_claimed_until=now + timedelta(minutes=5)))
                 if changed.rowcount == 1:
-                    claimed.append(incident)
+                    current = conn.execute(select(risk_incidents).where(
+                        risk_incidents.c.id == incident.incident_id)).mappings().one()
+                    claimed.append(self._notification(current))
         return tuple(claimed)
 
     def mark_notification_sent(self, incident_id: int, request_id: str, *, claim_token: str | None = None) -> None:

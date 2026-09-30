@@ -166,10 +166,12 @@ def test_pending_order_rechecks_open_gap_risk_before_trading(target, increases_r
     result = Backtester(
         config, prices, prices.pct_change(fill_method=None), {}, Neutral(), HoldCash(), PassRisk(),
         execution_prices=opens, raw_close_prices=prices, initial_state=state,
+        median_dollar_volume=pd.DataFrame(1e8, index=index, columns=prices.columns),
     ).run()
     if increases_risk:
         assert result["orders"].empty
-        assert "DRAWDOWN_HALTED" in result["portfolio"].iloc[0]["execution_skip_reason"]
+        assert "DRAWDOWN_HALTED" in result["portfolio"].iloc[0]["execution_restriction_reason"]
+        assert result["portfolio"].iloc[0]["execution_skip_reason"] is None
         assert result["final_state"].ledger.quantities == {"SPY": 50.}
     else:
         assert result["orders"]["side"].tolist() == ["SELL"]

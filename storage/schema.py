@@ -18,6 +18,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     Table,
@@ -302,6 +303,21 @@ data_revisions = Table(
     Index("ix_data_revisions_ticker_date", "ticker", "date"),
 )
 
+data_ingestion_attempts = Table(
+    "data_ingestion_attempts", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("attempt_key", String(80), nullable=False, unique=True),
+    Column("recorded_at", DateTime, nullable=False),
+    Column("requested_config_json", JSON, nullable=False),
+    Column("input_contract_hash", String(64), nullable=False),
+    Column("outcome", String(30), nullable=False),
+    Column("payload_encoding", String(30), nullable=False),
+    Column("payload_blob", LargeBinary, nullable=False),
+    Column("payload_sha256", String(64), nullable=False),
+    Column("diagnostic_json", JSON, nullable=False),
+    Column("record_hash", String(64), nullable=False),
+)
+
 dataset_snapshots = Table(
     "dataset_snapshots",
     metadata,
@@ -317,6 +333,9 @@ dataset_snapshots = Table(
     Column("decision_set_hash", String(64)),
     Column("quality_json", JSON, nullable=False),
     Column("source_metadata_json", JSON),
+    Column("input_contract_json", JSON),
+    Column("input_contract_hash", String(64)),
+    Column("ingestion_attempt_id", Integer, ForeignKey("data_ingestion_attempts.id")),
     Index("ix_dataset_snapshots_content_hash", "content_hash"),
 )
 
@@ -943,6 +962,7 @@ __all__ = [
     "security_master",
     "corporate_actions",
     "data_revisions",
+    "data_ingestion_attempts",
     "dataset_snapshots",
     "dataset_snapshot_bars",
     "dataset_snapshot_actions",
