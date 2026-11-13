@@ -82,9 +82,23 @@ class ReportGenerator:
             "unconfirmed_dividend_payments", pd.Series(False, index=portfolio.index)
         ).fillna(True).astype(bool).any())
 
+        unconfirmed_deliveries = bool(portfolio.get(
+            "unconfirmed_security_deliveries", pd.Series(False, index=portfolio.index)
+        ).fillna(True).astype(bool).any())
         trade_pnl = pd.Series(dtype=float)
-        if orders is not None and "realized_pnl" in orders:
-            trade_pnl = orders["realized_pnl"]
+        trade_status = "NOT_PROVIDED"
+        if orders is not None:
+            if orders.empty:
+                trade_status = "NO_SELL_ORDERS"
+            elif "side" not in orders:
+                trade_status = "MISSING_ORDER_SIDE"
+            else:
+                sells = orders.loc[orders["side"].astype(str).str.upper() == "SELL"]
+                trade_pnl = pd.to_numeric(sells.get("realized_pnl", pd.Series(np.nan, index=sells.index)), errors="coerce")
+                trade_status = ("NO_SELL_ORDERS" if sells.empty else "COMPLETE"
+                                if np.isfinite(trade_pnl).all() else "INSUFFICIENT_COST_BASIS")
+        known_pnl_count = int(np.isfinite(trade_pnl).sum())
+        trade_complete = trade_status == "COMPLETE"
         latest_weights = {
             str(column)[2:]: float(portfolio[column].iloc[-1])
             for column in portfolio.columns
@@ -127,13 +141,19 @@ class ReportGenerator:
                 "Cost / Gross Profit": (
                     cost_dollars / gross_profit if gross_profit > 0.0 else float("nan")
                 ),
-                "Trade Win Rate": trade_win_rate(trade_pnl),
-                "Sell Order Win Rate": trade_win_rate(trade_pnl),
-                "Profit Factor": profit_factor(trade_pnl),
+                "Trade Win Rate": trade_win_rate(trade_pnl) if trade_complete else np.nan,
+                "Sell Order Win Rate": trade_win_rate(trade_pnl) if trade_complete else np.nan,
+                "Profit Factor": profit_factor(trade_pnl) if trade_complete else np.nan,
                 "Average Win / Average Loss": (
                     float(trade_pnl[trade_pnl > 0].mean() / abs(trade_pnl[trade_pnl < 0].mean()))
-                    if (trade_pnl > 0).any() and (trade_pnl < 0).any() else np.nan
+                    if trade_complete and (trade_pnl > 0).any() and (trade_pnl < 0).any() else np.nan
                 ),
+                "Sell Orders": len(trade_pnl),
+                "Sell Orders with Known P/L": known_pnl_count,
+                "Sell Orders with Unknown P/L": len(trade_pnl) - known_pnl_count,
+                "Trade P/L Coverage": known_pnl_count / len(trade_pnl) if len(trade_pnl) else np.nan,
+                "Trade P/L Status": trade_status,
+                "Trade Metric Schema Version": 2,
                 "Trade Metric Basis": "SELL_ORDERS_AVERAGE_COST_NET_OF_FEES",
                 "Tax Basis": "PRE_TAX",
                 "Metric Schema Version": 2,
@@ -142,7 +162,9 @@ class ReportGenerator:
                 "Risk-free Source": risk_free_source if risk_free_returns is not None else "MISSING",
                 "Risk-free Coverage": rf_coverage,
                 "Risk-free Status": rf_status,
-                "Cash-flow Evidence": "UNCONFIRMED_PAYMENT" if unconfirmed_payments else "CONFIRMED",
+                "Cash-flow Evidence": ("UNCONFIRMED_PAYMENT_AND_SECURITY_DELIVERY"
+                    if unconfirmed_payments and unconfirmed_deliveries else "UNCONFIRMED_SECURITY_DELIVERY"
+                    if unconfirmed_deliveries else "UNCONFIRMED_PAYMENT" if unconfirmed_payments else "CONFIRMED"),
                 "Observations": len(returns),
                 "Period Start": str(returns.index[0]),
                 "Period End": str(returns.index[-1]),
@@ -160,7 +182,7 @@ class ReportGenerator:
                 "Drawdown Stop Trigger Value": stop_trigger_drawdown,
                 "Worst Realized Drawdown After Trigger": realized_after_stop,
                 "Metric Status": (
-                    "PROVISIONAL_CASH_FLOWS" if unconfirmed_payments else "PROVISIONAL"
+                    "PROVISIONAL_CASH_FLOWS" if unconfirmed_payments or unconfirmed_deliveries else "PROVISIONAL"
                     if elapsed_days < 365
                     else ("FINAL" if rf_available else f"RF_{rf_status}")
                 ),

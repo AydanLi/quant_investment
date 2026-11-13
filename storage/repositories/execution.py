@@ -30,7 +30,8 @@ from storage.repositories.base import BaseRepository
 from execution.validation import finite_number, validate_account, validate_fill
 from config.settings import Config
 from risk.controls import evaluate_account_risk, risk_state_projection
-from execution.accounting import CorporateActionState, apply_corporate_actions, apply_fill, portfolio_nav
+from execution.accounting import (CorporateActionState, apply_corporate_actions, apply_fill,
+                                  apply_security_cash_substitution, portfolio_nav)
 from storage.schema import (
     execution_fills,
     dataset_snapshots,
@@ -439,8 +440,18 @@ class ExecutionRepository(BaseRepository):
                 return
             remaining = conn.execute(select(func.count()).select_from(order_intents).where(
                 order_intents.c.liquidation_batch_id == batch_id, order_intents.c.status != "FILLED")).scalar_one()
-            if remaining or self._decode_positions(account["positions_json"]):
-                raise ValueError("Liquidation completion requires every approved fill and zero holdings.")
+            if remaining:
+                raise ValueError("Liquidation completion requires every approved fill.")
+            positions = self._decode_positions(account['positions_json'])
+            state = CorporateActionState.from_dict(dict(account['accounting_state_json'] or {}))
+            baseline = dict(batch['account_before_json'] or {})
+            known_deliveries = {item['action_key'] for item in dict(baseline.get('accounting_state') or {}).get('security_deliveries', ())}
+            later = {}
+            for item in state.security_deliveries:
+                if item.action_key not in known_deliveries:
+                    later[item.recipient_ticker] = later.get(item.recipient_ticker, 0.) + item.quantity
+            if any(position['quantity'] > later.get(ticker, 0.) + 1e-8 for ticker, position in positions.items()):
+                raise ValueError('Liquidation residual holdings lack subsequent delivery evidence.')
             changed = conn.execute(risk_liquidation_batches.update().where(risk_liquidation_batches.c.id == batch_id,
                 risk_liquidation_batches.c.version == batch["version"], risk_liquidation_batches.c.status == "APPROVED"
             ).values(status="COMPLETED", version=int(batch["version"]) + 1))
@@ -938,6 +949,17 @@ class ExecutionRepository(BaseRepository):
                    for item in dict(payload or {}).get("receivables", ()))
 
     @staticmethod
+    def _security_receivable_value(payload, prices=None) -> float:
+        state = CorporateActionState.from_dict(dict(payload or {}))
+        marks = state.valuation_prices if prices is None else prices
+        value = 0.
+        for item in state.security_receivables:
+            price = finite_number(marks.get(item.recipient_ticker),
+                f"{item.recipient_ticker} security receivable mark", positive=True)
+            value += item.quantity * price
+        return value
+
+    @staticmethod
     def _decode_positions(payload: Mapping[str, object]) -> dict[str, dict[str, float]]:
         positions: dict[str, dict[str, float]] = {}
         for ticker, raw in dict(payload or {}).items():
@@ -1072,6 +1094,7 @@ class ExecutionRepository(BaseRepository):
             halt_reasons=tuple(row["halt_reasons_json"] or ()),
             drift_state=str(row["drift_state"] or "NORMAL"),
             accounting_state=dict(row["accounting_state_json"] or {}),
+            security_receivable_value=self._security_receivable_value(row['accounting_state_json']),
             dividend_receivable=self._receivable_total(row["accounting_state_json"]),
         )
         validate_account(account)
@@ -1277,7 +1300,8 @@ class ExecutionRepository(BaseRepository):
         payment_state = dict(pre.get("accounting_state") or {})
         if action_changes:
             payment_state = dict(action_changes[-1].get("state_after") or payment_state)
-        restricted = sum(float(payment["amount"]) for payment in payment_state.get("payments", ())
+        restricted = sum(float(payment["amount"]) for payment in (*payment_state.get("payments", ()),
+                         *payment_state.get('security_cash_substitutions', ()))
                          if payment["available_from_session"] > at.astimezone(NEW_YORK).date().isoformat())
         unsettled_cash = sum(item.amount for item in pending)
         broker_positions = {
@@ -1288,7 +1312,9 @@ class ExecutionRepository(BaseRepository):
             )
             for ticker, item in positions.items()
         }
-        nav = settled_cash + unsettled_cash + dividend_receivable + sum(
+        security_value = self._security_receivable_value(payment_state, mark_prices)
+        payment_state['valuation_prices'] = dict(mark_prices)
+        nav = settled_cash + unsettled_cash + dividend_receivable + security_value + sum(
             position.market_value for position in broker_positions.values()
         )
         return AccountSnapshot(
@@ -1317,6 +1343,7 @@ class ExecutionRepository(BaseRepository):
             ),
             version=int(account_row["version"]),
             dividend_receivable=dividend_receivable,
+            security_receivable_value=security_value,
         )
 
     def cancel_cycle_orders(self, paper_cycle_id: int) -> tuple[str, ...]:
@@ -1414,10 +1441,15 @@ class ExecutionRepository(BaseRepository):
                 account_metadata = dict(raw_positions.get("_meta") or {})
                 positions = self._decode_positions(raw_positions)
                 state_payload = dict(account["accounting_state_json"] or {})
+                state = replace(CorporateActionState.from_dict(state_payload),
+                    quantities={k: v['quantity'] for k, v in positions.items()})
+                if order['side'] == Side.SELL.value and fill.quantity > state.sellable_quantities(trade_session).get(str(order['ticker']), 0.) + 1e-8:
+                    raise ValueError('Fill exceeds delivered, available shares.')
                 signed_quantity = fill.quantity if order["side"] == Side.BUY.value else -fill.quantity
                 applied = apply_fill(
                     quantities={k: v["quantity"] for k, v in positions.items()},
                     average_costs=dict(state_payload.get("average_costs") or {}),
+                    basis_status=state.basis_status,
                     ticker=str(order["ticker"]), quantity_change=signed_quantity,
                     price=fill.price, commission=fill.commission,
                 )
@@ -1425,6 +1457,7 @@ class ExecutionRepository(BaseRepository):
                              "mark_price": fill.price if ticker == order["ticker"] else positions[ticker]["mark_price"]}
                              for ticker, quantity in applied.quantities.items()}
                 state_payload["average_costs"] = applied.average_costs
+                state_payload['basis_status'] = applied.basis_status
                 state_payload["quantities"] = applied.quantities
                 state_payload["settled_cash"] = float(account["settled_cash"])
                 cash_amount = applied.cash_change
@@ -1469,7 +1502,8 @@ class ExecutionRepository(BaseRepository):
                     item["quantity"] * item["mark_price"] for item in positions.values()
                 )
                 nav = finite_number(float(account["settled_cash"]) + pending_after + market_value
-                                    + self._receivable_total(state_payload), "Post-fill NAV", positive=True)
+                                    + self._receivable_total(state_payload)
+                                    + self._security_receivable_value(state_payload), "Post-fill NAV", positive=True)
                 self._update_account(
                     conn, account,
                         nav=nav,
@@ -1608,7 +1642,10 @@ class ExecutionRepository(BaseRepository):
             )).scalar_one())
             nav = portfolio_nav(quantities={k: v["quantity"] for k, v in positions.items()}, prices=marks,
                                 settled_cash=float(account["settled_cash"]), unsettled_cash=pending,
-                                dividend_receivable=self._receivable_total(account["accounting_state_json"]))
+                                dividend_receivable=self._receivable_total(account["accounting_state_json"]),
+                                security_receivables=CorporateActionState.from_dict(dict(account['accounting_state_json'] or {})).security_receivables)
+            economic_state = replace(CorporateActionState.from_dict(dict(account['accounting_state_json'] or {})),
+                quantities={k: v['quantity'] for k, v in positions.items()}, valuation_prices=marks)
             prior_session = str(calendar.previous_session(valuation_session).date())
             close = conn.execute(select(paper_account_closes).where(
                 paper_account_closes.c.account_id == account["id"],
@@ -1631,7 +1668,7 @@ class ExecutionRepository(BaseRepository):
             assessment = evaluate_account_risk(
                 config=policy, nav=nav, high_water=float(account["high_water"]),
                 previous_close_nav=float(close["nav"]) if close is not None else None,
-                weights={k: v["quantity"] * v["mark_price"] / nav for k, v in positions.items()},
+                weights={k: quantity * marks[k] / nav for k, quantity in economic_state.valuation_quantities().items()},
                 halt_reasons=reasons,
                 high_water_verified=basis_valid,
             )
@@ -1696,6 +1733,7 @@ class ExecutionRepository(BaseRepository):
                     incident_id = incident_id or int(drift_incident.inserted_primary_key[0])
             self._update_account(conn, account, nav=nav, available_cash=replace(CorporateActionState.from_dict(dict(account["accounting_state_json"] or {})), settled_cash=float(account["settled_cash"])).available_cash(valuation_session) + pending,
                 positions_json={**positions, "_meta": dict(raw_positions.get("_meta") or {})},
+                accounting_state_json=economic_state.to_dict(),
                 high_water=assessment.high_water, risk_state=assessment.state,
                 halt_reasons_json=list(assessment.halt_reasons), drift_state=assessment.drift_state,
                 last_valuation_session=valuation_session, updated_at=_utc_naive(at))
@@ -1732,8 +1770,10 @@ class ExecutionRepository(BaseRepository):
             if row["last_valuation_session"] and str(row["last_valuation_session"]) > session:
                 raise ValueError("Cannot infer an earlier close from a later account state.")
             positions = self._decode_positions(row["positions_json"])
-            if positions:
-                self.verify_execution_snapshot(source_snapshot_id, session=session, tickers=positions,
+            economic_state = replace(CorporateActionState.from_dict(dict(row['accounting_state_json'] or {})),
+                quantities={k: v['quantity'] for k, v in positions.items()}, valuation_prices=marks)
+            if economic_state.valuation_quantities():
+                self.verify_execution_snapshot(source_snapshot_id, session=session, tickers=economic_state.valuation_quantities(),
                     closes=marks, known_at=recorded_at, connection=conn)
             for ticker, position in positions.items():
                 position["mark_price"] = marks[ticker]
@@ -1742,10 +1782,12 @@ class ExecutionRepository(BaseRepository):
             )).scalar_one())
             nav = portfolio_nav(quantities={k: v["quantity"] for k, v in positions.items()}, prices=marks,
                 settled_cash=float(row["settled_cash"]), unsettled_cash=pending,
-                dividend_receivable=self._receivable_total(row["accounting_state_json"]))
+                dividend_receivable=self._receivable_total(row["accounting_state_json"]),
+                security_receivables=economic_state.security_receivables)
             digest = sha256(json.dumps({"session": session, "nav": nav, "prices": marks,
                 "positions": positions, "settled_cash": float(row["settled_cash"]), "unsettled_cash": pending,
                 "dividend_receivable": self._receivable_total(row["accounting_state_json"]),
+                'security_receivables': [asdict(item) for item in economic_state.security_receivables],
                 "source_snapshot_id": source_snapshot_id}, sort_keys=True, allow_nan=False).encode()).hexdigest()
             existing = conn.execute(select(paper_account_closes).where(paper_account_closes.c.account_id == row["id"],
                 paper_account_closes.c.session == session,
@@ -1779,8 +1821,16 @@ class ExecutionRepository(BaseRepository):
             return close_id
 
     def process_corporate_actions(self, account_ref: str, *, actions, session: str, at: datetime,
-                                  source_snapshot_id: int | None = None, phase: str = "OPEN", connection=None) -> AccountSnapshot:
+                                  source_snapshot_id: int | None = None, phase: str = "OPEN",
+                                  valuation_prices: Mapping[str, float] | None = None,
+                                  config: Config | None = None, cash_substitutions=(), connection=None) -> AccountSnapshot:
         """Post entitlements and confirmed payments with an immutable journal."""
+        from execution.validation import validate_execution_clock
+        validate_execution_clock(session, at)
+        if phase == 'CLOSE':
+            close_time = NyseCalendar().schedule(session, session).iloc[0]['market_close'].to_pydatetime()
+            if _utc_naive(at) < _utc_naive(close_time):
+                raise ValueError('Security delivery and payment close processing cannot precede the NYSE close.')
         actions = tuple(actions)
         with (nullcontext(connection) if connection is not None else self.engine.begin()) as conn:
             if source_snapshot_id is not None:
@@ -1791,9 +1841,21 @@ class ExecutionRepository(BaseRepository):
             raw = dict(row["positions_json"] or {})
             positions = self._decode_positions(raw)
             state = CorporateActionState.from_dict(dict(row["accounting_state_json"] or {}))
+            validate_execution_clock(session, at, observation_mode=self._observation_mode(conn, row),
+                                     last_session=state.last_session)
+            if state.account_ref is not None and state.account_ref != account_ref:
+                raise ValueError('Accounting state belongs to a different account.')
             state = replace(state, quantities={k: v["quantity"] for k, v in positions.items()},
-                            settled_cash=float(row["settled_cash"]))
+                            settled_cash=float(row["settled_cash"]), account_ref=account_ref)
             updated = apply_corporate_actions(state, actions, session, phase=phase)
+            updated = apply_security_cash_substitution(updated, cash_substitutions, session, phase=phase)
+            marks = ({k: finite_number(v, f'{k} action mark', positive=True) for k, v in valuation_prices.items()}
+                     if valuation_prices is not None else {k: v['mark_price'] for k, v in positions.items()})
+            # A new security has no inherited mark. Never infer its price from
+            # the parent distribution value or a later delivery quotation.
+            if updated.security_receivables or updated.security_deliveries:
+                self._security_receivable_value(updated.to_dict(), marks)
+            updated = replace(updated, valuation_prices=marks)
             if updated == state:
                 return self.get_account(account_ref, connection=connection)
             cash_change = updated.settled_cash - state.settled_cash
@@ -1809,34 +1871,57 @@ class ExecutionRepository(BaseRepository):
                 and (str(action.payment_date.date()) < session or (str(action.payment_date.date()) == session and phase == "CLOSE"))
                 and state.quantities.get(action.ticker, 0) > 0 and action.status == "active")
             event_keys = [(key, "EX_DATE") for key in sorted(new_keys)] + [(key, "PAYMENT") for key in sorted(paid_keys)]
+            old_deliveries = {(item.action_key, item.delivery_date, item.quantity) for item in state.security_deliveries}
+            event_keys += [(item.action_key, 'DELIVERY') for item in updated.security_deliveries
+                          if (item.action_key, item.delivery_date, item.quantity) not in old_deliveries]
+            old_cash = {item.event_id for item in state.security_cash_substitutions}
+            cash_revisions = {item.event_id: item.revision_hash for item in updated.security_cash_substitutions
+                              if item.event_id not in old_cash}
+            event_keys += [(key, 'CASH_SUBSTITUTION') for key in sorted(cash_revisions)]
             # One transaction may contain several actions; financial deltas are
             # recorded once so the journal can rebuild the account independently.
             for index, (key, phase) in enumerate(event_keys):
-                revision = updated.applied_actions.get(key, state.applied_actions.get(key, ""))
+                revision = cash_revisions.get(key, updated.applied_actions.get(key, state.applied_actions.get(key, "")))
                 payload = {"account_version": int(row["version"]) + 1,
                            "source_snapshot_id": source_snapshot_id,
                            "quantities_delta": quantities_delta if index == 0 else {},
                            "settled_cash_change": cash_change if index == 0 else 0.0,
                            "receivable_change": receivable_change if index == 0 else 0.0,
+                           'state_before': state.to_dict(),
                            "state_after": updated.to_dict()}
                 conn.execute(paper_account_actions.insert().values(account_id=row["id"], action_key=key,
                     phase=phase, revision_hash=revision, session=session, payload_json=payload, recorded_at=_utc_naive(at)))
             next_positions = {}
             for ticker, quantity in updated.quantities.items():
-                old = positions[ticker]
+                old = positions.get(ticker)
                 # Splits adjust the stale mark inversely until the session's
                 # raw quote arrives; a dividend leaves the mark unchanged.
-                mark = old["mark_price"] * old["quantity"] / quantity
+                if valuation_prices is not None:
+                    mark = finite_number(marks.get(ticker), f'{ticker} action mark', positive=True)
+                elif old is not None:
+                    split = any(action.ticker == ticker and action.action_type == 'split'
+                                and action.action_key in new_keys for action in actions)
+                    mark = old['mark_price'] * old['quantity'] / quantity if split else old['mark_price']
+                else:
+                    raise ValueError(f'Missing mark price for delivered security {ticker}.')
                 next_positions[ticker] = {"quantity": quantity, "mark_price": mark}
             pending = float(conn.execute(select(func.coalesce(func.sum(paper_cash_movements.c.amount), 0.0)).where(
                 paper_cash_movements.c.account_id == row["id"], paper_cash_movements.c.status == "PENDING",
             )).scalar_one())
             nav = portfolio_nav(quantities=updated.quantities,
-                prices={k: v["mark_price"] for k, v in next_positions.items()}, settled_cash=updated.settled_cash,
-                unsettled_cash=pending, dividend_receivable=updated.dividend_receivable)
+                prices={**marks, **{k: v["mark_price"] for k, v in next_positions.items()}}, settled_cash=updated.settled_cash,
+                unsettled_cash=pending, dividend_receivable=updated.dividend_receivable,
+                security_receivables=updated.security_receivables)
             self._update_account(conn, row, positions_json={**next_positions, "_meta": raw.get("_meta", {})},
                 accounting_state_json=updated.to_dict(), settled_cash=updated.settled_cash,
                 available_cash=updated.available_cash(session) + pending, nav=nav, updated_at=_utc_naive(at))
+            if config is not None:
+                current_marks = {**marks, **{k: v['mark_price'] for k, v in next_positions.items()}}
+                self.mark_account(account_ref, prices=current_marks, valuation_session=session, at=at,
+                    drawdown_limit=config.portfolio_drawdown_stop, daily_loss_limit=config.daily_loss_halt,
+                    config=config, connection=conn)
+                self.ensure_account_liquidation(account_ref, prices=current_marks, at=at, config=config,
+                    source_snapshot_id=source_snapshot_id, connection=conn)
         return self.get_account(account_ref, connection=connection)
 
     def open_order_ids(self, *, paper_cycle_id: int | None = None) -> tuple[str, ...]:
@@ -2047,7 +2132,8 @@ class ExecutionRepository(BaseRepository):
                     raise ValueError("Risk incident is missing its trigger session.")
                 if selected_reason == "DRAWDOWN_HALTED":
                     earliest = calendar.next_month_end_session(trigger_session).date()
-                    if self._decode_positions(account["positions_json"]):
+                    if (self._decode_positions(account["positions_json"]) or
+                        CorporateActionState.from_dict(dict(account['accounting_state_json'] or {})).security_receivables):
                         raise ValueError("Drawdown recovery requires a fully liquidated account.")
                 elif selected_reason == "DAILY_LOSS_HALTED":
                     earliest = calendar.next_session(trigger_session).date()

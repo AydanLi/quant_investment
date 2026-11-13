@@ -253,6 +253,27 @@ def test_saved_summary_supplies_opening_nav_and_verified_runtime_display(monkeyp
     assert any("runtime identity: Verified" in caption.value for caption in app.caption)
 
 
+def test_economic_evidence_and_pnl_coverage_translate_without_mutating_results(monkeypatch):
+    app, data = _app(monkeypatch, populated=True, query={"lang": "en"})
+    runs = data[0]
+    runs.attrs["economic_status"] = {"quality": [{"dataset_snapshot_id": 7,
+        "raw_block_count": 7491, "explained_block_count": 0, "remaining_block_count": 7491,
+        "status": "BLOCKED"}], "accounts": [{"account_ref": "paper", "Current Sell Batch": "COMPLETED",
+        "Account Cash Status": "HOLDINGS_OR_RECEIVABLES_REMAIN", "security_receivable_value": 417.438}]}
+    runs["summary_json"] = [{"Trade P/L Status": "INSUFFICIENT_COST_BASIS", "Sell Orders": 2,
+        "Sell Orders with Known P/L": 1, "Sell Orders with Unknown P/L": 1, "Trade P/L Coverage": .5}] * len(runs)
+    before = runs.copy(deep=True)
+    app.run()
+    _assert_no_exception(app)
+    assert any("Security receivables" in caption.value for caption in app.caption)
+    assert any("incomplete cost basis" in warning.value for warning in app.warning)
+    assert not CJK.search(_visible_text(app))
+    app.selectbox(key="dashboard_language").set_value("zh").run()
+    _assert_no_exception(app)
+    assert any("证券应收" in caption.value for caption in app.caption)
+    pd.testing.assert_frame_equal(runs, before)
+
+
 @pytest.mark.parametrize("loader", ["load_runs", "load_run_details"])
 def test_database_error_keeps_language_switch_available(monkeypatch, loader):
     app, _ = _app(monkeypatch, populated=True)

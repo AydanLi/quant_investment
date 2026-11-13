@@ -7,6 +7,31 @@ from data.calendar import NyseCalendar
 from utils.metrics import annualized_volatility, cagr, max_drawdown, sharpe_ratio, sortino_ratio
 
 
+def account_delivery_status(account: dict) -> dict:
+    """Describe stored account facts without treating a finished sell batch as cash."""
+    state = dict(account.get("accounting_state_json") or {})
+    pending = {}
+    for item in state.get("security_receivables", ()):
+        ticker = item["recipient_ticker"]
+        pending[ticker] = pending.get(ticker, 0.) + float(item["quantity"])
+    prices = state.get("valuation_prices") or {}
+    marked = all(isinstance(prices.get(ticker), (int, float)) and np.isfinite(prices[ticker])
+                 and prices[ticker] > 0 for ticker in pending)
+    pending_value = sum(quantity * prices[ticker] for ticker, quantity in pending.items()) if marked else np.nan
+    positions = account.get("positions_json") or {}
+    held = any(float(item.get("quantity", 0.)) > 1e-12 for ticker, item in positions.items()
+               if ticker != "_meta" and isinstance(item, dict))
+    cash_receivables = sum(float(item["amount"]) for item in state.get("receivables", ()))
+    fully_cash = (not held and not pending and cash_receivables == 0.
+                  and abs(float(account["nav"]) - float(account["settled_cash"])) < 1e-8)
+    return {"account_ref": account["account_ref"], "environment": account.get("environment"),
+        "last_valuation_session": account.get("last_valuation_session"),
+        "security_receivable_quantities": pending, "security_receivable_value": pending_value,
+        "Current Sell Batch": account.get("liquidation_status") or "NOT_STARTED",
+        "Account Cash Status": ("LEGACY_UNVERIFIED" if "security_receivables" not in state else
+                                "ALL_CASH" if fully_cash else "HOLDINGS_OR_RECEIVABLES_REMAIN")}
+
+
 def evidence_period_metrics(portfolio: pd.DataFrame, *, opening_nav: float,
                             research_cutoff: str | None = None,
                             evidence_role: str | None = None) -> pd.DataFrame:

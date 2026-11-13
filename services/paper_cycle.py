@@ -79,6 +79,16 @@ class PaperCycle:
         reasons = set(account.halt_reasons) | {account.risk_state}
         return "DRAWDOWN_HALTED" in reasons and not reasons & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}
 
+    def _economic_use(self) -> str:
+        from sqlalchemy import select
+        from storage.schema import paper_accounts
+        with self.execution.engine.connect() as connection:
+            account = connection.execute(select(paper_accounts).where(
+                paper_accounts.c.account_ref == self.account_ref,
+                paper_accounts.c.environment == 'PAPER')).mappings().one()
+            mode = self.execution._observation_mode(connection, account)
+        return 'PROSPECTIVE' if mode == 'PROSPECTIVE' else 'LOCAL_REPLAY'
+
     def _assert_runtime(self, decision: SignalDecision) -> None:
         if decision.account_ref != self.account_ref:
             raise ValueError("Signal decision belongs to a different paper account.")
@@ -160,11 +170,22 @@ class PaperCycle:
                 tickers=self.execution.get_account(self.account_ref).positions)
         else:
             self.execution.verify_known_snapshot(source_snapshot_id, known_at=at)
-        payload = TrustedMarketDataRepository(engine=self.execution.engine).load_snapshot(source_snapshot_id)
+        from data.economic_view import load_economic_view
+        economic_use = self._economic_use()
+        # Replay uses the bound evidence clock; its simulated execution time
+        # does not claim that later-collected evidence was known prospectively.
+        view = load_economic_view(TrustedMarketDataRepository(engine=self.execution.engine),
+            source_snapshot_id, known_at=None if economic_use == "LOCAL_REPLAY" else at,
+            use=economic_use, account_ref=self.account_ref)
+        payload = view.primary
+        field = 'Open' if phase == 'OPEN' else 'Close'
+        marks = {ticker: float(frame.loc[pd.Timestamp(session), field]) for ticker, frame in payload.bars.items()
+                 if pd.Timestamp(session) in frame.index}
         return self.execution.process_corporate_actions(
             self.account_ref, actions=payload.actions, session=session, at=at,
             source_snapshot_id=source_snapshot_id,
-            phase=phase,
+            phase=phase, valuation_prices=(marks if marks or require_current_coverage else None), config=self.config,
+            cash_substitutions=view.cash_substitutions,
         )
 
     def record_close(self, *, session: str, prices: Mapping[str, float], at: datetime,
@@ -174,12 +195,17 @@ class PaperCycle:
         if source_snapshot_id is not None:
             self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
                 tickers=self.execution.get_account(self.account_ref).positions, closes=prices, known_at=now)
-        payload = (TrustedMarketDataRepository(engine=self.execution.engine).load_snapshot(source_snapshot_id)
+        from data.economic_view import load_economic_view
+        economic_use = self._economic_use()
+        view = (load_economic_view(TrustedMarketDataRepository(engine=self.execution.engine),
+                   source_snapshot_id, known_at=None if economic_use == "LOCAL_REPLAY" else now,
+                   use=economic_use, account_ref=self.account_ref)
                    if source_snapshot_id is not None else None)
         with self.execution.engine.begin() as conn:
-            if payload is not None:
-                self.execution.process_corporate_actions(self.account_ref, actions=payload.actions,
-                    session=session, at=now, source_snapshot_id=source_snapshot_id, phase="CLOSE", connection=conn)
+            if view is not None:
+                self.execution.process_corporate_actions(self.account_ref, actions=view.primary.actions,
+                    session=session, at=now, source_snapshot_id=source_snapshot_id, phase="CLOSE", valuation_prices=prices,
+                    config=self.config, cash_substitutions=view.cash_substitutions, connection=conn)
             return self.execution.record_session_close(self.account_ref, session=session, prices=prices,
                 recorded_at=now, source_snapshot_id=source_snapshot_id, config=self.config, connection=conn)
 
@@ -353,7 +379,7 @@ class PaperCycle:
         try:
             account, _trigger, _trigger_value, _incident_id = self.execution.mark_account(
                 self.account_ref,
-                prices={ticker: reference_prices.get(ticker) for ticker in account.positions},
+                prices=reference_prices,
                 valuation_session=stored.decision.next_rebalance_session,
                 at=now,
                 drawdown_limit=self.config.portfolio_drawdown_stop,
@@ -517,7 +543,11 @@ class PaperCycle:
         if set(account.halt_reasons) & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"}:
             raise ValueError("An independent account lock prevents liquidation execution.")
         remaining = {order.ticker: order.remaining_quantity for order in intents if order.state != OrderState.FILLED}
-        if any(abs(qty - account.positions.get(ticker, BrokerPosition(ticker, 0, 0)).quantity) > 1e-8 for ticker, qty in remaining.items()):
+        from dataclasses import replace
+        from execution.accounting import CorporateActionState
+        sellable = replace(CorporateActionState.from_dict(account.accounting_state),
+            quantities={k: v.quantity for k, v in account.positions.items()}).sellable_quantities(session)
+        if any(qty > sellable.get(ticker, 0.) + 1e-8 for ticker, qty in remaining.items()):
             self.execution.terminate_batch(self.account_ref, target="CANCELED", reason="HOLDINGS_CHANGED_AFTER_APPROVAL",
                 at=now, actor="execution_policy", liquidation_batch_id=batch_id)
             raise ValueError("Approved liquidation quantities differ from current holdings; redraft and approve again.")
@@ -557,6 +587,8 @@ class PaperCycle:
             self.execution.set_account_risk_state(self.account_ref, "RECONCILIATION_HALTED", at=now)
             raise ValueError("Liquidation reconciliation failed; account locked.")
         self.execution.complete_liquidation(self.account_ref, batch_id=batch_id, at=now)
+        self.execution.ensure_account_liquidation(self.account_ref, prices=open_prices, at=now,
+            config=self.config, source_snapshot_id=source_snapshot_id)
         return {"batch_id": batch_id, "status": "COMPLETED", "reconciliation_id": reconciliation_id,
                 "account": self.execution.get_account(self.account_ref)}
 
@@ -644,7 +676,7 @@ class PaperCycle:
         try:
             account, _trigger, _trigger_value, _incident_id = self.execution.mark_account(
                 self.account_ref,
-                prices={ticker: open_prices.get(ticker) for ticker in account.positions},
+                prices=open_prices,
                 valuation_session=stored.decision.next_rebalance_session,
                 at=now,
                 drawdown_limit=self.config.portfolio_drawdown_stop,

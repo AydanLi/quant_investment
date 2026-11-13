@@ -50,21 +50,25 @@ def test_recomputed_periods_keep_restated_evidence_role():
     assert set(periods['Data Evidence Role']) == {'RESTATED_RESEARCH'}
 
 
-def test_dashboard_restores_evidence_role_from_bound_snapshot(monkeypatch):
+@pytest.mark.parametrize("role_source", ["raw_metadata", "economic_binding", "input_contract"])
+def test_dashboard_restores_evidence_role_from_bound_snapshot(monkeypatch, role_source):
     from types import SimpleNamespace
     from sqlalchemy import create_engine, insert
     from storage.schema import dataset_snapshots
+    from storage.db import create_all
     import streamlit_dashboard_db_v1_1_save_experiment as dashboard
 
     engine = create_engine('sqlite://')
-    dataset_snapshots.create(engine)
+    create_all(engine)
     with engine.begin() as connection:
         connection.execute(insert(dataset_snapshots), {
             'id': 1, 'as_of': '2024-01-31T21:00:00+00:00',
             'status': 'PASS', 'quality_json': {}, 'content_hash': 'fixture', 'primary_source': 'fixture',
             'source_metadata_json': {'primary': {'SPY': {
                 'research_restatement': {'role': 'RESTATED_RESEARCH', 'use_scope': 'research_only'}
-            }}}
+            }}} if role_source == "raw_metadata" else {'primary': {'SPY': {}}},
+            'economic_evidence_json': {'evidence_mode': 'RESTATED_RESEARCH'} if role_source == "economic_binding" else None,
+            'input_contract_json': {'purpose': 'RESTATED_RESEARCH'} if role_source == "input_contract" else None,
         })
     runs = pd.DataFrame([
         {'id': 1, 'strategy_version': None, 'dataset_snapshot_id': 1},

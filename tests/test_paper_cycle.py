@@ -197,6 +197,7 @@ def _engine():
                 status="evaluated",
             )
         )
+    _seal_economic_fixture(engine, 1)
     return engine
 
 
@@ -224,6 +225,24 @@ def _decision(account=None) -> SignalDecision:
     )
 
 
+def _seal_economic_fixture(engine, snapshot_id):
+    """Fixture publications use real hashes and the same view contract as runtime."""
+    from data.economic_view import build_economic_view
+    from data.quality import raw_market_data_hash
+    from storage.repositories.trusted_data import TrustedMarketDataRepository
+    from research.runtime import canonical_hash
+    repo = TrustedMarketDataRepository(engine=engine)
+    sources = repo.load_snapshot_sources(snapshot_id)
+    with engine.begin() as conn:
+        row = conn.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == snapshot_id)).mappings().one()
+        view = build_economic_view(sources, [], known_at=row['as_of'])
+        quality = dict(row['quality_json'])
+        quality.update(raw_data_hash=raw_market_data_hash(sources['primary'], sources.get('secondary')),
+            raw_hash_model='canonical_daily_v2', economic_evidence_hash=view.evidence_hash)
+        conn.execute(dataset_snapshots.update().where(dataset_snapshots.c.id == snapshot_id).values(
+            quality_json=quality, economic_evidence_json=view.binding, economic_evidence_hash=canonical_hash(view.binding)))
+
+
 def _execution_snapshot(engine, session, prices):
     from hashlib import sha256
     import json
@@ -245,6 +264,7 @@ def _execution_snapshot(engine, session, prices):
             conn.execute(dataset_snapshot_bars.insert(), [dict(snapshot_id=snapshot_id, ticker=ticker,
                 date=str(date.date()), role="primary", source="tiingo", open=price, high=price,
                 low=price, close=price, volume=1000000) for ticker, price in prices.items() for date in history])
+    _seal_economic_fixture(engine, snapshot_id)
     return snapshot_id
 
 

@@ -136,7 +136,8 @@ def test_quality_identity_changes_with_input_contract_without_changing_raw_hash(
     assert first.raw_data_hash == second.raw_data_hash
     assert first.content_hash != second.content_hash
     assert first.input_contract_hash != second.input_contract_hash
-    assert first.quality_model_version == "raw_ohlcv_actions_v4"
+    from data.models import DATA_QUALITY_MODEL_VERSION
+    assert first.quality_model_version == DATA_QUALITY_MODEL_VERSION
     assert first.raw_hash_model == "canonical_daily_v2"
 
 
@@ -507,3 +508,69 @@ def test_yahoo_action_parse_phase_survives_fetch_wrapper(monkeypatch):
     assert record["outcome"] == "PARSE_FAILED"
     assert capture["failure_phase"] == "PARSE"
     assert len(capture["received_results"]["actions"]["SPY"]["rows"]) == 2
+
+
+def _cached_tiingo_action_history(size, *, final_fields=None):
+    import data.providers as providers
+
+    payload = [{"date": str(day.date()), "open": 100., "high": 101., "low": 99., "close": 100.,
+                "volume": 1e6, "divCash": .25 if index % 63 == 0 else 0.,
+                "splitFactor": 2. if index == size // 2 else 1.}
+               for index, day in enumerate(pd.bdate_range("2024-01-02", periods=size))]
+    if final_fields is not None:
+        payload[-1].update(final_fields)
+    session = Mock()
+    session.get.side_effect = AssertionError("Cached parsing must not issue network requests.")
+    provider = TiingoMarketDataProvider(token="offline-action-fixture", session=session)
+    key = ("SPY", None, None)
+    provider._payload_cache[key] = payload
+    provider._response_evidence[key] = providers._safe_evidence({"provider": "tiingo", "ticker": "SPY",
+        "operation": "prices", "http_status": 200, "representation": "HTTP_RESPONSE",
+        "body": json.dumps(payload), "payload": payload}, secret=provider.token)
+    return provider, payload
+
+
+@pytest.mark.parametrize("size", [100, 200, 400])
+def test_tiingo_valid_cached_actions_do_not_recopy_full_response_per_row(monkeypatch, size):
+    import data.providers as providers
+
+    provider, payload = _cached_tiingo_action_history(size)
+    safe_evidence = Mock(wraps=providers._safe_evidence)
+    monkeypatch.setattr(providers, "_safe_evidence", safe_evidence)
+
+    actions = provider.fetch_actions(["SPY"], None, None)
+
+    assert sum(action.action_type == "dividend" for action in actions) == sum(bool(row["divCash"]) for row in payload)
+    assert sum(action.action_type == "split" for action in actions) == 1
+    assert safe_evidence.call_count == 0
+    provider.session.get.assert_not_called()
+
+
+@pytest.mark.parametrize("bad_fields,message", [
+    ({"divCash": None}, "unavailable"),
+    ({"splitFactor": "invalid-split"}, "invalid"),
+    ({"divCash": float("nan")}, "invalid"),
+])
+def test_tiingo_late_invalid_action_keeps_one_complete_redacted_error_capture(monkeypatch, bad_fields, message):
+    import data.providers as providers
+
+    fields = {**bad_fields, "note": "Returned offline-action-fixture", "token": "offline-action-fixture"}
+    provider, payload = _cached_tiingo_action_history(400, final_fields=fields)
+    response_before = json.dumps(provider._response_evidence[("SPY", None, None)], sort_keys=True)
+    safe_evidence = Mock(wraps=providers._safe_evidence)
+    monkeypatch.setattr(providers, "_safe_evidence", safe_evidence)
+
+    with pytest.raises(ProviderError, match=message) as error:
+        provider.fetch_actions(["SPY"], None, None)
+
+    capture = error.value.evidence
+    assert capture["operation"] == "actions" and capture["failure_phase"] == "PARSE"
+    assert capture["payload"][0]["date"] == payload[-1]["date"]
+    assert capture["response"]["payload"][0]["date"] == payload[0]["date"]
+    assert len(capture["response"]["payload"]) == 400
+    assert capture["response"]["body"] == json.loads(response_before)["body"]
+    assert provider.token not in json.dumps(capture, allow_nan=False)
+    assert "KNOWN_PROVIDER_TOKEN" in capture["redactions"]
+    assert safe_evidence.call_count == 1
+    assert json.dumps(provider._response_evidence[("SPY", None, None)], sort_keys=True) == response_before
+    provider.session.get.assert_not_called()

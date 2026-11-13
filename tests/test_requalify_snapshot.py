@@ -134,7 +134,10 @@ def test_payment_overlay_uses_actual_record_time_for_restatement_scope(tmp_path,
     direct_overlay = resolve_payment_evidence(repository, primary, known_at=original_as_of)
     assert ("research_restatement" in direct_overlay.metadata.get("SPY", {})) is expected_restated
     new_id, report = requalify_snapshot(repository, source_id, config=config, include_payment_evidence=True)
-    restored = repository.verified_snapshot_sources(new_id)["primary"]
+    from data.economic_view import load_economic_view
+    raw = repository.verified_snapshot_sources(new_id)["primary"]
+    assert raw.actions[0].payment_date is None
+    restored = load_economic_view(repository, new_id).primary
     assert restored.actions[0].payment_date == pd.Timestamp("2024-01-10")
     for ticker in restored.bars:
         assert ("research_restatement" in restored.metadata.get(ticker, {})) is expected_restated
@@ -152,4 +155,4 @@ def test_payment_overlay_uses_actual_record_time_for_restatement_scope(tmp_path,
         assert dict(connection.execute(select(dataset_snapshots).where(
             dataset_snapshots.c.id == source_id)).mappings().one()) == original_row
         assert connection.scalar(select(dataset_snapshots.c.as_of).where(dataset_snapshots.c.id == new_id)) == original_as_of
-    assert new_id != source_id and report.raw_data_hash != original_report.raw_data_hash
+    assert new_id != source_id and report.raw_data_hash == original_report.raw_data_hash

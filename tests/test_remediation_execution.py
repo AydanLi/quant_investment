@@ -185,7 +185,8 @@ def test_restart_resumes_only_remaining_fills_and_freezes_open_inputs(monkeypatc
         assert len(conn.execute(select(execution_fills)).all()) == 2
 
 
-def test_late_corporate_action_blocks_approved_quantities_before_fill():
+@pytest.mark.parametrize("reseal_snapshot", [False, True])
+def test_late_corporate_action_blocks_approved_quantities_before_fill(reseal_snapshot):
     from sqlalchemy import func
     from storage.schema import execution_fills, dataset_snapshot_actions
     engine = _engine()
@@ -195,7 +196,11 @@ def test_late_corporate_action_blocks_approved_quantities_before_fill():
         conn.execute(dataset_snapshot_actions.insert().values(snapshot_id=snapshot_id, ticker="SPY",
             ex_date="2026-08-03", action_type="split", role="primary", cash_amount=0, split_factor=2,
             status="active", source="tiingo"))
-    with pytest.raises(ValueError, match="actions changed"):
+    if reseal_snapshot:
+        from tests.test_paper_cycle import _seal_economic_fixture
+        _seal_economic_fixture(engine, snapshot_id)
+    expected_error = "actions changed" if reseal_snapshot else "raw content hash"
+    with pytest.raises(ValueError, match=expected_error):
         cycle.materialize_open(decision_id, open_prices={"SPY": 100, "BIL": 100},
             published_at=datetime(2026, 8, 3, 9, 31, tzinfo=ET), source_snapshot_id=snapshot_id)
     with engine.connect() as conn:

@@ -11,6 +11,7 @@ from pathlib import Path
 from sqlalchemy import select
 from config.settings import Config
 from data.decision_dependencies import bind_decision_dependencies
+from data.quality import assert_config_matches_contract, config_from_input_contract
 
 from data.models import (
     DataQualityDecision,
@@ -79,7 +80,14 @@ def record_decision(
         decided_at=datetime.now(timezone.utc),
     )
     if reusable:
-        decision = bind_decision_dependencies(repository, decision, config=config or Config())
+        contract = repository.snapshot_contract(snapshot_id)
+        if contract is not None:
+            if config is not None:
+                assert_config_matches_contract(config, contract)
+            config = config_from_input_contract(contract, db_url=str(repository.engine.url))
+        elif config is None:
+            raise ValueError("Legacy unbound snapshot requires explicit requalification before reusable adjudication.")
+        decision = bind_decision_dependencies(repository, decision, config=config)
     return repository.save_quality_decision(decision)
 
 

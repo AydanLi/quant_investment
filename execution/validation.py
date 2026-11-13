@@ -88,6 +88,7 @@ def validate_account(account) -> None:
         finite_number(getattr(account, name), name)
     finite_number(account.unsettled_cash, "Unsettled cash")
     finite_number(account.dividend_receivable, "Dividend receivable", nonnegative=True)
+    finite_number(account.security_receivable_value, "Security receivable value", nonnegative=True)
     if account.high_water is not None:
         finite_number(account.high_water, "High water", positive=True)
     for ticker, position in account.positions.items():

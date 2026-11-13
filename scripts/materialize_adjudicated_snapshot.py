@@ -72,6 +72,7 @@ def materialize_adjudicated_snapshot(
         primary_metadata=primary.metadata,
         input_contract=contract,
         ingestion_attempt_id=source.get("ingestion_attempt_id"),
+        economic_binding=repository.load_economic_view_binding(source_snapshot_id),
     )
     return snapshot_id, report
 
@@ -112,13 +113,14 @@ def main() -> int:
         and issue.fingerprint not in set(report.adjudicated_issue_fingerprints)
         for issue in report.issues
     )
-    payloads = repository.verified_snapshot_sources(args.source_snapshot_id)
+    from data.economic_view import load_economic_view
+    view = load_economic_view(repository, args.source_snapshot_id)
     with engine.connect() as connection:
         source_quality = connection.execute(select(dataset_snapshots.c.quality_json).where(
             dataset_snapshots.c.id == args.source_snapshot_id)).scalar_one()
     summary = summarize_quality_decisions(DataQualityReport.from_dict(source_quality),
         repository.quality_decisions(args.source_snapshot_id), source_snapshot_id=args.source_snapshot_id,
-        primary=payloads["primary"], secondary=payloads.get("secondary"), config=config)
+        primary=view.primary, secondary=view.secondary, config=config)
     print(
         json.dumps(
             {

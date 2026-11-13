@@ -42,6 +42,9 @@ def record_payment_evidence(
     if len(matches) != 1 or matches[0].action_type != "dividend" or matches[0].status != "active":
         raise ValueError("Payment evidence must identify exactly one active dividend in the source snapshot.")
     action = matches[0]
+    if (status == "CONFIRMED" and action.ticker == "XLF"
+            and action.ex_date == pd.Timestamp("2016-09-19")):
+        raise ValueError("The documented XLF non-cash distribution cannot receive cash dividend payment evidence.")
     if not math.isfinite(action.cash_amount) or action.cash_amount <= 0:
         raise ValueError("Payment evidence requires a positive dividend entitlement.")
     pay_date = None if payment_date is None else pd.Timestamp(payment_date).tz_localize(None).normalize()
@@ -111,6 +114,9 @@ def resolve_payment_evidence(repository, payload: ProviderPayload, *, known_at: 
         if row is None:
             resolved.append(action)
             continue
+        if (row["status"] == "CONFIRMED" and action.ticker == "XLF"
+                and action.ex_date == pd.Timestamp("2016-09-19")):
+            raise ValueError("Previously recorded XLF non-cash payment evidence requires revocation and replay.")
         if row["entitlement_hash"] != entitlement_hash(action):
             raise ValueError(f"Issuer evidence entitlement changed: {action.action_key}; review and replay required.")
         evidence = dict(row["evidence_json"])
@@ -180,5 +186,7 @@ def require_payment_scope(payload: ProviderPayload | dict, *, use: str, account_
         if isinstance(payload, ProviderPayload):
             by_event = {record.get("event_key"): record for record in records}
             for action in payload.actions:
+                if action.action_type != "dividend":
+                    continue
                 if action.payment_date is not None and action.action_key not in by_event:
                     raise ValueError("Unknown payment source cannot establish actual broker account receipt.")

@@ -118,15 +118,12 @@ def load_immutable_snapshot(
         payload, sources.get("secondary"), expected_hash=quality["raw_data_hash"],
         hash_model=quality.get("raw_hash_model")):
         raise ValueError("Snapshot bars/actions do not match the stored raw_data_hash.")
-    actions_by_ticker: dict[str, list[object]] = {}
-    for action in payload.actions:
-        actions_by_ticker.setdefault(action.ticker, []).append(action)
-    data = {
-        ticker: locally_adjust_ohlcv(frame, actions_by_ticker.get(ticker, ()))
-        for ticker, frame in payload.bars.items()
-    }
-    for ticker, frame in data.items():
-        frame.attrs["security_metadata"] = dict(payload.metadata.get(ticker, {}))
+    from data.economic_view import load_economic_view
+    view = load_economic_view(trusted, snapshot_id, require_actionable=True)
+    from data.quality import config_from_input_contract
+    contract = trusted.snapshot_contract(snapshot_id)
+    config = Config() if contract is None else config_from_input_contract(contract)
+    data = view.adjusted_frames(config)
     if not data:
         raise ValueError("Immutable snapshot contains no primary market bars.")
     missing = sorted(ticker for ticker in (required_tickers or ()) if ticker not in data or data[ticker].empty)

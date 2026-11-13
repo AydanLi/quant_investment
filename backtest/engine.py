@@ -10,8 +10,8 @@ import pandas as pd
 from backtest.ledger import PortfolioLedger
 from config.settings import Config
 from data.calendar import NyseCalendar
-from data.models import CorporateAction
-from execution.accounting import ACCOUNTING_MODEL_VERSION
+from data.economic_models import SecurityCashSubstitution, SecurityDistribution
+from execution.accounting import ACCOUNTING_MODEL_VERSION, EconomicAction
 from execution.budget import ExecutionBlocked
 from risk.controls import PortfolioRiskMonitor, RiskStatus, evaluate_account_risk
 
@@ -46,10 +46,12 @@ class Backtester:
         median_dollar_volume: pd.DataFrame | None = None,
         drawdown_reentry_mode: str = "next_month_end",
         raw_close_prices: pd.DataFrame | None = None,
-        corporate_actions: Iterable[CorporateAction] = (),
+        corporate_actions: Iterable[EconomicAction] = (),
         trade_start: object | None = None,
         trade_end: object | None = None,
         initial_state: BacktestState | None = None,
+        account_ref: str | None = None,
+        security_cash_substitutions: Iterable[SecurityCashSubstitution] = (),
     ):
         self.config = config
         self.prices = prices.copy().sort_index()
@@ -57,6 +59,15 @@ class Backtester:
         if self.raw_close_prices is not None and self.raw_close_prices.attrs.get("price_basis") == "total_return":
             raise ValueError("Valuation requires raw Close prices, not total-return prices.")
         self.corporate_actions = tuple(corporate_actions)
+        self.security_cash_substitutions = tuple(security_cash_substitutions)
+        carried_ref = None if initial_state is None else initial_state.ledger.corporate_action_state.account_ref
+        if account_ref is not None and carried_ref is not None and account_ref != carried_ref:
+            raise ValueError("Backtest cash evidence cannot change the carried account identity.")
+        self.account_ref = account_ref or carried_ref
+        if self.security_cash_substitutions and not self.account_ref:
+            raise ValueError("Cash substitution facts require an explicit original account identity.")
+        if any(fact.normalized().account_ref != self.account_ref for fact in self.security_cash_substitutions):
+            raise ValueError("Cash substitution facts belong to a different account.")
         if self.corporate_actions and raw_close_prices is None:
             raise ValueError("Corporate actions require an explicit raw Close-price frame.")
         self.trade_start = None if trade_start is None else pd.Timestamp(trade_start).normalize()
@@ -195,7 +206,8 @@ class Backtester:
         previous_cash_open = self.execution_prices.loc[previous_session].get(self.config.cash_asset, float("nan"))
         if pd.isna(previous_cash_open) or float(previous_cash_open) <= 0.0:
             initial_prices.loc[self.config.cash_asset] = float("nan")
-        ledger = PortfolioLedger.initialize(self.config, session=previous_session, prices=initial_prices)
+        ledger = PortfolioLedger.initialize(self.config, session=previous_session, prices=initial_prices,
+                                            account_ref=self.account_ref)
         previous_equity = ledger.mark(self.raw_close_prices.loc[previous_session])
         risk_monitor = PortfolioRiskMonitor(self.config, previous_equity)
         pending_target: dict[str, float] | None = None
@@ -226,6 +238,10 @@ class Backtester:
         window_initial_nav = previous_equity
         history: list[dict[str, object]] = []
         signal_history: list[dict[str, object]] = []
+        tracked_tickers = set(self.config.universe) | {self.config.synthetic_cash_asset}
+        tracked_tickers.update(ledger.corporate_action_state.valuation_quantities())
+        tracked_tickers.update(action.recipient_ticker for action in self.corporate_actions
+                               if isinstance(action, SecurityDistribution))
         if (self.initial_state is None and self.config.rebalance_frequency == "M"
                 and previous_session in rebalance_dates):
             initial_regime = self.regime_detector.classify(previous_session,
@@ -239,7 +255,7 @@ class Backtester:
                 "intended_execution_date": dates[0], "regime": initial_regime,
                 "weights": dict(pending_target), "research_reentry": False,
                 "initialization": "LEGAL_PREVIOUS_SESSION_SIGNAL"})
-        actions_by_session: dict[pd.Timestamp, list[CorporateAction]] = {}
+        actions_by_session: dict[pd.Timestamp, list[EconomicAction]] = {}
         for raw_action in self.corporate_actions:
             action = raw_action.normalized()
             existing = ledger.corporate_action_state.applied_actions.get(action.action_key)
@@ -259,7 +275,8 @@ class Backtester:
 
         for date in dates:
             ledger.settle(date)
-            ledger.apply_corporate_actions(actions_by_session.get(date, ()), date)
+            ledger.apply_corporate_actions(actions_by_session.get(date, ()), date,
+                                           cash_substitutions=self.security_cash_substitutions)
             open_nav = ledger.mark(self.execution_prices.loc[date])
             _, open_drawdown, open_events = risk_monitor.evaluate(
                 nav=open_nav, daily_return=open_nav / previous_equity - 1.0,
@@ -304,7 +321,11 @@ class Backtester:
                 pending_execution_config = None
                 ledger.config = self.config
 
-            ledger.apply_corporate_actions((), date, phase="CLOSE")
+            delivered_before_close = {item.action_key for item in ledger.corporate_action_state.security_deliveries}
+            ledger.apply_corporate_actions((), date, phase="CLOSE",
+                                           cash_substitutions=self.security_cash_substitutions)
+            new_security_delivery = any(item.action_key not in delivered_before_close
+                                        for item in ledger.corporate_action_state.security_deliveries)
             equity = ledger.mark(self.raw_close_prices.loc[date])
             gross_return = (
                 (equity + float(execution["cost_dollars"])) / previous_equity - 1.0
@@ -345,6 +366,8 @@ class Backtester:
                 and drawdown_reentry_session is not None
                 and date >= drawdown_reentry_session
                 and date in rebalance_dates
+                and not ledger.quantities
+                and not ledger.corporate_action_state.security_receivables
             ):
                 risk_monitor.authorize_research_reentry(
                     session=date,
@@ -355,6 +378,15 @@ class Backtester:
                 drawdown = 0.0
                 research_reentry = True
                 drawdown_reentry_session = None
+
+            if (risk_status == RiskStatus.DRAWDOWN_HALTED and new_security_delivery
+                    and ledger.quantities and pending_target is None):
+                # Previously unsellable rights are a new liquidation opportunity.
+                # This remains the declared research proxy, not paper approval.
+                pending_target = {self.config.synthetic_cash_asset: 1.0}
+                pending_signal_date = pd.Timestamp(date)
+                pending_regime = "risk_off"
+                pending_execution_config = deepcopy(self.config)
 
             if stop_triggered:
                 pass
@@ -400,6 +432,14 @@ class Backtester:
                 "dividend_receivable": ledger.dividend_receivable,
                 "accounting_model": ACCOUNTING_MODEL_VERSION,
                 "unconfirmed_dividend_payments": ledger.corporate_action_state.unconfirmed_payments,
+                "security_receivable_value": ledger.security_receivable_value(self.raw_close_prices.loc[date]),
+                "security_receivable_quantities": {
+                    ticker: quantity - ledger.quantities.get(ticker, 0.)
+                    for ticker, quantity in ledger.corporate_action_state.valuation_quantities().items()
+                    if quantity - ledger.quantities.get(ticker, 0.) > 1e-12
+                },
+                "unconfirmed_security_deliveries": ledger.corporate_action_state.unconfirmed_security_deliveries,
+                "basis_status": dict(ledger.corporate_action_state.basis_status),
                 "drawdown": drawdown,
                 "high_water": risk_monitor.high_water,
                 "risk_status": risk_status.value,
@@ -410,9 +450,7 @@ class Backtester:
                 "execution_skip_reason": execution_skip_reason,
                 "execution_restriction_reason": execution_restriction_reason,
             }
-            for ticker in set(self.config.universe).union(
-                {self.config.synthetic_cash_asset}
-            ):
+            for ticker in tracked_tickers | set(current_weights):
                 snapshot[f"w_{ticker}"] = current_weights.get(ticker, 0.0)
             history.append(snapshot)
             previous_equity = equity

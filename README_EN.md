@@ -8,13 +8,16 @@ research conclusion traceable to a code commit, immutable data snapshot, ETF
 universe version, preregistered parameters, cost assumptions, and execution
 records. If any critical evidence is missing, the system fails closed.
 
-> Current status (verified on 2026-09-29 ET): the database is at `9e5c7b3d1a20`.
-> All six snapshots are BLOCKED. Old snapshots 1–3 fail raw-hash verification and remain
-> blocked. New assessment 6 of raw source 4 uses QA v4 but still has 7,491 unresolved
-> issues and inherits no old adjudications. Latest market data remains 2026-07-17.
-> UV-001 is draft; policies, payment evidence, frozen strategies, admission runs and
-> replay fills are absent. Third-round engineering fixes grant no strategy admission,
-> broker-paper verification or live eligibility.
+> The fourth remediation starts from `f97eb8d` / database `9e5c7b3d1a20`. Snapshot 6's
+> 7,491 unresolved baseline issues have been exported read-only; this is not a count
+> after fresh collection. Work adds security-distribution evidence, an economic view
+> and security receivables. See the [current record](docs/remediation_round4_en.md)
+> for collection, migration and validation progress. `DRAFT` files cannot resolve blocks,
+> and restated history cannot become prospective evidence. Engineering fixes grant no
+> strategy admission, broker-paper verification or live eligibility.
+> Collection on September 30 produced snapshot 7: 7,463 raw, 0 explained and 7,465 remaining
+> blocks; common coverage still ends September 29 and payment evidence is missing.
+> The working database is now at `b18e7c9f3a42`.
 
 ## Documentation
 
@@ -26,6 +29,7 @@ records. If any critical evidence is missing, the system fails closed.
 | [Operations runbook](docs/upgrade_v3_runbook.md) | Data incidents, admission, local replay, halts, and recovery |
 | [Second remediation](docs/remediation_round2_en.md) | 48 dispositions, payment evidence, policy versions, account liquidation and regressions |
 | [Third remediation](docs/remediation_round3_en.md) | Safe reductions, input evidence, shared experiments and migration regressions |
+| [Fourth snapshot and security-distribution remediation](docs/remediation_round4_en.md) | XLF evidence, economic views, security receivables, migrations and review gates |
 | `docs/personal_research_operating_profile.md` (local only, Git-ignored) | Account, tax, data-source, alerting, and historical-universe constraints |
 | [ETF Universe Lab delivery](docs/universe_lab_delivery_en.md) | Exploration features, migration, validation, and limitations |
 
@@ -38,6 +42,9 @@ documentation entry points nor current admission evidence.
   Yahoo as an ETF cross-check; VIX uses the CBOE/FRED path.
 - Traceable, immutable snapshots of raw data, corporate actions, provider
   revisions, and the exact data used by each result.
+- Raw verification is separate from the versioned economic view. Distributions,
+  provider conventions and support prices bind evidence; security receivables remain
+  separate from cash and sellable positions.
 - Data-quality decisions bound to a specific snapshot, issue fingerprint, raw
   data hash, ticker, date, evidence, and operator. Whole-ticker or whole-history
   wildcard approval is prohibited.
@@ -124,6 +131,31 @@ dataset_snapshot_id (possibly null); verify those actual records. Universe membe
 come from the selected stored version; draft collection does not authorize research.
 See the [operations runbook](docs/upgrade_v3_runbook.md) for adjudication and derivation.
 
+### Security-Distribution Evidence and Issue Export
+
+Export a snapshot's issues, fingerprints, raw values, adjudication states and groups read-only:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.export_snapshot_issues `
+  --snapshot-id 6 --output .runtime\snapshot_6_issues.json
+```
+
+Import a security-distribution or provider-convention manifest from the local review package:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.import_economic_evidence `
+  --manifest reports\round4_evidence\xlf_distribution_draft.json `
+  --recorded-by <collector>
+```
+
+The default status is `DRAFT`. The command checks actual local source-file hashes;
+the database records actual receipt time. Downloading a public document is not verification.
+`VERIFIED` requires explicit submission after human review, and revisions preserve old records.
+The evidence package and source files are local; when absent from a checkout, first prepare a
+manifest of the same structure and its actual documents. Fields, separate provider revision
+chains, new QA and payment evidence are described in the [fourth record](docs/remediation_round4_en.md).
+The tools neither fit conversion factors from price ratios nor relax data tolerances.
+
 ## Entry Points
 
 ### Formal Dashboard
@@ -146,6 +178,11 @@ follow the selection while entered parameters and the selected experiment stay
 unchanged. The URL retains `?lang=zh` or `?lang=en` for refreshes and shared links.
 The Raw data tab keeps database field names; user input, stored values, and
 underlying exception details remain unchanged.
+
+Data diagnostics distinguish raw, evidence-explained and remaining blocks; absent economic
+assessment is shown as not evaluated. Account panels distinguish security receivables, completion
+of the current sell batch and a fully cash account. Unknown sell cost basis leaves win rate and
+profit factor insufficient, with counts of known and unknown P/L coverage.
 
 `streamlit_dashboard_db.py`, `main.py`, `main_with_db.py`, and `DNU/` exist only
 for historical compatibility or audit and are not formal admission entry
@@ -258,12 +295,12 @@ Individual diagnostics:
 .\.venv\Scripts\python.exe -m scripts.check_readiness
 ```
 
-The 368 passing tests on 2026-09-23 were the baseline before the second remediation;
-see [second remediation and acceptance](docs/remediation_round2_en.md).
-Historical 368/609-test delivery evidence remains dated evidence. This round freshly
-reran the 609-test pre-change baseline; new regressions and final common validation are
-in the [third remediation record](docs/remediation_round3_en.md). Current head is
-`9e5c7b3d1a20`. Persistent application startup checks migrations without create_all.
+Historical test results apply to their respective versions; see the
+[third remediation record](docs/remediation_round3_en.md) for that round. Relevant baseline tests
+were rerun for this round. New regressions and final acceptance are separately recorded in the
+[fourth record](docs/remediation_round4_en.md). The new migration chain is
+`9e5c7b3d1a20 → af6d8c4e2b31 → b18e7c9f3a42`; use `alembic current` for the actual database
+revision. Persistent application startup checks migrations without create_all.
 See [operations](docs/round3_recovery_en.md) for daily 03:00 ET backups, health checks and
 recovery drills. Task registration was denied by Windows permissions on this host and
 requires the installer in an administrator terminal; off-device copies remain unverified.

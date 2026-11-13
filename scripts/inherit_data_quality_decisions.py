@@ -5,8 +5,8 @@ import argparse
 import json
 from pathlib import Path
 
-from config.settings import Config
 from data.decision_dependencies import inherit_quality_decisions
+from data.quality import config_from_input_contract
 from storage.repositories.trusted_data import TrustedMarketDataRepository
 
 
@@ -17,7 +17,11 @@ def main() -> int:
     args = parser.parse_args()
     url = args.database if "://" in args.database else "sqlite:///" + Path(args.database).as_posix()
     repository = TrustedMarketDataRepository(db_url=url)
-    outcomes = inherit_quality_decisions(repository, args.source_snapshot_id, config=Config())
+    contract = repository.snapshot_contract(args.source_snapshot_id)
+    if contract is None:
+        raise ValueError("Legacy unbound snapshot requires explicit requalification before inheriting decisions.")
+    config = config_from_input_contract(contract, db_url=url)
+    outcomes = inherit_quality_decisions(repository, args.source_snapshot_id, config=config)
     print(json.dumps({"source_snapshot_id": args.source_snapshot_id, "outcomes": outcomes}, indent=2))
     return 2 if any(item["status"] != "inherited" for item in outcomes) else 0
 

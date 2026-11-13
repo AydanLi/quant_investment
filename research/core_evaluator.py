@@ -170,5 +170,5 @@ def path_metrics(portfolio: pd.DataFrame, config: Config) -> EvaluationMetrics:
         degenerate_all_cash=degenerate_all_cash,
         confirmed_cash_flows=not bool(portfolio.get(
             "unconfirmed_dividend_payments", pd.Series(False, index=portfolio.index)
-        ).any()),
+        ).any() or portfolio.get('unconfirmed_security_deliveries', pd.Series(False, index=portfolio.index)).any()),
     )

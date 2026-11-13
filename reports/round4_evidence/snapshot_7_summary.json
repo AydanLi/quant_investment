@@ -1,0 +1,723 @@
+{
+  "summary_version": "round4_actual_capture_v1",
+  "generated_at": "2026-09-30T21:47:45.629880+00:00",
+  "snapshot_id": 7,
+  "ingestion_attempt_id": 1,
+  "attempt_outcome": "CAPTURED",
+  "cli_exit_code": 2,
+  "qa_status": "BLOCKED",
+  "actionable": false,
+  "requested_interval": {
+    "start": "2006-01-01",
+    "end": "2026-09-30"
+  },
+  "captured_as_of": "2026-09-30T21:37:57.228178+00:00",
+  "quality_model_version": "raw_ohlcv_actions_v5",
+  "raw_hash_model": "canonical_daily_v2",
+  "raw_data_hash": "467328025f75f055b74f3efebf2e506367fa3a4a79a61b714fae6524495b9024",
+  "economic_evidence_hash": "b1c419e062190cfe88ebb95d262e86a788735f8724809290338101866fa60253",
+  "counts": {
+    "raw_block_count": 7463,
+    "explained_block_count": 0,
+    "remaining_block_count": 7465
+  },
+  "by_code": {
+    "CROSS_SOURCE_OPEN_MISMATCH": 4133,
+    "CROSS_SOURCE_CLOSE_MISMATCH": 3207,
+    "CROSS_SOURCE_SESSION_MISSING": 1,
+    "UNCONFIRMED_EXTREME_RETURN": 26,
+    "CORPORATE_ACTION_VALUE_MISMATCH": 85,
+    "CORPORATE_ACTION_MISMATCH": 11,
+    "SECURITY_DISTRIBUTION_EVIDENCE_PENDING": 1,
+    "KNOWN_NON_CASH_DISTRIBUTION_UNVERIFIED": 1
+  },
+  "by_ticker": {
+    "DBC": 120,
+    "EEM": 153,
+    "EFA": 47,
+    "GLD": 98,
+    "HYG": 58,
+    "IEF": 15,
+    "IWM": 61,
+    "LQD": 83,
+    "MDY": 81,
+    "QQQ": 39,
+    "SHY": 8,
+    "SPY": 5,
+    "TIP": 18,
+    "TLT": 23,
+    "VNQ": 102,
+    "XLB": 177,
+    "XLE": 200,
+    "XLF": 5451,
+    "XLI": 116,
+    "XLK": 104,
+    "XLP": 121,
+    "XLRE": 3,
+    "XLU": 123,
+    "XLV": 122,
+    "XLY": 115,
+    "BIL": 22
+  },
+  "classification_groups": {
+    "SUPPLIER_PRICE_RECONCILIATION_REQUIRED": 1947,
+    "MISSING_SOURCE_SESSION_REQUIRED": 1,
+    "RETURN_AND_ACTION_RECONCILIATION_REQUIRED": 26,
+    "XLF_PRICE_BASIS_REVIEW_REQUIRED": 5393,
+    "ACTION_EVENT_DOCUMENTS_REQUIRED": 96,
+    "ISSUER_AND_SUPPLIER_EVIDENCE_REQUIRED": 2
+  },
+  "freshness": {
+    "evaluated_at": "2026-09-30T21:38:45.013305+00:00",
+    "expected_session": "2026-09-30",
+    "latest_session": "2026-09-29",
+    "current": false,
+    "stale_sessions": 1,
+    "limiting_coverage": [
+      {
+        "role": "primary",
+        "ticker": "HYG",
+        "first_session": "2007-04-11",
+        "latest_session": "2026-09-29",
+        "sessions": 4899,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "^VIX",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-29",
+        "sessions": 5250,
+        "provider": "cboe"
+      },
+      {
+        "role": "secondary",
+        "ticker": "^VIX",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-29",
+        "sessions": 5250,
+        "provider": "fred_vixcls"
+      }
+    ],
+    "per_ticker_source_coverage": [
+      {
+        "role": "primary",
+        "ticker": "BIL",
+        "first_session": "2007-05-30",
+        "latest_session": "2026-09-30",
+        "sessions": 4866,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "DBC",
+        "first_session": "2006-02-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5196,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "EEM",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "EFA",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "GLD",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "HYG",
+        "first_session": "2007-04-11",
+        "latest_session": "2026-09-29",
+        "sessions": 4899,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "IEF",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "IWM",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "LQD",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "MDY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "QQQ",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "SHY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "SPY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "TIP",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "TLT",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "VNQ",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLB",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLE",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLF",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLI",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLK",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLP",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLRE",
+        "first_session": "2015-10-08",
+        "latest_session": "2026-09-30",
+        "sessions": 2760,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLU",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLV",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "XLY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "tiingo"
+      },
+      {
+        "role": "primary",
+        "ticker": "^VIX",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-29",
+        "sessions": 5250,
+        "provider": "cboe"
+      },
+      {
+        "role": "secondary",
+        "ticker": "BIL",
+        "first_session": "2007-05-30",
+        "latest_session": "2026-09-30",
+        "sessions": 4866,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "DBC",
+        "first_session": "2006-02-06",
+        "latest_session": "2026-09-30",
+        "sessions": 5195,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "EEM",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "EFA",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "GLD",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "HYG",
+        "first_session": "2007-04-11",
+        "latest_session": "2026-09-30",
+        "sessions": 4900,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "IEF",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "IWM",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "LQD",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "MDY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "QQQ",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "SHY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "SPY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "TIP",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "TLT",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "VNQ",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLB",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLE",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLF",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLI",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLK",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLP",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLRE",
+        "first_session": "2015-10-08",
+        "latest_session": "2026-09-30",
+        "sessions": 2760,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLU",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLV",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "XLY",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-30",
+        "sessions": 5218,
+        "provider": "yahoo"
+      },
+      {
+        "role": "secondary",
+        "ticker": "^VIX",
+        "first_session": "2006-01-03",
+        "latest_session": "2026-09-29",
+        "sessions": 5250,
+        "provider": "fred_vixcls"
+      }
+    ],
+    "explanation": "Stored latest_session is the minimum required-source coverage. Primary HYG and both VIX sources stop at 2026-09-29; other ETF sources include 2026-09-30. No lag, fill, or stale-data allowance applied."
+  },
+  "payment_coverage": {
+    "raw_supplier_dividend_records": {
+      "primary": {
+        "dividend_records": 2832,
+        "with_payment_evidence": 0,
+        "without_payment_evidence": 2832
+      },
+      "secondary": {
+        "dividend_records": 2828,
+        "with_payment_evidence": 0,
+        "without_payment_evidence": 2828
+      }
+    },
+    "payment_evidence_rows": 0,
+    "verified_canonical_security_distributions": 0,
+    "cash_substitution_facts_applied": 0,
+    "known_non_cash_supplier_aliases": [
+      {
+        "ticker": "XLF",
+        "ex_date": "2016-09-19",
+        "action_type": "dividend",
+        "cash_amount": 4.44014886,
+        "source": "tiingo",
+        "status": "NON_CASH_CLASSIFICATION_PENDING_EVIDENCE"
+      }
+    ],
+    "note": "Raw dividend coverage is not proof that all rows are cash entitlements. Known XLF non-cash alias is separately classified; payment coverage remains an independent gate."
+  },
+  "evidence_status": {
+    "economic_records": [
+      {
+        "id": 4,
+        "kind": "SECURITY_DISTRIBUTION",
+        "status": "DRAFT"
+      }
+    ],
+    "verified_price_basis_rules_applied": false,
+    "automatic_decisions_created": 0,
+    "universe_approval_created": false,
+    "live_or_broker_admission_granted": false
+  },
+  "validation": {
+    "raw_hash_verification": [
+      {
+        "snapshot_id": 1,
+        "raw_hash_verification": "FAIL_RETAINED_EVIDENCE",
+        "error_type": "ValueError",
+        "reason": "Immutable snapshot raw content hash no longer matches its evidence.",
+        "recorded_raw_data_hash_present": false,
+        "interpretation": "LEGACY_RAW_SIGNATURE_UNKNOWN_NOT_BACKFILLED"
+      },
+      {
+        "snapshot_id": 2,
+        "raw_hash_verification": "FAIL_RETAINED_EVIDENCE",
+        "error_type": "ValueError",
+        "reason": "Immutable snapshot raw content hash no longer matches its evidence.",
+        "recorded_raw_data_hash_present": false,
+        "interpretation": "LEGACY_RAW_SIGNATURE_UNKNOWN_NOT_BACKFILLED"
+      },
+      {
+        "snapshot_id": 3,
+        "raw_hash_verification": "FAIL_RETAINED_EVIDENCE",
+        "error_type": "ValueError",
+        "reason": "Immutable snapshot raw content hash no longer matches its evidence.",
+        "recorded_raw_data_hash_present": false,
+        "interpretation": "LEGACY_RAW_SIGNATURE_UNKNOWN_NOT_BACKFILLED"
+      },
+      {
+        "snapshot_id": 4,
+        "raw_hash_verification": "PASS",
+        "source_roles": [
+          "primary",
+          "secondary"
+        ],
+        "recorded_raw_data_hash_present": true
+      },
+      {
+        "snapshot_id": 5,
+        "raw_hash_verification": "PASS",
+        "source_roles": [
+          "primary",
+          "secondary"
+        ],
+        "recorded_raw_data_hash_present": true
+      },
+      {
+        "snapshot_id": 6,
+        "raw_hash_verification": "PASS",
+        "source_roles": [
+          "primary",
+          "secondary"
+        ],
+        "recorded_raw_data_hash_present": true
+      },
+      {
+        "snapshot_id": 7,
+        "raw_hash_verification": "PASS",
+        "source_roles": [
+          "primary",
+          "secondary"
+        ]
+      }
+    ],
+    "schema_head": "b18e7c9f3a42",
+    "integrity_check": [
+      "ok"
+    ],
+    "foreign_key_violations": [],
+    "provider_token_absent_from_capture": true,
+    "pending_review_csv_rows": 7465,
+    "all_csv_rows_unreviewed": true,
+    "snapshot_6_baseline_unchanged": true,
+    "snapshot_6_export_sha256_unchanged": true,
+    "snapshot_6_recorded_block_count": 7491,
+    "snapshot_6_qa_version": "raw_ohlcv_actions_v4",
+    "counts_directly_comparable_to_old_7491": false,
+    "comparison_note": "Snapshot6 uses QA v4 and different captured data; snapshot7 uses QA v5 with explicit economic-evidence blocks. A count delta is not evidence of resolved defects.",
+    "old_recorded_snapshots": [
+      {
+        "id": 1,
+        "status": "BLOCKED",
+        "content_hash": "fd71d7ce25d665559737bb6c41b796b1b1a0cb9fa91aaa3c890ab50d7aeb4fbd",
+        "raw_data_hash": null,
+        "raw_hash_model": null,
+        "quality_model_version": null
+      },
+      {
+        "id": 2,
+        "status": "BLOCKED",
+        "content_hash": "31be9c8d0bff86b63c64137f8be985c74195126581cae355b99e7cbaa79fc595",
+        "raw_data_hash": null,
+        "raw_hash_model": null,
+        "quality_model_version": null
+      },
+      {
+        "id": 3,
+        "status": "BLOCKED",
+        "content_hash": "c489720ea69296d899193f9c7317145b6ca1efb6205d36261f938881bfbadeb1",
+        "raw_data_hash": null,
+        "raw_hash_model": null,
+        "quality_model_version": null
+      },
+      {
+        "id": 4,
+        "status": "BLOCKED",
+        "content_hash": "f2c14551c34e5c68dfb7632ce1afb8a1910e02a269308f01bf92eeb9a2d55ea2",
+        "raw_data_hash": "be1b853cf4f1f3e99427971eec938e9fccd6003faef8af34df4c656a66dc75ce",
+        "raw_hash_model": null,
+        "quality_model_version": null
+      },
+      {
+        "id": 5,
+        "status": "BLOCKED",
+        "content_hash": "6e01e1d74c7fc99b70b01e9d67afcb1d0a36ac8e76a4e6b90523f693203f228b",
+        "raw_data_hash": "be1b853cf4f1f3e99427971eec938e9fccd6003faef8af34df4c656a66dc75ce",
+        "raw_hash_model": null,
+        "quality_model_version": null
+      },
+      {
+        "id": 6,
+        "status": "BLOCKED",
+        "content_hash": "8bd9a10a38e03d8f0933b12686586441a2679c98370ec276541869b2a88c9ce3",
+        "raw_data_hash": "f8bce9533c0df4223e4b02a07f3b369bcc26e8c5d190b5428966ff88ba3ab69a",
+        "raw_hash_model": "canonical_daily_v2",
+        "quality_model_version": "raw_ohlcv_actions_v4"
+      }
+    ]
+  },
+  "acquisition_trace": {
+    "id": 1,
+    "attempt_key": "e1e061f2-a837-4013-9335-6d1c972ee74e",
+    "recorded_at": "2026-09-30 21:37:13.868841",
+    "outcome": "CAPTURED",
+    "input_contract_hash": "03e8ba6ca289beac01e51d996867b77a88aafc2744bb3d1938f6f7485d4f215b",
+    "payload_encoding": "gzip-json-v1",
+    "payload_sha256": "488044d5ad72e1be30e9406798e0de0a23380dfadb2797263502317af38a1116",
+    "record_hash": "3052bf3e8aa7af959cb0999a27f9dbffacee7505bc06ae593f540c579d584391",
+    "compressed_payload_bytes": 25150853,
+    "record_hash_and_payload_verification": "PASS_VIA_load_ingestion_attempt",
+    "known_provider_token_leak_check": "PASS_ABSENT",
+    "actual_requests_used": "NOT_RECORDED",
+    "stdout_log": "D:\\PythohProject\\quant_investment\\.runtime\\round4-real-ingestion-2026-09-30.json.log",
+    "source_failure_claimed": false,
+    "prior_interruption_record": "reports/round4_evidence/local_parse_interrupted_2026-09-30.json"
+  }
+}

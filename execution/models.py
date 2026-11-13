@@ -90,6 +90,7 @@ class AccountSnapshot:
     high_water_close_id: int | None = None
     risk_epoch: int = 0
     account_id: int | None = None
+    security_receivable_value: float = 0.0
 
 
 def account_baseline_payload(account: AccountSnapshot) -> dict[str, object]:
@@ -173,6 +174,7 @@ class ReconciliationResult:
     commission_difference: float = 0.0
     account_version: int | None = None
     dividend_receivable_difference: float = 0.0
+    security_receivable_difference: float = 0.0
 
 
 @dataclass(frozen=True)

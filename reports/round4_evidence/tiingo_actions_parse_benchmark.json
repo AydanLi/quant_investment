@@ -1,0 +1,135 @@
+{
+  "before": {
+    "measured_at": "2026-09-30T21:35:23.095327+00:00",
+    "source_sha256": "2f2968bfd0c1589040239e19f0ef564c21d90362eb68b18886fdb502360a8f8f",
+    "scope": "warm in-memory Tiingo action payload and full captured HTTP response; no network, bars or metadata parsing",
+    "measurements": [
+      {
+        "rows": 100,
+        "repetitions": 3,
+        "timings_seconds": [
+          0.10764509998261929,
+          0.10446719999890774,
+          0.1060305000282824
+        ],
+        "median_seconds": 0.1060305000282824,
+        "evidence_calls": [
+          100,
+          100,
+          100
+        ],
+        "evidence_median_seconds": 0.10400969977490604,
+        "action_count": 2,
+        "action_digest": "e540b458978b0fbc49f6ac46ad8fe8159b5c17a76715c19db0ae5054f23208af",
+        "network_requests": 0
+      },
+      {
+        "rows": 200,
+        "repetitions": 3,
+        "timings_seconds": [
+          0.4276306999963708,
+          0.42598920001182705,
+          0.42572240001754835
+        ],
+        "median_seconds": 0.42598920001182705,
+        "evidence_calls": [
+          200,
+          200,
+          200
+        ],
+        "evidence_median_seconds": 0.4191709002479911,
+        "action_count": 4,
+        "action_digest": "5c0e2a87b1826c5c9c1a705bbdea1e094795771c7ed43461ad52595b37203e40",
+        "network_requests": 0
+      },
+      {
+        "rows": 400,
+        "repetitions": 3,
+        "timings_seconds": [
+          1.720570100005716,
+          1.9376153000048362,
+          2.1055823999922723
+        ],
+        "median_seconds": 1.9376153000048362,
+        "evidence_calls": [
+          400,
+          400,
+          400
+        ],
+        "evidence_median_seconds": 1.912558899668511,
+        "action_count": 7,
+        "action_digest": "4fbfbfbc14232378db4d33042d40319a03d4d983d7b41401ad0dc4fd47a551bd",
+        "network_requests": 0
+      }
+    ]
+  },
+  "after": {
+    "measured_at": "2026-09-30T21:36:20.210157+00:00",
+    "source_sha256": "37aa6033c7500b27c4332a766c8b7a8bbb903128f89148a5ab8cde61f7346752",
+    "scope": "warm in-memory Tiingo action payload and full captured HTTP response; no network, bars or metadata parsing",
+    "measurements": [
+      {
+        "rows": 100,
+        "repetitions": 3,
+        "timings_seconds": [
+          0.000388299988117069,
+          0.00034820003202185035,
+          0.0003457000129856169
+        ],
+        "median_seconds": 0.00034820003202185035,
+        "evidence_calls": [
+          0,
+          0,
+          0
+        ],
+        "evidence_median_seconds": 0.0,
+        "action_count": 2,
+        "action_digest": "e540b458978b0fbc49f6ac46ad8fe8159b5c17a76715c19db0ae5054f23208af",
+        "network_requests": 0
+      },
+      {
+        "rows": 200,
+        "repetitions": 3,
+        "timings_seconds": [
+          0.0007121000089682639,
+          0.0006687000277452171,
+          0.0006595999584533274
+        ],
+        "median_seconds": 0.0006687000277452171,
+        "evidence_calls": [
+          0,
+          0,
+          0
+        ],
+        "evidence_median_seconds": 0.0,
+        "action_count": 4,
+        "action_digest": "5c0e2a87b1826c5c9c1a705bbdea1e094795771c7ed43461ad52595b37203e40",
+        "network_requests": 0
+      },
+      {
+        "rows": 400,
+        "repetitions": 3,
+        "timings_seconds": [
+          0.0014121999847702682,
+          0.0013424999779090285,
+          0.0014258000301197171
+        ],
+        "median_seconds": 0.0014121999847702682,
+        "evidence_calls": [
+          0,
+          0,
+          0
+        ],
+        "evidence_median_seconds": 0.0,
+        "action_count": 7,
+        "action_digest": "4fbfbfbc14232378db4d33042d40319a03d4d983d7b41401ad0dc4fd47a551bd",
+        "network_requests": 0
+      }
+    ]
+  },
+  "speedup": {
+    "100": 304.5103109629489,
+    "200": 637.0407990683293,
+    "400": 1372.0544688435475
+  }
+}

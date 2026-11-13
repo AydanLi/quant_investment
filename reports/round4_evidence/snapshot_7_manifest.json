@@ -1,0 +1,43 @@
+{
+  "manifest_version": "round4_actual_capture_manifest_v1",
+  "snapshot_id": 7,
+  "ingestion_attempt_id": 1,
+  "created_at": "2026-09-30T21:47:45.634854+00:00",
+  "files": [
+    {
+      "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\snapshot_7_issues.json",
+      "bytes": 17287076,
+      "sha256": "5ac907497364214731d07bb9d66ab52d4a0f7466e3e2cdf14b0d53f0a295601d"
+    },
+    {
+      "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\snapshot_7_pending_review.csv",
+      "bytes": 2275218,
+      "sha256": "ec31ec8d3fe02abb70bdaf099eb6808236fa41783a05ca31cdf6ad78014e0fee"
+    },
+    {
+      "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\snapshot_7_summary.json",
+      "bytes": 21300,
+      "sha256": "79f9ca9761d58593a429aaabea58927909e97331cf46d778c174881f90cb7a89"
+    },
+    {
+      "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\snapshot_7_raw_hash_checks.json",
+      "bytes": 1666,
+      "sha256": "6f7594391c3be278ef20cfca30f503df665349a15e4091cd5ac9f9251d8e9d63"
+    },
+    {
+      "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\local_parse_interrupted_2026-09-30.json",
+      "bytes": 851,
+      "sha256": "00f18d70282f1a0d43a023ffe4f2be523c0ea47d1b1863863ee3ae46f8480f5a"
+    },
+    {
+      "path": "D:\\PythohProject\\quant_investment\\.runtime\\round4-real-ingestion-2026-09-30.json.log",
+      "bytes": 4549406,
+      "sha256": "c298c86820878f28a432a63686161bbc5174f6e6ac4725a9d262d288ab56ebeb"
+    }
+  ],
+  "baseline_files_preserved": [
+    "reports/round4_evidence/snapshot_6_issues.json",
+    "reports/round4_evidence/baseline_summary.json",
+    "reports/round4_evidence/pending_issue_review.csv"
+  ]
+}

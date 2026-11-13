@@ -7,11 +7,13 @@
 预注册参数、成本假设和执行记录；任一关键证据缺失时，系统默认失败关闭
 （fail closed）。
 
-> 当前状态（2026-09-29 ET 核验）：数据库已到 `9e5c7b3d1a20`，6 个快照均为
-> `BLOCKED`。原快照 1–3 哈希验证失败，保持阻断；原始源快照 4 的新评估 6
-> 使用 QA v4，仍有 7,491 个未解决项，未继承旧裁决。最新行情仍为 2026-07-17。
-> `UV-001` 为 draft；研究政策、付款证据、冻结策略、准入运行和本地模拟成交为空。
-> 第三轮工程修复不授予策略准入、broker paper 验证或实盘资格。
+> 第四轮修复基线为 `f97eb8d` / 数据库 `9e5c7b3d1a20`。基线快照 6 的 7,491 个
+> 未解决项已只读导出；这不是新采集后的剩余项统计。当前工作加入证券分配证据、
+> 经济视图和证券应收账本；实际采集、迁移及验收进度见[本轮记录](docs/remediation_round4.md)。
+> `DRAFT` 文件不解除阻断，历史重建不能成为前瞻证据。工程修复不授予策略准入、
+> broker paper 验证或实盘资格。
+> 2026-09-30 重采已生成快照 7：原始阻断 7,463、证据解释 0、剩余 7,465；
+> 共同覆盖仍截至 09-29，付款证据尚缺。工作库已升至 `b18e7c9f3a42`。
 
 ## 文档入口
 
@@ -22,6 +24,7 @@
 | [经济链路修复与验收](docs/remediation_status.md) | 问题—修改—测试对应、迁移与外部关卡 |
 | [第二轮修复与验收](docs/remediation_round2.md) | 48 项处置、付款证据、政策版本、账户清算与回归 |
 | [第三轮修复与验收](docs/remediation_round3.md) | 安全减仓、输入证据、统一实验与迁移回归 |
+| [第四轮快照与证券分配修复](docs/remediation_round4.md) | XLF 证据、经济视图、证券应收、迁移及待审关卡 |
 | [运行手册](docs/upgrade_v3_runbook.md) | 数据事故、准入、本地模拟、停机和恢复流程 |
 | `docs/personal_research_operating_profile.md`（仅本地，不纳入 Git） | 账户、税务、数据源、告警和历史宇宙约束 |
 | [ETF 投资池实验室交付](docs/universe_lab_delivery.md) | 探索功能、迁移、验证与限制 |
@@ -33,6 +36,8 @@
 - Tiingo ETF 原始日线/公司行动为主源，Yahoo 为 ETF 交叉校验；VIX 使用
   CBOE/FRED 路径。
 - 原始数据、公司行动、供应商修订和使用结果均保存为可追溯的不可变快照。
+- 原始验签与版本化经济视图分离；证券分配、供应商口径和支持行情绑定各自证据，
+  证券应收独立于现金和可卖持仓。
 - 数据质量裁决绑定具体快照、问题指纹、原始数据哈希、ticker、日期、证据和
   操作人；禁止整个 ticker 或整段历史通配放行。
 - 月频 ETF 动量轮动、市场区制、波动率缩放和 sample covariance 风险模型。
@@ -105,6 +110,29 @@ NaT、非有限等无法无损存储的输入只保存不可变 ingestion 隔离
 真实 Universe 成员必须来自指定存储版本；draft 采集不能替代正式研究批准。
 裁决和派生快照流程见[运行手册](docs/upgrade_v3_runbook.md)。
 
+### 证券分配证据与问题导出
+
+只读导出指定快照的问题、指纹、原始值、裁决状态和分类汇总：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.export_snapshot_issues `
+  --snapshot-id 6 --output .runtime\snapshot_6_issues.json
+```
+
+导入本地待审工作包中的证券分配或供应商口径 manifest：
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.import_economic_evidence `
+  --manifest reports\round4_evidence\xlf_distribution_draft.json `
+  --recorded-by <collector>
+```
+
+默认状态是 `DRAFT`；命令核对本地来源文件摘要，数据库记录实际接收时间。公开文件下载成功
+不等于完成核验。`VERIFIED` 必须由人工审阅后显式提交；修订保留旧记录。工作包与原始文件
+保存在本地，未随 Git 分发时需先准备相同结构的 manifest 和真实文件。
+字段、供应商独立修订链、重新 QA 和付款证据步骤见[第四轮记录](docs/remediation_round4.md)。
+工具不按价格比拟合转换因子，也不会放宽数据容差。
+
 ## 运行入口
 
 ### 正式 Dashboard
@@ -124,6 +152,10 @@ covariance 和单只风险资产 35% 上限。只有数据库存在绑定冻结�
 界面标签、提示、诊断表格及图表随之切换；已输入参数和当前选中的实验保持不变。
 所选语言通过地址中的 `?lang=zh` 或 `?lang=en` 保留，刷新或分享该地址仍使用同一语言。
 原始数据页保留数据库字段名，用户输入、存储值和底层异常详情保持原样。
+
+数据诊断分别显示原始阻断、证据解释和剩余阻断；未执行经济评估时显示未评估。
+账户展示区分证券应收、当前卖单批次完成和账户全部转现金。卖单成本基础不足时，
+胜率和盈亏比保留证据不足状态，并显示已知/未知 P/L 的覆盖数量。
 
 `streamlit_dashboard_db.py`、`main.py`、`main_with_db.py` 和 `DNU/` 仅作历史兼容
 或审计，不是正式准入入口。
@@ -222,9 +254,10 @@ $commit = git rev-parse HEAD
 .\.venv\Scripts\python.exe -m scripts.check_readiness
 ```
 
-历史交付的 368/609 项通过仍保留为当时记录。本轮重新跑过修改前基线 609 项，
-新增缺陷回归及最终统一验收见[第三轮记录](docs/remediation_round3.md)。当前 head 为
-`9e5c7b3d1a20`；持久化应用入口只检查迁移，不运行 create_all。
+历史各轮测试结果只证明当时版本；第三轮结果见[第三轮记录](docs/remediation_round3.md)。
+本轮已重新运行相关基线测试，新增回归与最终验收分开记录在[第四轮记录](docs/remediation_round4.md)。
+迁移链新增 `9e5c7b3d1a20 → af6d8c4e2b31 → b18e7c9f3a42`；实际数据库版本以
+`alembic current` 为准。持久化应用入口只检查迁移，不运行 create_all。
 每日 03:00 ET 备份、健康检查和恢复演练见[运维说明](docs/round3_recovery.md)。
 当前主机注册计划任务被权限拒绝，尚需管理员执行安装脚本；异机副本仍未核验。
 

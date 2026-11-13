@@ -13,7 +13,7 @@ from typing import Mapping
 import pandas as pd
 
 
-DATA_QUALITY_MODEL_VERSION = "raw_ohlcv_actions_v4"
+DATA_QUALITY_MODEL_VERSION = "raw_ohlcv_actions_v5"
 RAW_DATA_HASH_MODEL_VERSION = "canonical_daily_v2"
 
 
@@ -313,6 +313,8 @@ class DataQualityReport:
     quality_model_version: str | None = None
     raw_hash_model: str | None = None
     input_contract_hash: str | None = None
+    economic_evidence_hash: str | None = None
+    economic_issue_summary: Mapping[str, object] | None = None
 
     @property
     def actionable(self) -> bool:
@@ -352,6 +354,8 @@ class DataQualityReport:
             "quality_model_version": self.quality_model_version,
             "raw_hash_model": self.raw_hash_model,
             "input_contract_hash": self.input_contract_hash,
+            "economic_evidence_hash": self.economic_evidence_hash,
+            "economic_issue_summary": self.economic_issue_summary,
             "adjudicated_issue_fingerprints": list(
                 self.adjudicated_issue_fingerprints
             ),
@@ -424,6 +428,8 @@ class DataQualityReport:
             raw_hash_model=payload.get("raw_hash_model"),
             input_contract_hash=(None if payload.get("input_contract_hash") is None
                                  else str(payload["input_contract_hash"])),
+            economic_evidence_hash=payload.get("economic_evidence_hash"),
+            economic_issue_summary=payload.get("economic_issue_summary"),
         )
 
 

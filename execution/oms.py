@@ -177,6 +177,13 @@ class OrderManagementSystem:
                 if weight > current_weight + 1e-9:
                     warnings.append(f"BUY_BLOCKED_DRIFT_REVIEW:{ticker}")
         for planned in plan.orders:
+            if planned.side == 'SELL':
+                from dataclasses import replace
+                from execution.accounting import CorporateActionState
+                sellable = replace(CorporateActionState.from_dict(account.accounting_state),
+                    quantities={k: v.quantity for k, v in account.positions.items()}).sellable_quantities(decision.next_rebalance_session)
+                if planned.quantity > sellable.get(planned.ticker, 0.) + 1e-8:
+                    raise ValueError('Order exceeds delivered, available shares.')
             ticker = planned.ticker
             dollar_delta = planned.quantity * planned.reference_price * (1 if planned.side == "BUY" else -1)
             if ticker not in quotes:
@@ -506,7 +513,14 @@ def reconcile_account(
 
     receivable_difference = (account.dividend_receivable - expected_account.dividend_receivable
                              if expected_account is not None else 0.0)
-    identity_nav = account.settled_cash + account.unsettled_cash + account.dividend_receivable + sum(
+    security_difference = (account.security_receivable_value - expected_account.security_receivable_value
+                           if expected_account is not None else 0.)
+    if expected_account is not None:
+        for field in ('security_receivables', 'security_deliveries', 'security_cash_substitutions'):
+            if list(account.accounting_state.get(field, ())) != list(expected_account.accounting_state.get(field, ())):
+                reasons.append('SECURITY_ENTITLEMENT_MISMATCH')
+                break
+    identity_nav = account.settled_cash + account.unsettled_cash + account.dividend_receivable + account.security_receivable_value + sum(
         position.market_value for position in account.positions.values()
     )
     identity_difference = account.nav - identity_nav
@@ -517,6 +531,7 @@ def reconcile_account(
         + abs(available_difference)
         + abs(nav_difference)
         + abs(receivable_difference)
+        + abs(security_difference)
     )
     if dollar_differences > threshold:
         reasons.append("CASH_OR_NAV_MISMATCH")
@@ -557,4 +572,5 @@ def reconcile_account(
         commission_difference=float(commission_difference),
         account_version=account.version,
         dividend_receivable_difference=float(receivable_difference),
+        security_receivable_difference=float(security_difference),
     )

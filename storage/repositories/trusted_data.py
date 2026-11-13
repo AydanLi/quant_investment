@@ -29,6 +29,7 @@ from storage.schema import (
     dataset_snapshots,
     dataset_snapshot_actions,
     dataset_snapshot_bars,
+    economic_evidence,
     raw_market_data,
     security_master,
 )
@@ -53,6 +54,117 @@ def _different(left: float | None, right: float | None) -> bool:
 
 
 class TrustedMarketDataRepository(BaseRepository):
+    def record_economic_evidence(self, *, kind: str, event_id: str, terms: dict,
+                                 documents: list[dict], recorded_by: str, status: str = 'DRAFT',
+                                 published_at=None, supersedes_id: int | None = None) -> int:
+        """Append reviewed facts; recording time cannot be supplied or backdated."""
+        from data.economic_models import SecurityDistribution, SecurityCashSubstitution
+        from research.runtime import canonical_hash
+        if kind not in {'SECURITY_DISTRIBUTION', 'PRICE_BASIS', 'SECURITY_CASH_SUBSTITUTION'}:
+            raise ValueError('Unknown economic evidence kind.')
+        if status not in {'DRAFT', 'VERIFIED', 'REVOKED'} or not event_id.strip() or not recorded_by.strip():
+            raise ValueError('Evidence requires explicit identity, status and operator.')
+        if not documents or any(not item.get('source_uri') or len(str(item.get('sha256', ''))) != 64
+                                or any(c not in '0123456789abcdef' for c in str(item.get('sha256', '')))
+                                for item in documents):
+            raise ValueError('Evidence requires source documents and SHA-256 digests.')
+        now = datetime.now(timezone.utc)
+        publication = None if published_at is None else pd.Timestamp(published_at)
+        if publication is not None:
+            if pd.isna(publication) or publication.tzinfo is None or publication > now:
+                raise ValueError('Publication time must be timezone-aware and cannot be in the future.')
+            publication = publication.tz_convert('UTC').to_pydatetime()
+        terms = json.loads(json.dumps(terms, allow_nan=False))
+        documents = json.loads(json.dumps(documents, allow_nan=False))
+        if kind == 'SECURITY_DISTRIBUTION':
+            SecurityDistribution(ticker=terms['ticker'], recipient_ticker=terms['recipient_ticker'],
+                ex_date=pd.Timestamp(terms['ex_date']), ratio=float(terms['ratio']), event_id=event_id,
+                revision='validation', delivery_date=terms.get('delivery_date'),
+                delivery_source=terms.get('delivery_source'),
+                delivery_rule=terms.get('delivery_rule', 'UNCONFIRMED')).normalized()
+        elif kind == 'SECURITY_CASH_SUBSTITUTION':
+            SecurityCashSubstitution(event_id=event_id, revision='validation', **terms).normalized()
+        elif status == 'VERIFIED':
+            import math
+            factor = float(terms.get('factor', float('nan')))
+            if (terms.get('role') not in {'primary', 'secondary'} or not terms.get('provider')
+                or terms.get('operation') not in {'identity', 'multiply', 'divide'}
+                or not math.isfinite(factor) or factor <= 0
+                or terms.get('target_basis') != 'as_traded'
+                or terms.get('action_mapping') != 'security_distribution'
+                or not terms.get('source_action_keys')
+                or not (terms.get('source_action_revisions') or
+                        (terms.get('source_snapshot_id') and terms.get('raw_data_hash')))):
+                raise ValueError('Verified price basis requires explicit provider rules and exact original action evidence.')
+        material = dict(kind=kind, event_id=event_id, terms_json=terms, documents_json=documents,
+                        status=status, recorded_by=recorded_by,
+                        published_at=None if publication is None else publication.isoformat(), supersedes_id=supersedes_id)
+        digest = canonical_hash(material)
+        with self.engine.begin() as conn:
+            existing = conn.execute(select(economic_evidence.c.id).where(
+                economic_evidence.c.revision_hash == digest)).scalar_one_or_none()
+            if existing is not None:
+                return int(existing)
+            history = conn.execute(select(economic_evidence).where(economic_evidence.c.kind == kind,
+                economic_evidence.c.event_id == event_id).order_by(economic_evidence.c.id)).mappings().all()
+            if history and supersedes_id != history[-1]['id']:
+                raise ValueError('A changed evidence revision must supersede the latest record.')
+            if not history and supersedes_id is not None:
+                raise ValueError('Cannot supersede an unknown or different event.')
+            material['published_at'] = None if publication is None else publication.replace(tzinfo=None)
+            return int(conn.execute(economic_evidence.insert().values(**material,
+                revision_hash=digest, recorded_at=now.replace(tzinfo=None),
+                record_hash=canonical_hash({'revision_hash': digest, 'recorded_at': now.isoformat()})
+                )).inserted_primary_key[0])
+
+    def list_economic_evidence(self, *, kind=None, known_at=None) -> list[dict]:
+        from research.runtime import canonical_hash
+        statement = select(economic_evidence).order_by(economic_evidence.c.id)
+        if kind is not None:
+            statement = statement.where(economic_evidence.c.kind == kind)
+        if known_at is not None:
+            cutoff = pd.Timestamp(known_at)
+            if pd.isna(cutoff) or cutoff.tzinfo is None:
+                raise ValueError('Evidence knowledge cutoff must include a timezone.')
+            statement = statement.where(economic_evidence.c.recorded_at <= cutoff.tz_convert('UTC').tz_localize(None).to_pydatetime())
+        with self.engine.connect() as conn:
+            rows = [dict(row) for row in conn.execute(statement).mappings()]
+        for row in rows:
+            for key in ('published_at', 'recorded_at'):
+                if row[key] is not None:
+                    row[key] = row[key].replace(tzinfo=timezone.utc)
+            if row.get('record_hash') is not None and row['record_hash'] != canonical_hash({
+                'revision_hash': row['revision_hash'], 'recorded_at': row['recorded_at'].isoformat()}):
+                raise ValueError('Economic evidence actual recording clock hash mismatch.')
+        return rows
+
+    def load_economic_view_binding(self, snapshot_id: int) -> dict | None:
+        from research.runtime import canonical_hash
+        with self.engine.connect() as conn:
+            row = conn.execute(select(dataset_snapshots.c.economic_evidence_json,
+                dataset_snapshots.c.economic_evidence_hash).where(dataset_snapshots.c.id == snapshot_id)).mappings().one()
+        binding = row['economic_evidence_json']
+        if binding is not None and canonical_hash(binding) != row['economic_evidence_hash']:
+            raise ValueError('Economic view binding hash mismatch.')
+        return binding
+
+    def bind_economic_view(self, snapshot_id: int, binding: dict) -> None:
+        from research.runtime import canonical_hash
+        digest = canonical_hash(binding)
+        with self.engine.begin() as conn:
+            row = conn.execute(select(dataset_snapshots).where(dataset_snapshots.c.id == snapshot_id)).mappings().one()
+            if row['economic_evidence_json'] == binding and row['economic_evidence_hash'] == digest:
+                return
+            if row['economic_evidence_json'] is not None:
+                raise ValueError('An economic view revision requires a new snapshot.')
+            if row['quality_json'].get('economic_evidence_hash') != binding.get('evidence_hash', digest):
+                raise ValueError('Legacy snapshots cannot be retroactively bound to economic evidence.')
+            changed = conn.execute(dataset_snapshots.update().where(dataset_snapshots.c.id == snapshot_id,
+                dataset_snapshots.c.economic_evidence_json.is_(None)).values(
+                    economic_evidence_json=binding, economic_evidence_hash=digest))
+            if changed.rowcount != 1:
+                raise ValueError('Concurrent economic binding conflict.')
+
     @staticmethod
     def _ingestion_record_hash(record) -> str:
         material = {key: record[key] for key in (
@@ -135,8 +247,9 @@ class TrustedMarketDataRepository(BaseRepository):
 
     def save_quality_decisions(self, decisions: Sequence[DataQualityDecision]) -> list[int]:
         """Validate each immutable source once and insert one atomic review batch."""
+        from data.decision_dependencies import economic_dependency_sources
         source_ids = {item.source_snapshot_id for item in decisions if item.dependency_spec is not None}
-        verified_sources = {identifier: self.verified_snapshot_sources(identifier) for identifier in source_ids}
+        verified_sources = {identifier: economic_dependency_sources(self, identifier) for identifier in source_ids}
         with self.engine.begin() as connection:
             return [self._save_quality_decision(connection, decision,
                 verified_sources.get(decision.source_snapshot_id)) for decision in decisions]
@@ -248,7 +361,17 @@ class TrustedMarketDataRepository(BaseRepository):
         if row is None:
             raise KeyError(f"Unknown dataset snapshot {source_snapshot_id}.")
         report = DataQualityReport.from_dict(row)
-        sources = self.load_snapshot_sources(source_snapshot_id)
+        sources = self.verified_snapshot_sources(source_snapshot_id)
+        if self.load_economic_view_binding(source_snapshot_id) is not None:
+            from data.economic_view import load_economic_view
+            view = load_economic_view(self, source_snapshot_id)
+            sources = {'primary': view.primary, 'secondary': view.secondary}
+        contract = self.snapshot_contract(source_snapshot_id)
+        if contract is not None:
+            from data.quality import config_from_input_contract, assert_config_matches_contract
+            if config is not None:
+                assert_config_matches_contract(config, contract)
+            config = config_from_input_contract(contract, db_url=str(self.engine.url))
         return apply_data_quality_decisions(
             report,
             self.quality_decisions(source_snapshot_id),
@@ -530,8 +653,10 @@ class TrustedMarketDataRepository(BaseRepository):
         primary_metadata: Mapping[str, Mapping[str, object]] | None = None,
         input_contract: dict | None = None,
         ingestion_attempt_id: int | None = None,
+        economic_binding: dict | None = None,
     ) -> int:
         from data.quality import input_contract_hash, validate_snapshot_storage_payload
+        from research.runtime import canonical_hash
         actions = tuple(actions)
         validate_snapshot_storage_payload(ProviderPayload(dict(bars), actions, dict(primary_metadata or {}), report.primary_source))
         if secondary_payload is not None:
@@ -541,6 +666,15 @@ class TrustedMarketDataRepository(BaseRepository):
             raise ValueError("Snapshot report and input contract identity differ.")
         if not report.content_hash:
             raise ValueError("A dataset snapshot requires a content hash.")
+        if economic_binding is not None:
+            material = {key: value for key, value in economic_binding.items() if key != 'evidence_hash'}
+            if (economic_binding.get('version') != 'economic_view_v1'
+                or economic_binding.get('evidence_hash') != canonical_hash(material)
+                or report.economic_evidence_hash != economic_binding['evidence_hash']
+                or report.raw_data_hash != economic_binding.get('raw_data_hash')):
+                raise ValueError('Snapshot report and economic interpretation identities differ.')
+        elif report.economic_evidence_hash is not None:
+            raise ValueError('Economic QA requires its immutable view binding.')
         with self.engine.begin() as conn:
             existing = conn.execute(
                 select(dataset_snapshots.c.id).where(
@@ -568,6 +702,8 @@ class TrustedMarketDataRepository(BaseRepository):
                     input_contract_json=input_contract,
                     input_contract_hash=contract_hash,
                     ingestion_attempt_id=ingestion_attempt_id,
+                    economic_evidence_json=economic_binding,
+                    economic_evidence_hash=(None if economic_binding is None else canonical_hash(economic_binding)),
                 )
             )
             snapshot_id = int(result.inserted_primary_key[0])
@@ -645,7 +781,9 @@ class TrustedMarketDataRepository(BaseRepository):
             raise ValueError("Snapshot role must be primary or secondary.")
         with self.engine.connect() as conn:
             snapshot = conn.execute(
-                select(dataset_snapshots).where(dataset_snapshots.c.id == snapshot_id)
+                select(dataset_snapshots.c.id, dataset_snapshots.c.primary_source,
+                       dataset_snapshots.c.secondary_source, dataset_snapshots.c.source_metadata_json)
+                .where(dataset_snapshots.c.id == snapshot_id)
             ).mappings().one_or_none()
             if snapshot is None:
                 raise KeyError(f"Unknown dataset snapshot {snapshot_id}.")

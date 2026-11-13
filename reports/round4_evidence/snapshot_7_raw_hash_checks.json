@@ -1,0 +1,61 @@
+[
+  {
+    "snapshot_id": 1,
+    "raw_hash_verification": "FAIL_RETAINED_EVIDENCE",
+    "error_type": "ValueError",
+    "reason": "Immutable snapshot raw content hash no longer matches its evidence.",
+    "recorded_raw_data_hash_present": false,
+    "interpretation": "LEGACY_RAW_SIGNATURE_UNKNOWN_NOT_BACKFILLED"
+  },
+  {
+    "snapshot_id": 2,
+    "raw_hash_verification": "FAIL_RETAINED_EVIDENCE",
+    "error_type": "ValueError",
+    "reason": "Immutable snapshot raw content hash no longer matches its evidence.",
+    "recorded_raw_data_hash_present": false,
+    "interpretation": "LEGACY_RAW_SIGNATURE_UNKNOWN_NOT_BACKFILLED"
+  },
+  {
+    "snapshot_id": 3,
+    "raw_hash_verification": "FAIL_RETAINED_EVIDENCE",
+    "error_type": "ValueError",
+    "reason": "Immutable snapshot raw content hash no longer matches its evidence.",
+    "recorded_raw_data_hash_present": false,
+    "interpretation": "LEGACY_RAW_SIGNATURE_UNKNOWN_NOT_BACKFILLED"
+  },
+  {
+    "snapshot_id": 4,
+    "raw_hash_verification": "PASS",
+    "source_roles": [
+      "primary",
+      "secondary"
+    ],
+    "recorded_raw_data_hash_present": true
+  },
+  {
+    "snapshot_id": 5,
+    "raw_hash_verification": "PASS",
+    "source_roles": [
+      "primary",
+      "secondary"
+    ],
+    "recorded_raw_data_hash_present": true
+  },
+  {
+    "snapshot_id": 6,
+    "raw_hash_verification": "PASS",
+    "source_roles": [
+      "primary",
+      "secondary"
+    ],
+    "recorded_raw_data_hash_present": true
+  },
+  {
+    "snapshot_id": 7,
+    "raw_hash_verification": "PASS",
+    "source_roles": [
+      "primary",
+      "secondary"
+    ]
+  }
+]

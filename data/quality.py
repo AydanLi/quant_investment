@@ -27,11 +27,12 @@ from data.models import (
 )
 
 
-def build_input_contract(config: Config, *, purpose: str = "FORMAL_DATA", lineage: dict | None = None) -> dict:
+def build_input_contract(config: Config, *, purpose: str = "FORMAL_DATA", lineage: dict | None = None,
+                         economic_profile: dict | None = None) -> dict:
     """Capture actual economics; storage locations and approval state are not identity."""
     configuration = asdict(config)
     configuration.pop("db_url")
-    return json.loads(json.dumps({
+    contract = {
         "version": "snapshot_input_contract_v1", "purpose": purpose,
         "configuration": configuration,
         "universe": {"version": config.universe_version, "members": list(config.universe),
@@ -42,12 +43,21 @@ def build_input_contract(config: Config, *, purpose: str = "FORMAL_DATA", lineag
                "calendar_version": pandas_market_calendars.__version__},
         "required_tickers": sorted(set(config.universe + [config.benchmark, config.fear_gauge])),
         "lineage": dict(lineage or {}),
-    }, allow_nan=False))
+    }
+    if economic_profile is not None:
+        contract["version"] = "snapshot_input_contract_v2"
+        contract["economic_view"] = economic_profile
+        support = [item["ticker"] for item in economic_profile.get("support_requirements", ())]
+        contract["required_tickers"] = sorted(set(contract["required_tickers"] + support))
+    return json.loads(json.dumps(contract, allow_nan=False))
 
 
 def input_contract_hash(contract: Mapping[str, object]) -> str:
-    if contract.get("version") != "snapshot_input_contract_v1":
+    if contract.get("version") not in {"snapshot_input_contract_v1", "snapshot_input_contract_v2"}:
         raise ValueError("Unsupported snapshot input contract.")
+    if contract.get("version") == "snapshot_input_contract_v2":
+        if contract.get("economic_view", {}).get("version") != "economic_view_v1":
+            raise ValueError("Unsupported economic input contract.")
     return hashlib.sha256(json.dumps(dict(contract), sort_keys=True, separators=(",", ":"),
                                     allow_nan=False).encode()).hexdigest()
 
@@ -64,7 +74,8 @@ def config_from_input_contract(contract: Mapping[str, object], *, db_url: str) -
 
 def assert_config_matches_contract(config: Config, contract: Mapping[str, object]) -> None:
     current = build_input_contract(config, purpose=str(contract.get("purpose")),
-                                   lineage=dict(contract.get("lineage") or {}))
+                                   lineage=dict(contract.get("lineage") or {}),
+                                   economic_profile=contract.get("economic_view"))
     if (current["configuration"] != contract.get("configuration")
             or current["universe"] != contract.get("universe")
             or current["required_tickers"] != contract.get("required_tickers")):
@@ -348,6 +359,10 @@ def apply_data_quality_decisions(
             raise ValueError("Decision code, ticker, or date scope does not match its issue.")
         decision_hashes.add(decision.decision_hash)
         if decision.disposition == DataQualityDisposition.ACCEPTED_EXCEPTION:
+            if issue.code in {"KNOWN_NON_CASH_DISTRIBUTION_UNVERIFIED", "SECURITY_DISTRIBUTION_EVIDENCE_PENDING",
+                              "SECURITY_DISTRIBUTION_PRICE_BASIS_UNCONFIRMED", "SECURITY_DISTRIBUTION_PRICE_BASIS_CONFLICT",
+                              "SECURITY_DISTRIBUTION_SUPPORT_MISSING"}:
+                raise ValueError("Missing economic evidence cannot be overridden by an issue exception.")
             accepted.add(issue.fingerprint)
             accepted.update(
                 _bounded_close_normalization_matches(
@@ -382,6 +397,8 @@ def apply_data_quality_decisions(
             separators=(",", ":"),
         ).encode("utf-8")
     ).hexdigest()
+    summary = None if report.economic_issue_summary is None else {
+        **dict(report.economic_issue_summary), "remaining_block_count": len(unresolved)}
     return replace(
         report,
         status=status,
@@ -389,6 +406,7 @@ def apply_data_quality_decisions(
         source_snapshot_id=int(source_snapshot_id),
         decision_set_hash=decision_set_hash,
         adjudicated_issue_fingerprints=tuple(sorted(accepted)),
+        economic_issue_summary=summary,
     )
 
 
@@ -960,6 +978,69 @@ def assess_market_data_quality(
             contract_hash=contract_digest,
         ),
     )
+
+
+def assess_economic_market_data_quality(view, *, required_tickers: Sequence[str], config: Config,
+                                       calendar: NyseCalendar | None = None,
+                                       as_of: pd.Timestamp | None = None,
+                                       input_contract: Mapping[str, object] | None = None) -> DataQualityReport:
+    """Retain raw provenance while evaluating only verified interpretation rules."""
+    calendar = calendar or NyseCalendar()
+    required_tickers = sorted(set(required_tickers).union(view.support_tickers,
+        (item["ticker"] for item in view.binding.get("support_requirements", ()))))
+    raw = assess_market_data_quality(view.raw_sources["primary"], view.raw_sources.get("secondary"),
+        required_tickers=required_tickers, config=config, calendar=calendar, as_of=as_of,
+        input_contract=input_contract)
+    def cash_and_splits(payload):
+        if payload is None:
+            return None
+        return replace(payload, actions=tuple(action for action in payload.actions
+            if action.action_type != "security_distribution"))
+    interpreted = assess_market_data_quality(cash_and_splits(view.primary), cash_and_splits(view.secondary),
+        required_tickers=required_tickers, config=config, calendar=calendar, as_of=as_of,
+        input_contract=input_contract)
+    mechanical = set()
+    for action in view.distributions:
+        parent = view.primary.bars[action.ticker]["Close"]
+        child = view.primary.bars[action.recipient_ticker]["Close"]
+        previous = parent.shift(1).get(action.ex_date)
+        if previous is None or not np.isfinite(previous) or previous <= 0.:
+            continue
+        economic_return = (parent.loc[action.ex_date] + action.ratio * child.loc[action.ex_date]) / previous - 1.
+        if np.isfinite(economic_return) and abs(economic_return) <= config.unconfirmed_return_threshold:
+            mechanical.add((action.ticker, str(action.ex_date.date())))
+    current = [issue for issue in interpreted.issues if not (
+        issue.code == "UNCONFIRMED_EXTREME_RETURN" and (issue.ticker, issue.session) in mechanical)]
+    current.extend(view.issues)
+    def key(issue):
+        return issue.code, issue.ticker, issue.session, issue.context.get("field")
+    remaining_keys = {key(issue) for issue in current if issue.severity == QualitySeverity.BLOCK}
+    raw_blocks = [issue for issue in raw.issues if issue.severity == QualitySeverity.BLOCK]
+    event_tickers = {action.ticker for action in view.distributions}
+    explainable_codes = {"CROSS_SOURCE_OPEN_MISMATCH", "CROSS_SOURCE_CLOSE_MISMATCH",
+        "CORPORATE_ACTION_MISMATCH", "CORPORATE_ACTION_VALUE_MISMATCH", "UNCONFIRMED_EXTREME_RETURN"}
+    explained = [issue for issue in raw_blocks if key(issue) not in remaining_keys
+                 and issue.ticker in event_tickers and issue.code in explainable_codes]
+    # Original rejected rows remain available through immutable raw snapshots;
+    # each explanation carries the original fingerprint and measured value.
+    current.extend(DataQualityIssue(QualitySeverity.WARNING, "VERIFIED_ECONOMIC_ENCODING",
+        "Original supplier encoding was reconciled using bound economic evidence.",
+        ticker=issue.ticker, session=issue.session, value=issue.value,
+        context={"raw_code": issue.code, "raw_issue_fingerprint": issue.fingerprint,
+                 "economic_evidence_hash": view.evidence_hash}) for issue in explained)
+    blocked = sum(issue.severity == QualitySeverity.BLOCK for issue in current)
+    status = DataQualityStatus.BLOCKED if blocked else DataQualityStatus.WARNING if current else DataQualityStatus.TRUSTED
+    summary = {"raw_block_count": len(raw_blocks), "explained_block_count": len(explained),
+        "remaining_block_count": blocked,
+        "raw_issue_fingerprints": [issue.fingerprint for issue in raw_blocks],
+        "explained_issue_fingerprints": [issue.fingerprint for issue in explained]}
+    digest = hashlib.sha256(json.dumps({"raw_content_hash": raw.content_hash,
+        "economic_evidence_hash": view.evidence_hash, "interpreted_content_hash": interpreted.content_hash,
+        "status": status.value, "issues": [issue.fingerprint for issue in current]},
+        sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return replace(interpreted, status=status, issues=tuple(current), content_hash=digest,
+        raw_data_hash=raw.raw_data_hash, economic_evidence_hash=view.evidence_hash,
+        economic_issue_summary=summary)
 
 
 def report_actionable_at(report: DataQualityReport, *, as_of: object, calendar: NyseCalendar | None = None) -> bool:

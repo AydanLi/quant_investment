@@ -1,0 +1,19 @@
+{
+  "event": "LOCAL_PARSE_INTERRUPTED",
+  "exec_session": 79000,
+  "pid": 105108,
+  "workspace": "D:\\PythohProject\\quant_investment",
+  "executable_and_task_verified": true,
+  "started_at_utc": "2026-09-30T20:07:49.2360510Z",
+  "terminated_at_utc": "2026-09-30T20:28:28.5764066+00:00",
+  "earliest_conservative_retry_utc": "2026-09-30T21:28:28.5764066+00:00",
+  "conservative_request_budget_consumed": 50,
+  "observed_requests_used": null,
+  "reason": "Confirmed eager construction of full failure evidence per normal action row creates quadratic local parsing cost; no provider failure inferred.",
+  "log_bytes": 0,
+  "response_capture_status": "NOT_DURABLY_CAPTURED",
+  "snapshot_created_by_attempt": false,
+  "provider_failure_asserted": false,
+  "no_replacement_request_started": true,
+  "cpu_seconds_before_stop": 1125.625
+}

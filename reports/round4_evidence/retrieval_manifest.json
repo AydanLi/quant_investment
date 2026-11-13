@@ -1,0 +1,57 @@
+[
+  {
+    "source_uri": "https://www.sec.gov/Archives/edgar/data/1064641/000119312516786454/d235287dncsr.htm",
+    "requested_at": "2026-09-30T19:49:38.147562+00:00",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\sec_xlf_2016_ncsr.html.failed-response",
+    "sha256": "4b559e6c89f9447e53a940c9de5ae4c6111898c87558cd9fde51868a432afd10",
+    "http_status": 403,
+    "content_type": "text/html",
+    "bytes": 4818,
+    "retrieval_status": "FAILED_HTTP"
+  },
+  {
+    "source_uri": "https://www.ssga.com/library-content/products/fund-docs/etfs/us/tax-documents/US-Form-8937-XLF-Signed-New.pdf",
+    "requested_at": "2026-09-30T19:49:38.385424+00:00",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\ssga_xlf_form8937.pdf",
+    "sha256": "7533175812afe7d5924513b3cd6144bc6d5216aae76c01fe6070bd7db22ad551",
+    "http_status": 200,
+    "content_type": "application/pdf",
+    "bytes": 275869,
+    "retrieval_status": "RETRIEVED"
+  },
+  {
+    "source_uri": "https://boxoptions.com/assets/BOXOnnMemo203915.pdf",
+    "requested_at": "2026-09-30T19:49:38.920718+00:00",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\box_2016_xlf_adjustment.pdf",
+    "sha256": "435207f5c91adc2741225beac9fbd7c88ebb8d66de4b851890219c912cbe197c",
+    "http_status": 200,
+    "content_type": "application/pdf",
+    "bytes": 1481896,
+    "retrieval_status": "RETRIEVED"
+  },
+  {
+    "source_uri": "https://www.tiingo.com/documentation/end-of-day",
+    "requested_at": "2026-09-30T19:50:44.558198+00:00",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\tiingo_eod_documentation.html",
+    "sha256": "0b4e086966c938f2bf0369684076bec10d54eb14ab1e1b37bbe341edfb4968ae",
+    "http_status": 200,
+    "content_type": "text/html;charset=utf-8",
+    "bytes": 20263,
+    "retrieval_status": "RETRIEVED"
+  },
+  {
+    "source_uri": "https://help.yahoo.com/kb/finance-for-web/adjusted-close-sln28256.html",
+    "requested_at": "2026-09-30T19:50:44.934560+00:00",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\round4_evidence\\yahoo_adjusted_close_help.html",
+    "sha256": "96231343dbaca654eb06ad7d2524ab4a0e2a44fd178fb8c7f5d5e3e07a04eded",
+    "http_status": 200,
+    "content_type": "text/html;charset=utf-8",
+    "bytes": 130280,
+    "retrieval_status": "RETRIEVED"
+  }
+]

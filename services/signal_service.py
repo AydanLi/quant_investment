@@ -82,6 +82,11 @@ class SignalService:
             nav = account.nav
             current_weights = {ticker: position.market_value / account.nav
                                for ticker, position in account.positions.items()}
+            from execution.accounting import CorporateActionState
+            economic_state = CorporateActionState.from_dict(account.accounting_state)
+            for item in economic_state.security_receivables:
+                mark = float(economic_state.valuation_prices.get(item.recipient_ticker, float('nan')))
+                current_weights[item.recipient_ticker] = current_weights.get(item.recipient_ticker, 0.) + item.quantity * mark / account.nav
             if any(not isfinite(weight) or weight < 0 for weight in current_weights.values()):
                 raise ValueError("Signal account positions must be finite and long-only.")
             risk_state = account.risk_state

@@ -17,13 +17,44 @@ from data.quality import dataset_content_hash
 from storage.schema import data_quality_decisions, dataset_snapshots
 
 
-DEPENDENCY_MODEL = "issue_evidence_v1"
+DEPENDENCY_MODEL = "issue_evidence_v2"
 REUSABLE_CODES = {
     "CROSS_SOURCE_CLOSE_MISMATCH", "CROSS_SOURCE_OPEN_MISMATCH",
     "CORPORATE_ACTION_MISMATCH", "CORPORATE_ACTION_VALUE_MISMATCH",
     "UNCONFIRMED_EXTREME_RETURN",
 }
 THRESHOLDS = ("source_warning_bps", "source_block_bps", "unconfirmed_return_threshold")
+
+
+def economic_dependency_sources(repository, snapshot_id: int) -> dict:
+    """Attach scoped interpretation dependencies to verified original sources."""
+    payloads = repository.verified_snapshot_sources(snapshot_id)
+    binding = repository.load_economic_view_binding(snapshot_id)
+    if binding is None:
+        return payloads
+    records = binding.get("evidence_records", ())
+    result = {}
+    for role, payload in payloads.items():
+        metadata = {ticker: dict(value) for ticker, value in payload.metadata.items()}
+        for ticker in payload.bars:
+            relevant = [record for record in records if record["terms_json"].get("ticker") == ticker
+                        and record["kind"] in {"SECURITY_DISTRIBUTION", "PRICE_BASIS"}]
+            if not relevant:
+                continue
+            metadata.setdefault(ticker, {})["economic_dependencies"] = {
+                "version": "economic_issue_evidence_v1", "view_version": binding["version"],
+                "signal_model": binding["signal_model"],
+                "evidence_revisions": [{"id": record["id"], "revision_hash": record["revision_hash"],
+                                        "record_hash": record.get("record_hash")} for record in relevant],
+                "recipients": [{"ticker": record["terms_json"]["recipient_ticker"],
+                                "ex_date": record["terms_json"]["ex_date"]} for record in relevant
+                               if record["kind"] == "SECURITY_DISTRIBUTION"],
+                "source_action_keys": sorted({key for record in relevant
+                    if record["kind"] == "PRICE_BASIS" and record["terms_json"].get("role") == role
+                    for key in record["terms_json"].get("source_action_keys", ())}),
+            }
+        result[role] = replace(payload, metadata=metadata)
+    return result
 
 
 def decision_dependency_spec(decision: DataQualityDecision, config: Config) -> dict:
@@ -81,6 +112,27 @@ def dependency_hash(spec: dict, payloads: dict) -> str:
             "data": dataset_content_hash({ticker: frame.loc[start:end, [field]]}, relevant,
                                          source=payload.source, hash_model=RAW_DATA_HASH_MODEL_VERSION),
         }
+        economic = metadata.get("economic_dependencies")
+        if economic is not None:
+            referenced = {item.action_key: item.normalized() for item in payload.actions}
+            supplier_events = []
+            for key in economic["source_action_keys"]:
+                if key not in referenced:
+                    raise ValueError("Economic dependency supplier event is missing.")
+                supplier_events.append({"key": key, "revision_hash": referenced[key].revision_hash})
+            recipient_rows = []
+            for recipient in economic["recipients"]:
+                child = payload.bars.get(recipient["ticker"])
+                if child is None:
+                    raise ValueError("Economic dependency recipient quotes are missing.")
+                ex_date = pd.Timestamp(recipient["ex_date"])
+                previous = calendar.previous_session(ex_date)
+                dates = child.index[(child.index >= start) & (child.index <= end)].union(
+                    child.index[(child.index >= previous) & (child.index <= ex_date)])
+                recipient_rows.append({"ticker": recipient["ticker"], "ex_date": recipient["ex_date"],
+                    "data": dataset_content_hash({recipient["ticker"]: child.loc[dates]}, (), source=payload.source)})
+            evidence["roles"][role]["economic_dependencies"] = {"policy": economic,
+                "supplier_events": supplier_events, "recipient_rows": recipient_rows}
     return hashlib.sha256(json.dumps(evidence, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -91,7 +143,7 @@ def bind_decision_dependencies(repository, decision: DataQualityDecision, *, con
     if quality.get("quality_model_version") != DATA_QUALITY_MODEL_VERSION or quality.get("raw_hash_model") != RAW_DATA_HASH_MODEL_VERSION:
         raise ValueError("Reusable decisions require a newly assessed current-model snapshot.")
     spec = decision_dependency_spec(decision, config)
-    digest = dependency_hash(spec, repository.verified_snapshot_sources(decision.source_snapshot_id))
+    digest = dependency_hash(spec, economic_dependency_sources(repository, decision.source_snapshot_id))
     return replace(decision, dependency_spec=spec, dependency_hash=digest)
 
 
@@ -106,7 +158,7 @@ def inherit_quality_decisions(repository, source_snapshot_id: int, *, config: Co
     report = DataQualityReport.from_dict(quality)
     if report.quality_model_version != DATA_QUALITY_MODEL_VERSION or report.raw_hash_model != RAW_DATA_HASH_MODEL_VERSION:
         raise ValueError("Legacy QA cannot be upgraded by inheriting adjudications.")
-    payloads = repository.verified_snapshot_sources(source_snapshot_id)
+    payloads = economic_dependency_sources(repository, source_snapshot_id)
     existing = {item.issue_fingerprint for item in repository.quality_decisions(source_snapshot_id)}
     outcomes = []
     inherited_decisions = []

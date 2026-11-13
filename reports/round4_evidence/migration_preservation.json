@@ -1,0 +1,164 @@
+{
+  "from": [
+    "9e5c7b3d1a20"
+  ],
+  "to": [
+    "b18e7c9f3a42"
+  ],
+  "integrity": "ok",
+  "foreign_keys": "ok",
+  "tables": {
+    "admission_runs": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "brokerage_mirror_positions": {
+      "preserved_rows": 32,
+      "old_columns_sha256": "33e1c93fa9e86c5dbb58aa1b11b3e73b35d5590f829ab0992a45ad09f611ef23"
+    },
+    "brokerage_mirror_snapshots": {
+      "preserved_rows": 1,
+      "old_columns_sha256": "6e24b549f50047ac6ea930ea7c760ee4c93ef06a8eb82da994566eeb3deb696b"
+    },
+    "corporate_actions": {
+      "preserved_rows": 5533,
+      "old_columns_sha256": "3f3dcf4d4810ea11f16f6f452d8e6b99b18d659afd0811525b94d38e5cbcda53"
+    },
+    "data_ingestion_attempts": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "data_quality_decisions": {
+      "preserved_rows": 2,
+      "old_columns_sha256": "e1a56cda709617b423f8879d38076d27bc1634a479e0113cb6f94f4742db1435"
+    },
+    "data_revisions": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "dataset_snapshot_actions": {
+      "preserved_rows": 33198,
+      "old_columns_sha256": "214f077c0a95756006b737bc09cde6286efb2867aa95335d14ec75a3fc799a46"
+    },
+    "dataset_snapshot_bars": {
+      "preserved_rows": 1603854,
+      "old_columns_sha256": "2651b15ec1a5cdd7d4e5fd27de5004a98824ca9b4d882bcc53b2709973040ec3"
+    },
+    "dataset_snapshots": {
+      "preserved_rows": 6,
+      "old_columns_sha256": "a0e5fbadd3a5405689e45b903fbd13ce735f3dc3de3a331acbdc529d8af546d7"
+    },
+    "execution_batch_events": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "execution_fills": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "experiment_runs": {
+      "preserved_rows": 11,
+      "old_columns_sha256": "b17b33328343fcf258f676701a1ab759163a1e3fdada4415730e6edaf339796a"
+    },
+    "market_data": {
+      "preserved_rows": 19270,
+      "old_columns_sha256": "3d1242858d75b10f590ed1462c6576561194e1e99876415e1b4b82e083604d65"
+    },
+    "order_intents": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "orders": {
+      "preserved_rows": 16166,
+      "old_columns_sha256": "7dd988d9a6b5ec37aa6fd69adb44a7e664b62437bb071b3a20de2fdacb4efccc"
+    },
+    "paper_account_actions": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "paper_account_closes": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "paper_accounts": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "paper_cash_movements": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "paper_cycles": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "parameter_trials": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "payment_evidence": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "portfolio_daily": {
+      "preserved_rows": 20837,
+      "old_columns_sha256": "cfa5b4a1af0816823bf341850aa694bf67940eb91028b81f715403622d59f525"
+    },
+    "portfolio_weights": {
+      "preserved_rows": 35936,
+      "old_columns_sha256": "786c44bb0a9cc67385294805d766bfa617f55466bfab9ead29a1a38d4fb1d1c9"
+    },
+    "raw_market_data": {
+      "preserved_rows": 267309,
+      "old_columns_sha256": "55cae71607023869e8bc2e2a97fa6504fb7ac89f61a7aa68274684fa073c10d8"
+    },
+    "reconciliations": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "research_policies": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "risk_incidents": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "risk_liquidation_batches": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "security_master": {
+      "preserved_rows": 52,
+      "old_columns_sha256": "df08a35c1fbe75f5d656c66b8a691738cf6bb87b8a283b80a43db4ab70f11ef7"
+    },
+    "signal_decisions": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "signals": {
+      "preserved_rows": 46,
+      "old_columns_sha256": "13da81199c9d34c7cc74a455bd4eb9fffc56516fa61369fe12ff26ee1adbc8eb"
+    },
+    "simulation_universe_drafts": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "strategy_versions": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "universe_comparisons": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "universe_versions": {
+      "preserved_rows": 1,
+      "old_columns_sha256": "5a26d401f46e544c763a509993fafa50b745f781d9aef24a3edfe9ad40c26d26"
+    },
+    "validation_runs": {
+      "preserved_rows": 0,
+      "old_columns_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

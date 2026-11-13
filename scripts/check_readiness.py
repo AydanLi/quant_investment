@@ -27,7 +27,9 @@ def snapshot_decision_statistics(repository, snapshot_id: int, quality: DataQual
     from storage.schema import dataset_snapshots
     from sqlalchemy import select
     source_id = quality.source_snapshot_id or snapshot_id
-    sources = repository.verified_snapshot_sources(source_id)
+    from data.economic_view import load_economic_view
+    view = load_economic_view(repository, source_id)
+    sources = {"primary": view.primary, "secondary": view.secondary}
     contract = repository.snapshot_contract(source_id)
     if contract is None:
         raise ValueError("LEGACY_UNBOUND_REASSESSMENT_REQUIRED")

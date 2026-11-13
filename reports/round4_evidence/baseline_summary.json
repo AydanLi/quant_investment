@@ -1,0 +1,613 @@
+{
+  "snapshot_id": 6,
+  "raw_data_hash": "f8bce9533c0df4223e4b02a07f3b369bcc26e8c5d190b5428966ff88ba3ab69a",
+  "raw_hash_model": "canonical_daily_v2",
+  "quality_model_version": "raw_ohlcv_actions_v4",
+  "freshness": {
+    "evaluated_at": "2026-09-30T19:49:57.013245+00:00",
+    "expected_session": "2026-09-29",
+    "latest_session": "2026-07-17",
+    "current": false
+  },
+  "payment_coverage": {
+    "primary": {
+      "dividend_records": 2761,
+      "with_payment_evidence": 0,
+      "without_payment_evidence": 2761
+    },
+    "secondary": {
+      "dividend_records": 2757,
+      "with_payment_evidence": 0,
+      "without_payment_evidence": 2757
+    }
+  },
+  "summary": {
+    "issue_count": 7491,
+    "unresolved_count": 7491,
+    "by_code": {
+      "CROSS_SOURCE_OPEN_MISMATCH": 4142,
+      "CROSS_SOURCE_CLOSE_MISMATCH": 3226,
+      "UNCONFIRMED_EXTREME_RETURN": 26,
+      "CROSS_SOURCE_SESSION_MISSING": 1,
+      "CORPORATE_ACTION_VALUE_MISMATCH": 85,
+      "CORPORATE_ACTION_MISMATCH": 11
+    },
+    "by_ticker": {
+      "DBC": 120,
+      "EEM": 153,
+      "EFA": 47,
+      "GLD": 98,
+      "HYG": 57,
+      "IEF": 15,
+      "IWM": 61,
+      "LQD": 83,
+      "MDY": 81,
+      "QQQ": 40,
+      "SHY": 8,
+      "SPY": 4,
+      "TIP": 18,
+      "TLT": 23,
+      "VNQ": 102,
+      "XLB": 180,
+      "XLE": 202,
+      "XLF": 5449,
+      "XLI": 121,
+      "XLK": 109,
+      "XLP": 127,
+      "XLU": 127,
+      "XLV": 126,
+      "XLY": 117,
+      "^VIX": 1,
+      "BIL": 22
+    },
+    "groups": [
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "HYG",
+        "count": 1,
+        "start_date": "2012-11-01",
+        "end_date": "2012-11-01"
+      },
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "LQD",
+        "count": 1,
+        "start_date": "2012-11-01",
+        "end_date": "2012-11-01"
+      },
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "MDY",
+        "count": 1,
+        "start_date": "2021-06-18",
+        "end_date": "2021-06-18"
+      },
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "QQQ",
+        "count": 3,
+        "start_date": "2010-06-25",
+        "end_date": "2020-09-21"
+      },
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "SHY",
+        "count": 1,
+        "start_date": "2012-11-01",
+        "end_date": "2012-11-01"
+      },
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "TIP",
+        "count": 1,
+        "start_date": "2008-04-03",
+        "end_date": "2008-04-03"
+      },
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "TLT",
+        "count": 1,
+        "start_date": "2012-11-01",
+        "end_date": "2012-11-01"
+      },
+      {
+        "code": "CORPORATE_ACTION_MISMATCH",
+        "ticker": "XLF",
+        "count": 2,
+        "start_date": "2016-09-19",
+        "end_date": "2016-09-19"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "BIL",
+        "count": 22,
+        "start_date": "2007-08-01",
+        "end_date": "2022-09-01"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "HYG",
+        "count": 1,
+        "start_date": "2023-12-14",
+        "end_date": "2023-12-14"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "MDY",
+        "count": 1,
+        "start_date": "2021-12-17",
+        "end_date": "2021-12-17"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "QQQ",
+        "count": 2,
+        "start_date": "2009-12-18",
+        "end_date": "2023-09-18"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "SHY",
+        "count": 1,
+        "start_date": "2009-12-01",
+        "end_date": "2009-12-01"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "TIP",
+        "count": 2,
+        "start_date": "2012-07-02",
+        "end_date": "2014-08-01"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLB",
+        "count": 1,
+        "start_date": "2006-09-15",
+        "end_date": "2006-09-15"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLE",
+        "count": 1,
+        "start_date": "2006-09-15",
+        "end_date": "2006-09-15"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLF",
+        "count": 43,
+        "start_date": "2006-03-17",
+        "end_date": "2016-09-16"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLI",
+        "count": 3,
+        "start_date": "2006-09-15",
+        "end_date": "2014-03-21"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLK",
+        "count": 1,
+        "start_date": "2006-09-15",
+        "end_date": "2006-09-15"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLP",
+        "count": 3,
+        "start_date": "2006-09-15",
+        "end_date": "2014-09-19"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLU",
+        "count": 1,
+        "start_date": "2006-09-15",
+        "end_date": "2006-09-15"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLV",
+        "count": 2,
+        "start_date": "2006-09-15",
+        "end_date": "2021-03-22"
+      },
+      {
+        "code": "CORPORATE_ACTION_VALUE_MISMATCH",
+        "ticker": "XLY",
+        "count": 1,
+        "start_date": "2006-09-15",
+        "end_date": "2006-09-15"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "DBC",
+        "count": 51,
+        "start_date": "2006-06-09",
+        "end_date": "2014-08-25"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "EEM",
+        "count": 8,
+        "start_date": "2006-01-18",
+        "end_date": "2009-03-24"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "EFA",
+        "count": 7,
+        "start_date": "2006-01-18",
+        "end_date": "2014-08-19"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "GLD",
+        "count": 4,
+        "start_date": "2006-01-18",
+        "end_date": "2011-10-27"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "HYG",
+        "count": 3,
+        "start_date": "2007-06-20",
+        "end_date": "2008-10-14"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "IEF",
+        "count": 2,
+        "start_date": "2006-10-31",
+        "end_date": "2007-01-31"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "IWM",
+        "count": 17,
+        "start_date": "2006-01-18",
+        "end_date": "2014-07-01"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "LQD",
+        "count": 10,
+        "start_date": "2006-01-18",
+        "end_date": "2014-10-31"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "MDY",
+        "count": 38,
+        "start_date": "2006-01-18",
+        "end_date": "2014-07-29"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "QQQ",
+        "count": 3,
+        "start_date": "2006-06-09",
+        "end_date": "2009-07-16"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "TIP",
+        "count": 4,
+        "start_date": "2007-02-28",
+        "end_date": "2014-08-26"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "TLT",
+        "count": 9,
+        "start_date": "2006-01-31",
+        "end_date": "2007-06-20"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "VNQ",
+        "count": 20,
+        "start_date": "2006-03-17",
+        "end_date": "2014-08-26"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLB",
+        "count": 51,
+        "start_date": "2006-06-09",
+        "end_date": "2014-07-17"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLE",
+        "count": 56,
+        "start_date": "2006-03-16",
+        "end_date": "2014-08-15"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLF",
+        "count": 2696,
+        "start_date": "2006-01-03",
+        "end_date": "2016-09-16"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLI",
+        "count": 40,
+        "start_date": "2006-06-09",
+        "end_date": "2014-07-17"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLK",
+        "count": 36,
+        "start_date": "2006-01-18",
+        "end_date": "2015-08-24"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLP",
+        "count": 43,
+        "start_date": "2006-06-09",
+        "end_date": "2016-04-20"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLU",
+        "count": 45,
+        "start_date": "2006-03-16",
+        "end_date": "2016-06-24"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLV",
+        "count": 53,
+        "start_date": "2006-06-09",
+        "end_date": "2014-08-08"
+      },
+      {
+        "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+        "ticker": "XLY",
+        "count": 30,
+        "start_date": "2006-06-09",
+        "end_date": "2014-08-15"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "DBC",
+        "count": 69,
+        "start_date": "2006-03-13",
+        "end_date": "2016-10-10"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "EEM",
+        "count": 145,
+        "start_date": "2006-01-30",
+        "end_date": "2017-12-07"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "EFA",
+        "count": 40,
+        "start_date": "2006-02-06",
+        "end_date": "2017-12-07"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "GLD",
+        "count": 94,
+        "start_date": "2006-04-19",
+        "end_date": "2017-12-05"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "HYG",
+        "count": 52,
+        "start_date": "2007-08-06",
+        "end_date": "2017-05-05"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "IEF",
+        "count": 13,
+        "start_date": "2006-05-04",
+        "end_date": "2017-02-09"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "IWM",
+        "count": 44,
+        "start_date": "2006-03-14",
+        "end_date": "2017-12-07"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "LQD",
+        "count": 72,
+        "start_date": "2006-07-03",
+        "end_date": "2017-10-30"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "MDY",
+        "count": 38,
+        "start_date": "2006-02-06",
+        "end_date": "2017-12-06"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "QQQ",
+        "count": 32,
+        "start_date": "2006-02-06",
+        "end_date": "2016-04-14"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "SHY",
+        "count": 6,
+        "start_date": "2007-11-26",
+        "end_date": "2008-12-16"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "SPY",
+        "count": 4,
+        "start_date": "2015-03-06",
+        "end_date": "2015-07-27"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "TIP",
+        "count": 11,
+        "start_date": "2006-04-25",
+        "end_date": "2017-10-30"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "TLT",
+        "count": 13,
+        "start_date": "2006-05-23",
+        "end_date": "2015-10-27"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "VNQ",
+        "count": 82,
+        "start_date": "2006-03-13",
+        "end_date": "2017-12-07"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLB",
+        "count": 128,
+        "start_date": "2006-02-03",
+        "end_date": "2017-10-30"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLE",
+        "count": 138,
+        "start_date": "2006-01-27",
+        "end_date": "2017-12-04"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLF",
+        "count": 2701,
+        "start_date": "2006-01-03",
+        "end_date": "2017-12-07"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLI",
+        "count": 77,
+        "start_date": "2006-03-13",
+        "end_date": "2017-02-09"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLK",
+        "count": 70,
+        "start_date": "2006-03-13",
+        "end_date": "2017-12-07"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLP",
+        "count": 81,
+        "start_date": "2006-02-28",
+        "end_date": "2017-12-04"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLU",
+        "count": 79,
+        "start_date": "2006-02-01",
+        "end_date": "2017-10-30"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLV",
+        "count": 69,
+        "start_date": "2006-01-31",
+        "end_date": "2016-11-09"
+      },
+      {
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "ticker": "XLY",
+        "count": 84,
+        "start_date": "2006-04-03",
+        "end_date": "2017-12-07"
+      },
+      {
+        "code": "CROSS_SOURCE_SESSION_MISSING",
+        "ticker": "^VIX",
+        "count": 1,
+        "start_date": "2026-07-17",
+        "end_date": "2026-07-17"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "MDY",
+        "count": 3,
+        "start_date": "2008-10-13",
+        "end_date": "2008-10-28"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "XLE",
+        "count": 7,
+        "start_date": "2008-09-29",
+        "end_date": "2008-10-28"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "XLF",
+        "count": 7,
+        "start_date": "2008-09-19",
+        "end_date": "2016-09-19"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "XLI",
+        "count": 1,
+        "start_date": "2008-10-28",
+        "end_date": "2008-10-28"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "XLK",
+        "count": 2,
+        "start_date": "2008-10-13",
+        "end_date": "2008-10-28"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "XLU",
+        "count": 2,
+        "start_date": "2008-10-13",
+        "end_date": "2008-10-28"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "XLV",
+        "count": 2,
+        "start_date": "2008-10-13",
+        "end_date": "2008-10-28"
+      },
+      {
+        "code": "UNCONFIRMED_EXTREME_RETURN",
+        "ticker": "XLY",
+        "count": 2,
+        "start_date": "2008-10-15",
+        "end_date": "2008-10-28"
+      }
+    ]
+  },
+  "source_export_sha256": "f8f86db5f2179ce6f8e3697af1ec426f659122eb532948a83481522bd90ff41e"
+}

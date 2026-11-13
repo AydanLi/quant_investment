@@ -11,6 +11,7 @@ from math import isclose
 import pandas as pd
 from sqlalchemy import create_engine, select
 
+from data.economic_view import load_economic_view
 from research.account_replay import replay_recorded_fills
 from research.runtime import canonical_hash
 from execution.validation import finite_number
@@ -27,6 +28,7 @@ def _verify_original_journal(account, inception, fills, action_events, movements
     receivables and commissions. Revised shadow cash is deliberately not used.
     """
     quantities = {}
+    action_state = {}
     cash, commission, receivable = float(inception["nav"]), 0., 0.
     for fill in fills:
         if fill["side"] not in {"BUY", "SELL"}:
@@ -37,6 +39,7 @@ def _verify_original_journal(account, inception, fills, action_events, movements
         commission += float(fill["commission"])
     for event in action_events:
         delta = dict(event["payload_json"])
+        action_state = dict(delta.get("state_after") or {})
         cash += float(delta.get("settled_cash_change", 0.))
         receivable += float(delta.get("receivable_change", 0.))
         for ticker, change in dict(delta.get("quantities_delta") or {}).items():
@@ -45,6 +48,11 @@ def _verify_original_journal(account, inception, fills, action_events, movements
     actual_quantities = {ticker: float(position["quantity"]) for ticker, position in positions.items() if ticker != "_meta"}
     actual_cash = float(account["settled_cash"]) + sum(float(m["amount"]) for m in movements if m["status"] == "PENDING")
     state = dict(account["accounting_state_json"] or {})
+    # Security entitlements change only through company-action journal events.
+    # Missing legacy security fields attest to no such facts, not an exemption.
+    for field in ("security_receivables", "security_deliveries", "security_cash_substitutions"):
+        if list(action_state.get(field) or ()) != list(state.get(field) or ()):
+            raise ValueError(f"Incomplete original journal: {field} checkpoint does not reconcile to recorded actions.")
     actual_receivable = sum(float(item["amount"]) for item in state.get("receivables", ()))
     actual_commission = float(dict(positions.get("_meta") or {}).get("total_commission", 0.))
     comparisons = [(cash, actual_cash), (commission, actual_commission), (receivable, actual_receivable)]
@@ -55,7 +63,11 @@ def _verify_original_journal(account, inception, fills, action_events, movements
 
 def build_shadow_report(engine, *, account_ref: str, snapshot_id: int, end_session: str) -> dict:
     repository = TrustedMarketDataRepository(engine=engine)
-    source = repository.verified_snapshot_sources(snapshot_id, require_actionable=True)["primary"]
+    view = load_economic_view(repository, snapshot_id, use="HISTORICAL_RESEARCH",
+                              require_actionable=True, account_ref=account_ref)
+    if view.issues:
+        raise ValueError("Shadow replay requires resolved economic evidence.")
+    source = view.primary
     with engine.connect() as conn:
         if engine.dialect.name == "sqlite":
             conn.exec_driver_sql("BEGIN")  # One consistent read view of the mutable journal.
@@ -86,7 +98,8 @@ def build_shadow_report(engine, *, account_ref: str, snapshot_id: int, end_sessi
             if filled > approved + 1e-8 or not isclose(actual_quantities.get(order["id"], 0.), filled, abs_tol=1e-8, rel_tol=1e-10):
                 raise ValueError("Incomplete fill journal: actual fills do not match the order cumulative quantity.")
         action_events = conn.execute(select(paper_account_actions).where(
-            paper_account_actions.c.account_id == account["id"])).mappings().all()
+            paper_account_actions.c.account_id == account["id"])
+            .order_by(paper_account_actions.c.id)).mappings().all()
         movements = conn.execute(select(paper_cash_movements).where(
             paper_cash_movements.c.account_id == account["id"])).mappings().all()
         _verify_original_journal(account, inception, rows, action_events, movements)
@@ -105,10 +118,13 @@ def build_shadow_report(engine, *, account_ref: str, snapshot_id: int, end_sessi
     prices = pd.DataFrame({ticker: frame["Close"] for ticker, frame in source.bars.items()})
     report = replay_recorded_fills(initial_cash=inception["nav"], start_session=inception["session"],
                                   end_session=end_session, raw_close_prices=prices,
-                                  actions=source.actions, fills=fills)
+                                  actions=source.actions, fills=fills, account_ref=account_ref,
+                                  security_cash_substitutions=view.cash_substitutions)
     report.update(source_account_ref=account_ref, source_account_version=account["version"],
                   dataset_snapshot_id=snapshot_id, dataset_content_hash=quality["content_hash"],
                   raw_data_hash=quality["raw_data_hash"], source_metadata=dict(source.metadata),
+                  economic_view_version=view.binding["version"], economic_evidence_hash=view.evidence_hash,
+                  economic_evidence_mode=view.binding["evidence_mode"],
                   original_account_unchanged=True, original_journal_reconciled=True)
     report["report_hash"] = canonical_hash(report)
     return report

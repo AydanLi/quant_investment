@@ -20,7 +20,13 @@ class FeatureEngineer:
     def make_price_frame(self) -> pd.DataFrame:
         prices = {}
         for ticker, df in self.data.items():
-            if "Adjusted Close" in df:
+            if (df.attrs.get("security_metadata", {}).get("data_role") == "CORPORATE_ACTION_SUPPORT"
+                    and ticker not in self.config.universe
+                    and ticker not in {self.config.benchmark, self.config.fear_gauge}):
+                continue
+            if "Signal Total Return Close" in df:
+                prices[ticker] = df["Signal Total Return Close"]
+            elif "Adjusted Close" in df:
                 prices[ticker] = df["Adjusted Close"]
             elif ticker == self.config.fear_gauge and "Close" in df:
                 prices[ticker] = df["Close"]

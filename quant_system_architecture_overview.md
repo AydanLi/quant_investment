@@ -2,11 +2,12 @@
 
 语言：中文 | [English](quant_system_architecture_overview_en.md)
 
-更新日期：2026-09-29
+更新日期：2026-09-30
 
 第二轮接口、迁移与全部问题对应见[修复记录](docs/remediation_round2.md)。
 
 第三轮安全执行、数据证据和维护边界见[修复记录](docs/remediation_round3.md)。
+第四轮证券分配、经济视图及证据验证进度见[本轮记录](docs/remediation_round4.md)。
 
 ## 1. 架构目标
 
@@ -37,6 +38,8 @@ flowchart TD
     subgraph DATA["可信数据层"]
         RAW["原始K线、公司行动、元数据、修订"]
         SRC["Source DatasetSnapshot"]
+        EVID["EconomicEvidence\n人工核验 + 不可变修订"]
+        VIEW["EconomicDataView\n原始身份 + 证据 + 支持行情 + 知识截止"]
         Q{"双源质量门"}
         BLOCK["BLOCKED"]
         DEC["DataQualityDecision\n问题指纹 + 原始哈希 + 证据"]
@@ -63,7 +66,7 @@ flowchart TD
         PC["PaperCycle"]
         OI["OrderIntent"]
         EF["ExecutionFill"]
-        PA["PaperAccount + CashMovement"]
+        PA["PaperAccount + 现金/证券应收"]
         RC["Reconciliation + RiskIncident"]
         PO["Pushover"]
     end
@@ -78,7 +81,8 @@ flowchart TD
     Y --> RAW
     V --> RAW
     C --> Q
-    RAW --> SRC --> Q
+    RAW --> SRC --> VIEW --> Q
+    EVID --> VIEW
     Q -- "无阻断" --> ACT
     Q -- "有阻断" --> BLOCK
     BLOCK --> DEC --> DER --> Q
@@ -104,7 +108,7 @@ flowchart TD
 | 层 | 主要模块 | 职责 |
 |---|---|---|
 | 配置 | `config/settings.py`, `config/universe.py` | 策略、风险、执行模式、初始 ETF 池和资格规则 |
-| 数据 | `data/providers.py`, `data/trusted_loader.py`, `data/quality.py` | 抓取、复权、双源检查、快照和窄范围裁决 |
+| 数据 | `data/providers.py`, `data/trusted_loader.py`, `data/economic_view.py`, `data/quality.py` | 抓取、经济视图、复权、双源检查、快照和窄范围裁决 |
 | 策略 | `strategy/momentum_rotation.py`, `strategy/regime.py` | 动量排名、正动量门槛和市场区制 |
 | 风险 | `risk/engine.py`, `risk/covariance.py`, `risk/controls.py` | 波动率缩放、权重约束、停机和敞口检查 |
 | 回测 | `backtest/engine.py`, `backtest/ledger.py` | T+1 事件顺序、数量/现金账本、结算和成本 |
@@ -153,6 +157,43 @@ Tiingo Token 只从进程内存/环境读取，并通过请求头发送。供应
 全实验一次提交；缺 RF/基准覆盖、未准入或身份失效的结果保留历史但排除有效比较。
 详细接口、迁移及验收对应见[修复记录](docs/remediation_status.md)。
 
+#### 4.2.1 证券分配与版本化经济输入
+
+原始验签继续只处理供应商原始证据；`load_economic_view` 提供研究、信号、回测、paper、
+恢复和镜像共同使用的经济输入。`EconomicDataView` 绑定原始来源、不可变证据修订、
+规范化行动、支持行情和知识截止，未知视图版本或缺必要支持行情时阻断。
+
+`economic_evidence` 分开保存 `SECURITY_DISTRIBUTION`、`PRICE_BASIS` 和绑定账户权益的
+`SECURITY_CASH_SUBSTITUTION`。分配事件身份不含
+可变金额；供应商口径记录各有独立修订身份，`terms.event_id` 引用共同分配事件。
+实际 `recorded_at` 由系统时钟生成并由 `record_hash` 绑定；旧未绑定记录不补签。
+`DRAFT` 可提示采集支持证券，但不能规范化行动或解除 QA 阻断。事后核验资料形成
+`RESTATED_RESEARCH`，不能进入更早的前瞻知识集合。供应商转换必须绑定具体原始记录和
+文件证据，不能用价格比值拟合。QA 分别保存原始、已解释和剩余阻断数。
+
+XLF 除权日信号只使用当日已知的 XLF 收盘和 XLRE 权益价值，不回填未来开盘或交付价。
+XLRE 支持行情只覆盖权益、持仓及必要 ADV 窗口，不加入选股排名，不决定全局研究起点。
+股息付款证据也绑定到经济视图，防止同一供应商别名既形成证券权益又产生虚构现金。
+
+#### 4.2.2 证券应收、交付和成本基础
+
+共用账本保存 `SecurityReceivable`、`SecurityDelivery`、可卖数量及成本基础状态：
+
+```text
+净值 = 持仓市值 + 已结算现金 + 交易结算净额 + 股息应收 + 证券应收市值
+```
+
+除权日前持仓决定权益；除权日卖出仍保留权益，新买入不取得该权益。证券应收按可信
+接收证券价格估值和计量风险，不计购买力或可卖数量。同价交付不改变净值；日期级交付在
+交付日收盘处理，下一 NYSE 会话可卖，非交易日映射至其后首个 NYSE 收盘。原有可卖份额
+不受新增交付限制。未确认碎股保留应收；现金替代必须有明确金额、日期和账户权益证据。
+待交付期间接收证券发生其他公司行动时，首版明确阻断依赖事件。
+
+`CORPORATE_ACTION_ALLOCATION_PENDING` 与普通缺失成本分开处理。受影响仓位加买不能
+覆盖未知基础；全部卖出后重新买入可建立已知成本。已发生的现金、数量和费用保留，
+未知基础卖单的 P/L 保持空值；完整胜率、盈亏比同时标示覆盖不足，不能删掉未知交易后
+展示完整统计。公司行动、交付、估值、风险和清算草稿共用账户版本检查与事务。
+
 ### 4.3 质量门
 
 可执行快照必须满足：
@@ -177,6 +218,9 @@ Tiingo Token 只从进程内存/环境读取，并通过请求头发送。供应
 裁决不修改来源快照。系统创建新的派生快照，并把 `decision_set_hash` 写入内容身份。
 供应商值或原始哈希变化后，旧裁决自动失效。整个 ticker、全部历史或降低全局 20 bp
 门槛的豁免不受支持。
+
+裁决及继承 CLI 从快照输入契约恢复真实配置，不使用默认 `Config` 替代历史阈值。
+新证据和裁决产生新的经济/派生身份，旧原始哈希、批准和实验不会自动改写或续签。
 
 ## 5. ETF 宇宙、策略与回测
 
@@ -336,6 +380,10 @@ stateDiagram-v2
 本地成交价是 T+1 原始 Open 加预注册成本，不是交易所撮合。09:35 到达报价、限价单、
 五分钟撤单、真实部分成交和碎股路由必须留给未来 broker paper 验证。
 
+支持证券到账后在下一次人工批准月度调仓中目标置零，风险停机可提前减仓。未到账时
+只减可信可卖持仓，已批准数量保持不变；之后到账的剩余持仓形成新批次并重新审批。
+“当前卖单完成”和“账户已全部转现金”分别记录；仍有证券应收时不得提前恢复回撤停机。
+
 ### 7.3 对账、事故与告警
 
 对账覆盖：持仓数量、settled/unsettled/available cash、NAV 恒等式、成交、佣金、
@@ -350,6 +398,8 @@ stateDiagram-v2
 | 领域 | 关键实体 | 身份/约束 |
 |---|---|---|
 | 数据 | `DatasetSnapshot`, `DataQualityDecision` | 内容、原始数据和裁决集合哈希 |
+| 经济证据 | `economic_evidence` | 事件/供应商独立修订链、来源文件、人工状态、实际记录时间摘要 |
+| 经济视图 | `DatasetSnapshot.economic_evidence_json` | 原始身份、证据修订、支持行情、知识截止和视图哈希 |
 | 付款证据 | `payment_evidence` | 权益摘要、来源文件摘要、真实记录时间、修订/撤销链 |
 | 研究政策 | `research_policies` | 不可变经济规则、独立审批、研究家族及跨协议尝试 |
 | 账户退出 | `risk_liquidation_batches`, `execution_batch_events` | 账户/风险事件绑定、批次原子操作、剩余真实持仓 |
@@ -360,7 +410,9 @@ stateDiagram-v2
 | 账户 | `PaperAccount`, `PaperCashMovement` | 乐观版本、T+1 结算键 |
 | 控制 | `Reconciliation`, `RiskIncident` | 关联账户、周期、订单与恢复授权 |
 
-Alembic 当前 head 为 `9e5c7b3d1a20`。旧 `market_data` 和实验表保留用于审计，
+本轮增量迁移链为 `9e5c7b3d1a20 → af6d8c4e2b31 → b18e7c9f3a42`；数据库实际升级记录
+见[本轮记录](docs/remediation_round4.md)，不能以代码 head 代替 `alembic current`。
+旧 `market_data` 和实验表保留用于审计，
 但没有可信快照引用的旧实验被标记为 `invalid_data_v1`。SQLite 是当前唯一完成全套
 迁移和恢复验证的数据库后端。
 
@@ -372,6 +424,9 @@ Alembic 当前 head 为 `9e5c7b3d1a20`。旧 `market_data` 和实验表保留用
 | `streamlit_dashboard_db_v1_1_save_experiment.py` | 正式 Dashboard 实现 |
 | `scripts.build_trusted_snapshot` | 构建双源快照 |
 | `scripts.record_data_quality_decision` | 保存窄范围裁决 |
+| `scripts.export_snapshot_issues` | 只读导出问题、原始证据上下文和分类汇总 |
+| `scripts.import_economic_evidence` | 校验文件摘要，默认导入不可变待审证据 |
+| `scripts.requalify_snapshot` | 按知识截止绑定经济/付款证据并建立新评估 |
 | `scripts.run_core_admission` | 唯一核心准入入口 |
 | `scripts.paper_cycle` | 幂等本地模拟 CLI |
 | `Open Robinhood Mirror.cmd` | 独立只读持仓镜像 |
@@ -400,9 +455,9 @@ Alembic 当前 head 为 `9e5c7b3d1a20`。旧 `market_data` 和实验表保留用
 证券分类；批准新投资池时保存独立分类证据。正式协议从获批版本解析成员、规则和生效日，
 注册及冻结再次核对，避免“新版本号、旧成员”。新迁移为 `8d4b6a2c9e10`；新证据产生后只作前向修复。
 
-## 11. 当前运行状态
+## 11. 修复基线与运行边界
 
-2026-09-29 ET 核验本地 `quant_research.db`（不代表其他部署）：
+本轮开始前，2026-09-29 ET 核验本地 `quant_research.db`（不代表当前新增记录或其他部署）：
 
 - 工作库和代码迁移 head 均为 `9e5c7b3d1a20`，升级后全部旧表的旧列内容/记录数保持一致。
 - 旧快照 1–5 保留，均 BLOCKED；1–3 原始哈希验证失败，不能重新签发可信结果。
@@ -412,7 +467,8 @@ Alembic 当前 head 为 `9e5c7b3d1a20`。旧 `market_data` 和实验表保留用
 - UV-001 为 draft，历史投资池完整性仍 false；研究政策、付款证据、冻结策略、准入运行、模拟账户和本地成交均为空。
 - 11 个失效旧实验及 16,166 条旧 orders 保留，不能冒充 v3 order_intents/真实执行。
 
-就绪检查仍为 `ready_for_live=false`。本轮回归、迁移、独立审查和完整验证见[第三轮记录](docs/remediation_round3.md)。
+基线就绪检查为 `ready_for_live=false`。当前重采、迁移、回归及尚未满足的验收条件见
+[第四轮记录](docs/remediation_round4.md)；不得把待审证据或本地回放升级为实盘准入。
 
 ### 第三轮输入与执行边界
 

@@ -1,0 +1,37 @@
+S pinoff S e ptembe r 16, 20 16
+E x change/ Mem o ID: 20 3 9 15
+O NN / OC C ID: 3 9 575
+T H E FINA NC IAL SE L E CT SECT O R S PDR FU ND - DI S TRIBUT ION
+DESCRIPTION:
+S &P Dow Jon es Indices an d M S CI Inc. ha ve annou nced mod ificatio ns to its current F ina ncial Select Secto r Index
+dividing the current financial sector into two sectors: financial services and real estate. State Street Global Advisors
+has announced that The Financial Select Sector SPDR Fund (XLF) will make certain adjustments to its portfolio in
+order to efficiently continue to track the Financial Sector. Effective concurrent with changes to the Financial Sector
+Index, XLF will seek to obtain its real estate exposure in shares of The Real Estate Select Sector SPDR Fund
+(XLRE) and, as a result, will distribute XLRE shares to XLF shareholders.
+The distribution ratio is to be determined. The record date is September 21, 2016; the payable date is September
+22, 2016. The New York Stock Exchange (NYSE) has set September 19, 2016, as the ex-distribution date for this
+distribution.
+DELAYED SETTLEMENT
+The XLF component of the XLF1/1XLF1/2XLF1 deliverables will settle through National Securities Clearing
+Corporation (NSCC). OCC will delay settlement of the XLRE and cash components of the XLF1/1XLF1/2XLF1
+deliverables until the final distribution ratio and cash in lieu amount, if any, are determined. Upon determination of
+the distribution ratio and cash in lieu amount, if any, OCC will require Put exercisers and Call assignees to deliver
+the appropriate XLRE and cash amounts.
+C ontract Adj ustmen ts :
+P ursu ant to t h e By-Laws o f t he O ptions C learing C o rporation ("OCC "), the below opti ons will be adjusted a s
+follows.
+Adjustment Date: September 19, 2016
+O ption S y m bol: X LF b ecomes X LF1
+U nderlyi n g Security: X LF r emains X LF
+C USIP: 8 1369Y860 , 81369Y 605
+C ontract M ultiplier: 1
+S trike D iv is or: 1
+Strike Price: Remains the same
+N ew Mu lt ip lier: 1 00
+S ettleme nt Allocation: T BD, TBD
+New Deliverable: Cash in lieu of fractional XLRE shares, if any
+An amount of The Real Estate Select Sector SPDR Fund (XLRE) Shares equal to
+the distribution ratio x 100
+100 The Financial Select Sector SPDR Fund (XLF) Shares
+9/16/16 10:09 AM Page 1 of 11

@@ -418,21 +418,26 @@ class TiingoMarketDataProvider(MarketDataProvider):
         for ticker in tickers:
             if ticker.startswith("^"):
                 continue
-            for row in self._prices(ticker, start, end):
-                evidence = _safe_evidence({"provider": self.name, "ticker": ticker, "operation": "actions",
+
+            def failure_evidence(row):
+                # The response contains the full history. Capture it only on
+                # failure, rather than copying every historical row N times.
+                return _safe_evidence({"provider": self.name, "ticker": ticker, "operation": "actions",
                             "failure_phase": "PARSE", "payload": capture_evidence_value([row]),
                             "response": self._response_evidence.get((ticker, start, end))}, secret=self.token)
+
+            for row in self._prices(ticker, start, end):
                 if not isinstance(row, Mapping) or any(row.get(field) is None for field in ("date", "divCash", "splitFactor")):
-                    raise ProviderError(f"Tiingo action fields are unavailable for {ticker}.", evidence=evidence)
+                    raise ProviderError(f"Tiingo action fields are unavailable for {ticker}.", evidence=failure_evidence(row))
                 try:
                     session = pd.Timestamp(row["date"]).tz_localize(None).normalize()
                     dividend = float(row["divCash"])
                     split = float(row["splitFactor"])
                 except (ValueError, TypeError, OverflowError) as exc:
-                    raise ProviderError(f"Tiingo action fields are invalid for {ticker}.", evidence=evidence) from exc
+                    raise ProviderError(f"Tiingo action fields are invalid for {ticker}.", evidence=failure_evidence(row)) from exc
                 if (pd.isna(session) or not math.isfinite(dividend) or dividend < 0.
                         or not math.isfinite(split) or split <= 0.):
-                    raise ProviderError(f"Tiingo action fields are invalid for {ticker}.", evidence=evidence)
+                    raise ProviderError(f"Tiingo action fields are invalid for {ticker}.", evidence=failure_evidence(row))
                 if (start is not None and session < pd.Timestamp(start)) or (end is not None and session > pd.Timestamp(end)):
                     continue
                 if dividend != 0.0:

@@ -2,13 +2,15 @@
 
 Language: [中文](PROJECT_OVERVIEW.md) | English
 
-Last updated: 2026-09-29
+Last updated: 2026-09-30
 
 See the [second remediation record](docs/remediation_round2_en.md) for economic and execution fixes,
 and the [ETF Universe Lab delivery record](docs/universe_lab_delivery_en.md) for the latest feature
 and validation results. Tests do not grant strategy admission.
 
 See the [third remediation record](docs/remediation_round3_en.md) for safe execution, input evidence and maintenance boundaries.
+The fourth round addresses XLF distributions, snapshot evidence and safe exits; see the
+[current record](docs/remediation_round4_en.md) for progress and external gates.
 
 ## Project Positioning
 
@@ -30,6 +32,8 @@ trading bot and has not been admitted for live trading.
 
 - Research universe: 24 risky ETFs plus the cash ETF `BIL`; internal cash is
   represented by `CASH_USD`.
+- `XLRE` received through the XLF distribution is a support security. It does not
+  automatically join the candidate universe or move the historical research start.
 - Asset coverage: US large-, mid-, and small-cap equities; international
   equities; government and credit bonds; gold, commodities, REITs, and sector
   ETFs.
@@ -60,6 +64,12 @@ The system stores raw provider OHLCV, dividends, splits, security metadata, and
 revision history, then reconstructs total-return prices locally with a fixed
 algorithm. Tiingo/Yahoo ETF differences and CBOE/FRED VIX differences pass
 through a unified quality gate.
+
+Security distributions and provider price conventions require separate evidence.
+Raw sources retain their old hashes; formal economic inputs use a view bound to evidence
+revisions, support prices and a knowledge cutoff. Public-document drafts cannot become
+adjudications automatically, and price ratios cannot justify conversion rules. Later evidence
+produces `RESTATED_RESEARCH`, without acquiring earlier prospective status.
 
 A data-quality decision may address only one exact issue fingerprint and must
 bind the raw snapshot and hash. Source snapshots are never modified; a new
@@ -97,18 +107,25 @@ authorization, then a signal for next-session execution. Daily-loss/drift halts
 cancel all buys while permitting trusted reduction sells. Daily-loss recovery is
 no earlier than the next session and remains manual.
 
+Security receivables enter NAV and risk exposure, but cannot be spent or sold. Delivery
+transfers only evidenced quantities to holdings. Halts first reduce trusted sellable positions;
+later deliveries require newly approved exit orders. A completed sell batch does not mean the
+account is entirely cash. Pending corporate-action cost allocation allows trusted cash, quantities
+and valuation to continue, while affected P/L and complete win-rate/profit-factor statistics
+remain insufficient.
+
 ## Current Maturity
 
 | Stage | Objective | Current state |
 |---|---|---|
-| Trusted data | A reproducible actionable snapshot | **Blocked**: all six snapshots are `BLOCKED` (five historical snapshots and one new assessment) |
+| Trusted data | A reproducible actionable snapshot | **Blocked**: all six baseline snapshots were `BLOCKED`; new collection and pending evidence do not automatically authorize admission |
 | Trustworthy backtest | T+1, cash, cost, and look-ahead tests pass | Implemented; historical validation is recorded in delivery records, while the trusted-data gate remains blocked |
 | Historical admission | Complete the fixed 135-candidate run | Not started |
 | Prospective local replay | Post-freeze out-of-sample records | Clock not started |
 | Broker paper | Real quotes, orders, fills, and implementation shortfall | Not integrated |
 | Small live account | USD 10,000 cash account with per-order manual approval | Not admitted; date cannot be determined |
 
-The remediation separates total-return signals from raw-price accounting and
+Earlier remediation separates total-return signals from raw-price accounting and
 adds dividend receivables, official closing baselines, and frozen runtime identity.
 Continuous outer accounts validate the selection procedure, not an equivalent
 independent holdout return for the final fixed strategy. See the
@@ -116,7 +133,7 @@ independent holdout return for the final fixed strategy. See the
 universe, new samples, and broker evidence remain separate gates;
 `CURRENT_UNIVERSE_BACKCAST` remains in effect.
 
-Verified local `quant_research.db` on 2026-09-29 ET (not other deployments):
+Pre-round baseline: local `quant_research.db` verified on 2026-09-29 ET (not current additions or other deployments):
 
 - Working database and migration head both equal `9e5c7b3d1a20`; every old table retains its old-column content and row count after upgrade.
 - Old snapshots 1–5 remain BLOCKED. Raw-hash verification fails for 1–3, so they cannot be reissued as trusted results.
@@ -126,7 +143,11 @@ Verified local `quant_research.db` on 2026-09-29 ET (not other deployments):
 - UV-001 is draft and historical-universe integrity remains false. Policies, payment evidence, frozen strategies, admission runs, replay accounts and fills remain absent.
 - Eleven invalid old experiments and 16,166 legacy orders remain preserved; they cannot represent v3 order_intents or actual execution.
 
-Readiness remains `ready_for_live=false`. See the [third remediation record](docs/remediation_round3_en.md) for regressions, migrations, independent review and full validation.
+September 30 collection produced snapshot 7: 7,463 raw, 0 explained and 7,465 remaining blocks;
+common coverage ends September 29 and payment coverage is zero. The database is at
+`b18e7c9f3a42`, and read-only readiness remains `ready_for_live=false`. See the [fourth record](docs/remediation_round4_en.md)
+for current migrations, real collection and validation. Adding evidence or passing software tests
+does not automatically change live eligibility.
 
 ## Intended and Unsupported Uses
 
@@ -157,7 +178,7 @@ Requalify data under current rules, resolve blocks, and verify payment evidence
   -> AdmissionRun: ADMITTED or REJECTED
   -> explicitly approve and freeze an ADMITTED StrategyVersion
   -> explicitly start the PROSPECTIVE local replay clock
-  -> at least 12 months / 12 rebalances / 30 broker-paper fills
+  -> at least 365 days / 12 rebalances / 30 broker-paper fills
   -> then evaluate a USD 10,000 manually approved live account
 ```
 

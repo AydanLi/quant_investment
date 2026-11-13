@@ -2,11 +2,12 @@
 
 Language: [中文](quant_system_architecture_overview.md) | English
 
-Last updated: 2026-09-29
+Last updated: 2026-09-30
 
 See the [second remediation record](docs/remediation_round2_en.md) for interfaces, migration and the complete issue mapping.
 
 See the [third remediation record](docs/remediation_round3_en.md) for safe execution, input evidence and maintenance boundaries.
+See the [fourth record](docs/remediation_round4_en.md) for security distributions, economic views and evidence-validation progress.
 
 ## 1. Architecture Goals
 
@@ -44,6 +45,8 @@ flowchart TD
     subgraph DATA["Trusted data layer"]
         RAW["Raw bars, corporate actions, metadata, revisions"]
         SRC["Source DatasetSnapshot"]
+        EVID["EconomicEvidence\nhuman verification + immutable revisions"]
+        VIEW["EconomicDataView\nraw identity + evidence + support prices + knowledge cutoff"]
         Q{"Dual-source quality gate"}
         BLOCK["BLOCKED"]
         DEC["DataQualityDecision\nissue fingerprint + raw hash + evidence"]
@@ -70,7 +73,7 @@ flowchart TD
         PC["PaperCycle"]
         OI["OrderIntent"]
         EF["ExecutionFill"]
-        PA["PaperAccount + CashMovement"]
+        PA["PaperAccount + cash/security receivables"]
         RC["Reconciliation + RiskIncident"]
         PO["Pushover"]
     end
@@ -85,7 +88,8 @@ flowchart TD
     Y --> RAW
     V --> RAW
     C --> Q
-    RAW --> SRC --> Q
+    RAW --> SRC --> VIEW --> Q
+    EVID --> VIEW
     Q -- "No blocking issues" --> ACT
     Q -- "Blocking issues" --> BLOCK
     BLOCK --> DEC --> DER --> Q
@@ -112,7 +116,7 @@ governance chain to call a broker or submit real orders.
 | Layer | Primary modules | Responsibility |
 |---|---|---|
 | Configuration | `config/settings.py`, `config/universe.py` | Strategy, risk, execution mode, initial ETF pool, and eligibility rules |
-| Data | `data/providers.py`, `data/trusted_loader.py`, `data/quality.py` | Acquisition, adjustments, dual-source checks, snapshots, and narrow adjudication |
+| Data | `data/providers.py`, `data/trusted_loader.py`, `data/economic_view.py`, `data/quality.py` | Acquisition, economic views, adjustments, dual-source checks, snapshots, and narrow adjudication |
 | Strategy | `strategy/momentum_rotation.py`, `strategy/regime.py` | Momentum ranking, positive-momentum gate, and market regime |
 | Risk | `risk/engine.py`, `risk/covariance.py`, `risk/controls.py` | Volatility scaling, weight constraints, halts, and exposure checks |
 | Backtest | `backtest/engine.py`, `backtest/ledger.py` | T+1 event ordering, share/cash ledger, settlement, and costs |
@@ -172,6 +176,52 @@ whole experiments commit atomically. Missing coverage, admission or current runt
 identity excludes results from valid comparisons while preserving history.
 See the [remediation record](docs/remediation_status_en.md) for interfaces and verification.
 
+#### 4.2.1 Security Distributions and Versioned Economic Inputs
+
+Raw verification continues to handle only original provider evidence. `load_economic_view`
+provides common economic inputs for research, signals, backtests, paper, recovery and the mirror.
+`EconomicDataView` binds raw sources, immutable evidence revisions, normalized actions, support
+prices and a knowledge cutoff. Unknown view versions or missing required support prices block use.
+
+`economic_evidence` separately stores `SECURITY_DISTRIBUTION`, `PRICE_BASIS` and account-claim-bound
+`SECURITY_CASH_SUBSTITUTION`. Distribution
+event identity excludes mutable amounts. Each provider convention has its own revision identity,
+while `terms.event_id` references the common distribution. Actual `recorded_at` comes from the
+system clock and is bound by `record_hash`; older unsealed records are not back-signed. A `DRAFT`
+can request support data but cannot normalize an action or resolve a QA block. Later evidence
+produces `RESTATED_RESEARCH` and cannot enter an earlier prospective information set. Provider
+conversion rules must bind specific raw records and documents, never fitted price ratios.
+QA retains separate counts of raw, explained and remaining blocks.
+
+The XLF ex-date signal uses only that day's known XLF close and XLRE entitlement value, never
+future opens or delivery prices. XLRE support covers the entitlement, holdings and necessary ADV
+windows; it does not participate in rankings or determine the global research start. Dividend
+payment evidence also binds to the economic view, preventing a provider alias from creating both
+a security entitlement and fictitious cash.
+
+#### 4.2.2 Security Receivables, Delivery and Cost Basis
+
+Shared accounting retains `SecurityReceivable`, `SecurityDelivery`, sellable quantities and cost-basis states:
+
+```text
+NAV = holdings value + settled cash + net trade settlements + dividend receivables + security receivables value
+```
+
+Pre-ex-date holdings determine entitlement. Ex-date sellers keep their rights; new buyers receive
+none. Security receivables use trusted recipient prices for valuation and risk, but add neither
+buying power nor sellable quantity. Delivery at the same price preserves NAV. Date-only delivery
+occurs at the delivery-date close and becomes sellable next NYSE session; non-session dates map
+to the next NYSE close. Existing sellable shares are unaffected by a new receipt. Unconfirmed
+fractions remain receivable. Cash substitution requires explicit amounts, dates and account-claim
+evidence. Further recipient corporate actions while delivery is pending explicitly block as dependencies.
+
+`CORPORATE_ACTION_ALLOCATION_PENDING` is separate from ordinary missing cost basis. Buying more
+cannot overwrite the unknown basis; a new purchase after selling completely flat can establish
+known cost. Actual cash, quantities and fees remain recorded. Unknown-basis sell P/L stays null;
+complete win-rate and profit-factor statistics disclose insufficient coverage instead of dropping
+unknown trades. Actions, delivery, valuation, risk and liquidation drafts share account version
+checks and transactions.
+
 ### 4.3 Quality Gate
 
 An actionable snapshot must satisfy all of the following:
@@ -202,6 +252,10 @@ Adjudication never modifies the source snapshot. The system creates a new
 derived snapshot and incorporates `decision_set_hash` into its content identity.
 A provider-value or raw-hash change automatically invalidates an old decision.
 Whole-ticker, all-history, or global 20 bp threshold exemptions are unsupported.
+
+Adjudication and inheritance CLIs restore actual configuration from the snapshot input contract,
+instead of replacing historical thresholds with default `Config`. New evidence and decisions create
+new economic/derived identities; old raw hashes, approvals and experiments are not silently rewritten or renewed.
 
 ## 5. ETF Universe, Strategy, and Backtest
 
@@ -382,6 +436,12 @@ exchange match. Arrival quotes at 09:35, limit orders, five-minute cancellation,
 real partial fills, and fractional-share routing require future broker-paper
 validation.
 
+Received support securities have a zero target at the next manually approved monthly rebalance;
+risk halts can reduce them earlier. Before delivery, only trusted sellable holdings are reduced and
+approved quantities remain fixed. Later receipts create a new batch requiring new approval.
+Completion of the current sell batch and an entirely cash account are separate states; remaining
+security receivables prevent premature drawdown recovery.
+
 ### 7.3 Reconciliation, Incidents, and Alerts
 
 Reconciliation covers position quantities; settled, unsettled, and available
@@ -398,6 +458,8 @@ Receiving a notification does not mean the incident has been reconciled or recov
 | Domain | Key entities | Identity and constraints |
 |---|---|---|
 | Data | `DatasetSnapshot`, `DataQualityDecision` | Content, raw-data, and decision-set hashes |
+| Economic evidence | `economic_evidence` | Separate event/provider revision chains, documents, human status and actual-receipt digest |
+| Economic view | `DatasetSnapshot.economic_evidence_json` | Raw identity, evidence revisions, support prices, knowledge cutoff and view hash |
 | Universe | `UniverseVersion` | Immutable version; draft and manual approval are separate |
 | Research | `StrategyVersion`, `AdmissionRun`, `ParameterTrial` | Foreign keys, terminal state and complete protocol candidate set: 135 core, six risk-extension candidates |
 | Signal | `SignalDecision`, `PaperCycle` | Signal unique by environment + strategy + session + account + revision; cycle unique by signal_decision_id |
@@ -408,7 +470,9 @@ Receiving a notification does not mean the incident has been reconciled or recov
 | Research policy | `research_policies` | Immutable economics, separate approval, families and cross-protocol attempts |
 | Account exits | `risk_liquidation_batches`, `execution_batch_events` | Account/risk-event identity, atomic batch operations and actual residual positions |
 
-The current Alembic head is `9e5c7b3d1a20`. Legacy `market_data` and experiment
+The incremental migration chain is `9e5c7b3d1a20 → af6d8c4e2b31 → b18e7c9f3a42`.
+See the [fourth record](docs/remediation_round4_en.md) for actual database upgrades; code head cannot
+substitute for `alembic current`. Legacy `market_data` and experiment
 tables remain for audit, but old experiments without a trusted snapshot
 reference are marked `invalid_data_v1`. SQLite is the only database backend for
 which the full migration and recovery path has been validated.
@@ -421,6 +485,9 @@ which the full migration and recovery path has been validated.
 | `streamlit_dashboard_db_v1_1_save_experiment.py` | Formal Dashboard implementation |
 | `scripts.build_trusted_snapshot` | Build a dual-source snapshot |
 | `scripts.record_data_quality_decision` | Record a narrow data-quality decision |
+| `scripts.export_snapshot_issues` | Read-only export of issues, raw context and grouped counts |
+| `scripts.import_economic_evidence` | Check document hashes and import immutable evidence, defaulting to draft |
+| `scripts.requalify_snapshot` | Bind economic/payment evidence at a knowledge cutoff and create a new assessment |
 | `scripts.run_core_admission` | Sole core-admission entry point |
 | `scripts.paper_cycle` | Idempotent local replay CLI |
 | `Open Robinhood Mirror.cmd` | Independent read-only position mirror |
@@ -453,9 +520,9 @@ declarations do not update formal security classification. Universe approval sto
 reviewed classification evidence. Formal protocols resolve actual approved members, rules and dates;
 registration and freezing check them again. Migration `8d4b6a2c9e10` requires forward repair after new evidence exists.
 
-## 11. Current Operating State
+## 11. Remediation Baseline and Operating Boundaries
 
-Verified local `quant_research.db` on 2026-09-29 ET (not other deployments):
+Pre-round baseline: local `quant_research.db` verified on 2026-09-29 ET (not current additions or other deployments):
 
 - Working database and migration head both equal `9e5c7b3d1a20`; every old table retains its old-column content and row count after upgrade.
 - Old snapshots 1–5 remain BLOCKED. Raw-hash verification fails for 1–3, so they cannot be reissued as trusted results.
@@ -465,7 +532,9 @@ Verified local `quant_research.db` on 2026-09-29 ET (not other deployments):
 - UV-001 is draft and historical-universe integrity remains false. Policies, payment evidence, frozen strategies, admission runs, replay accounts and fills remain absent.
 - Eleven invalid old experiments and 16,166 legacy orders remain preserved; they cannot represent v3 order_intents or actual execution.
 
-Readiness remains `ready_for_live=false`. See the [third remediation record](docs/remediation_round3_en.md) for regressions, migrations, independent review and full validation.
+The baseline reported `ready_for_live=false`. Current collection, migrations, regressions and
+unmet acceptance conditions belong in the [fourth record](docs/remediation_round4_en.md).
+Pending evidence and local replay cannot be promoted to live admission.
 
 ### Third-Round Input and Execution Boundaries
 

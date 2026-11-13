@@ -74,14 +74,13 @@ def load_snapshot_market_data(
         raise ValueError("Model admission requires a zero-staleness dataset snapshot.")
 
     resolved_id = int(row.id)
-    payload = TrustedMarketDataRepository(engine=engine).load_snapshot(resolved_id)
-    actions_by_ticker: dict[str, list] = {}
-    for action in payload.actions:
-        actions_by_ticker.setdefault(action.ticker, []).append(action)
-    frames = {
-        ticker: locally_adjust_ohlcv(frame, actions_by_ticker.get(ticker, ()))
-        for ticker, frame in payload.bars.items()
-    }
+    from data.economic_view import load_economic_view
+    repository = TrustedMarketDataRepository(engine=engine)
+    view = load_economic_view(repository, resolved_id, require_actionable=require_actionable)
+    from data.quality import config_from_input_contract
+    contract = repository.snapshot_contract(resolved_id)
+    config = Config() if contract is None else config_from_input_contract(contract)
+    frames = view.adjusted_frames(config)
     return resolved_id, frames
 
 

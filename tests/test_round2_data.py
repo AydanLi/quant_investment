@@ -357,14 +357,21 @@ def test_payment_restatement_preserves_original_as_of_and_marks_research_role(tm
     known_at = pd.Timestamp.now(tz="UTC").isoformat()
     new_id, restated_report = requalify_snapshot(repo, sid, config=config,
         include_payment_evidence=True, evidence_known_at=known_at)
-    restored = repo.verified_snapshot_sources(new_id)["primary"]
-    assert new_id != sid and restated_report.raw_data_hash != report.raw_data_hash
+    from data.economic_view import load_economic_view
+    from data.usage import is_research_only
+    raw = repo.verified_snapshot_sources(new_id)["primary"]
+    assert raw.actions[0].payment_date is None
+    view = load_economic_view(repo, new_id)
+    restored = view.primary
+    assert new_id != sid and restated_report.raw_data_hash == report.raw_data_hash
     assert restored.actions[0].payment_date == pd.Timestamp("2024-02-20")
-    restatement = restored.metadata["SPY"]["research_restatement"]
-    assert {key: restatement[key] for key in ("role", "use_scope", "source_snapshot_id", "evidence_known_at")} == {
-        "role": "RESTATED_RESEARCH", "use_scope": "research_only", "source_snapshot_id": sid, "evidence_known_at": known_at}
-    assert restatement["selection_clock"] == "issuer_publication_or_import"
-    assert pd.Timestamp(restatement["latest_evidence_recorded_at"]) <= pd.Timestamp(known_at)
+    contract = repo.snapshot_contract(new_id)
+    assert contract["purpose"] == "RESTATED_RESEARCH"
+    assert contract["lineage"]["source_snapshot_id"] == sid
+    assert is_research_only(restored.metadata)
+    trace = restored.metadata["SPY"]["payment_evidence"][0]
+    assert pd.Timestamp(trace["recorded_at"]) <= pd.Timestamp(known_at)
+    assert view.binding["known_at"] == known_at
     assert repo.load_snapshot(sid).actions[0].payment_date is None
     with repo.engine.connect() as connection:
         assert connection.execute(select(dataset_snapshots.c.as_of).where(dataset_snapshots.c.id == new_id)).scalar_one() == original_as_of

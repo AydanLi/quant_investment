@@ -26,9 +26,11 @@ from data.providers import (
     TiingoMarketDataProvider,
     YahooMarketDataProvider,
 )
-from data.quality import (assess_market_data_quality, build_input_contract, input_contract_hash,
+from data.quality import (assess_market_data_quality, assess_economic_market_data_quality,
+                          build_input_contract, input_contract_hash,
                           report_actionable_at, validate_snapshot_storage_payload)
-from data.payment_evidence import resolve_payment_evidence
+from data.economic_view import (build_economic_view, bind_payment_overlay, select_economic_evidence,
+                                support_requirements_for_distribution, SIGNAL_MODEL)
 from data.decision_dependencies import inherit_quality_decisions
 from storage.db import require_migrated_schema
 from storage.repositories import GovernanceRepository, TrustedMarketDataRepository
@@ -80,6 +82,26 @@ class TrustedMarketDataLoader:
         self.secondary_payload: ProviderPayload | None = None
         self.universe_version_recorded = False
         self._loaded_data: dict[str, pd.DataFrame] | None = None
+        self.economic_view = None
+        self._economic_records = []
+        self._economic_profile = None
+        self._support_requirements = []
+
+    def _prepare_economic_profile(self) -> None:
+        known_at = pd.Timestamp.now(tz="UTC") if self.as_of is None else self.as_of
+        records = [] if self.repository is None else self.repository.list_economic_evidence()
+        selected = select_economic_evidence(records, known_at=known_at)
+        requirements = support_requirements_for_distribution(selected,
+            strategy_tickers=self.config.universe, start=self.config.start_date, end=self.config.end_date)
+        event_ids = {item["event_id"] for item in requirements}
+        selected = [record for record in selected if record["event_id"] in event_ids
+                    or record["terms_json"].get("event_id") in event_ids
+                    or record["terms_json"].get("action_key") in event_ids]
+        self._economic_records = selected
+        self._support_requirements = requirements
+        self._economic_profile = {"version": "economic_view_v1", "signal_model": SIGNAL_MODEL,
+            "evidence_revisions": [{"id": item["id"], "revision_hash": item["revision_hash"]} for item in selected],
+            "support_requirements": requirements}
 
     @staticmethod
     def _default_primary() -> MarketDataProvider:
@@ -88,7 +110,8 @@ class TrustedMarketDataLoader:
         return TiingoMarketDataProvider()
 
     def _provider_payload(self, provider: MarketDataProvider) -> ProviderPayload:
-        tickers = sorted(set(self.config.universe + [self.config.benchmark]))
+        tickers = sorted(set(self.config.universe + [self.config.benchmark]
+                             + [item["ticker"] for item in self._support_requirements]))
         provider_tickers = [ticker for ticker in tickers if ticker != self.config.fear_gauge]
         payload = provider.fetch(provider_tickers, self.config.start_date, self.config.end_date)
         bars = dict(payload.bars)
@@ -207,7 +230,7 @@ class TrustedMarketDataLoader:
         require_actionable: bool = True,
     ) -> dict[str, pd.DataFrame]:
         if self._loaded_data is not None and not force_refresh:
-            if input_contract_hash(build_input_contract(self.config)) != input_contract_hash(self.input_contract):
+            if input_contract_hash(build_input_contract(self.config, economic_profile=self._economic_profile)) != input_contract_hash(self.input_contract):
                 raise ValueError("Loader economic configuration changed; require an explicit new data load.")
             self._raise_if_not_actionable(require_actionable)
             return {
@@ -218,13 +241,16 @@ class TrustedMarketDataLoader:
         self.dataset_snapshot_id = None
         self.ingestion_attempt_id = None
         self._loaded_data = None
-        self.input_contract = build_input_contract(self.config)
+        self.economic_view = None
+        self._prepare_economic_profile()
+        self.input_contract = build_input_contract(self.config, economic_profile=self._economic_profile)
         sources = {}
         payloads = {}
         for role, provider in (("primary", self.primary_provider), ("secondary", self.secondary_provider)):
             if provider is None:
                 continue
-            request = {"tickers": sorted(set(self.config.universe + [self.config.benchmark])),
+            request = {"tickers": sorted(set(self.config.universe + [self.config.benchmark]
+                                            + [item["ticker"] for item in self._support_requirements])),
                        "start": self.config.start_date, "end": self.config.end_date}
             try:
                 payload = self._provider_payload(provider)
@@ -242,27 +268,32 @@ class TrustedMarketDataLoader:
                              "capture": capture_provider_payload(payload)}
         primary = payloads["primary"]
         secondary = payloads.get("secondary")
-        required = sorted(
-            set(self.config.universe + [self.config.benchmark, self.config.fear_gauge])
-        )
+        required = self.input_contract["required_tickers"]
         storage_error = None
         try:
             for payload in payloads.values():
                 validate_snapshot_storage_payload(payload)
         except (ValueError, TypeError, OverflowError) as exc:
             storage_error = str(exc)
-        if storage_error is None and self.repository is not None:
+        if storage_error is None:
             known_at = pd.Timestamp.now(tz="UTC") if self.as_of is None else self.as_of
             try:
-                primary = resolve_payment_evidence(self.repository, primary, known_at=known_at)
+                self.economic_view = build_economic_view(payloads, self._economic_records, known_at=known_at,
+                    support_requirements=self._support_requirements)
+                if self.repository is not None:
+                    self.economic_view = bind_payment_overlay(self.economic_view, self.repository, known_at=known_at)
             except ValueError:
-                self.quality_report = self._failure_report("PAYMENT_EVIDENCE_CONFLICT", "Issuer evidence requires review and replay.")
+                self.quality_report = self._failure_report("ECONOMIC_EVIDENCE_CONFLICT", "Economic evidence requires review and replay.")
                 self._record_ingestion(sources, outcome="QUARANTINED", diagnostic={
-                    "failure_phase": "PAYMENT_EVIDENCE", "quality_report": self.quality_report.to_dict()})
+                    "failure_phase": "ECONOMIC_EVIDENCE", "quality_report": self.quality_report.to_dict()})
                 raise
         try:
-            report = assess_market_data_quality(primary, secondary, required_tickers=required,
-                config=self.config, calendar=self.calendar, as_of=self.as_of, input_contract=self.input_contract)
+            if self.economic_view is None:
+                report = assess_market_data_quality(primary, secondary, required_tickers=required,
+                    config=self.config, calendar=self.calendar, as_of=self.as_of, input_contract=self.input_contract)
+            else:
+                report = assess_economic_market_data_quality(self.economic_view, required_tickers=required,
+                    config=self.config, calendar=self.calendar, as_of=self.as_of, input_contract=self.input_contract)
         except (ValueError, TypeError, KeyError, OverflowError) as exc:
             storage_error = storage_error or str(exc)
             report = self._failure_report("UNREPRESENTABLE_SOURCE_PAYLOAD", "Original source fields cannot be assessed as daily bars.")
@@ -326,6 +357,7 @@ class TrustedMarketDataLoader:
                 primary_metadata=primary.metadata,
                 input_contract=self.input_contract,
                 ingestion_attempt_id=self.ingestion_attempt_id,
+                economic_binding=None if self.economic_view is None else self.economic_view.binding,
             )
             self.dataset_snapshot_id = source_snapshot_id
             inherit_quality_decisions(self.repository, source_snapshot_id, config=self.config)
@@ -347,6 +379,7 @@ class TrustedMarketDataLoader:
                         primary_metadata=primary.metadata,
                         input_contract=self.input_contract,
                         ingestion_attempt_id=self.ingestion_attempt_id,
+                        economic_binding=None if self.economic_view is None else self.economic_view.binding,
                     )
                     report = adjudicated
             if report.latest_session is not None:
@@ -385,7 +418,7 @@ class TrustedMarketDataLoader:
         self._loaded_data = (
             {ticker: frame.copy(deep=True) for ticker, frame in primary.bars.items()}
             if report.status == DataQualityStatus.BLOCKED
-            else self._adjusted_frames(primary)
+            else self.economic_view.adjusted_frames(self.config)
         )
         self._raise_if_not_actionable(require_actionable)
         return {

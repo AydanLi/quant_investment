@@ -14,7 +14,8 @@ from config.settings import Config
 from data.models import DataQualityReport
 from data.quality import (assess_market_data_quality, build_input_contract, assert_config_matches_contract,
                           config_from_input_contract, input_contract_hash, validate_snapshot_storage_payload)
-from data.payment_evidence import resolve_payment_evidence
+from data.economic_view import build_economic_view, bind_payment_overlay, support_requirements_for_distribution
+from data.quality import assess_economic_market_data_quality
 from storage.db import create_db_engine, require_migrated_schema
 from storage.repositories.trusted_data import TrustedMarketDataRepository
 from storage.schema import dataset_snapshots
@@ -31,6 +32,7 @@ def requalify_snapshot(
     *,
     config: Config | None = None,
     include_payment_evidence: bool = False,
+    include_economic_evidence: bool = False,
     evidence_known_at: str | None = None,
 ) -> tuple[int, DataQualityReport]:
     """Create a new source snapshot; never mutate or inherit old decisions."""
@@ -58,7 +60,8 @@ def requalify_snapshot(
         assert_config_matches_contract(config, source_contract)
         contract = build_input_contract(config, purpose=str(source_contract["purpose"]), lineage={
             **dict(source_contract.get("lineage") or {}), "source_snapshot_id": int(source_snapshot_id),
-            "source_input_contract_hash": input_contract_hash(source_contract), "operation": "REQUALIFICATION"})
+            "source_input_contract_hash": input_contract_hash(source_contract), "operation": "REQUALIFICATION"},
+            economic_profile=source_contract.get('economic_view'))
 
     payloads = repository.verified_snapshot_sources(source_snapshot_id)
     primary = payloads.get("primary")
@@ -67,27 +70,22 @@ def requalify_snapshot(
         raise ValueError("Requalification requires both immutable source roles.")
     validate_snapshot_storage_payload(primary)
     validate_snapshot_storage_payload(secondary)
-    if evidence_known_at is not None and not include_payment_evidence:
-        raise ValueError("An evidence cutoff requires include_payment_evidence.")
+    if evidence_known_at is not None and not (include_payment_evidence or include_economic_evidence):
+        raise ValueError("An evidence cutoff requires payment or economic evidence selection.")
     cutoff = pd.Timestamp(source["as_of"] if evidence_known_at is None else evidence_known_at)
     if pd.isna(cutoff) or cutoff.tzinfo is None or cutoff > pd.Timestamp.now(tz="UTC"):
         raise ValueError("Evidence cutoff must be an explicit, non-future timezone-aware time.")
+    evidence = repository.list_economic_evidence() if include_economic_evidence else []
+    support = support_requirements_for_distribution(evidence, strategy_tickers=config.universe,
+        start=config.start_date, end=config.end_date)
+    view = build_economic_view(payloads, evidence, known_at=cutoff, support_requirements=support)
     if include_payment_evidence:
-        primary = resolve_payment_evidence(repository, primary, known_at=cutoff)
-    payment_records = [record for metadata in primary.metadata.values()
-                       for record in metadata.get("payment_evidence", ())]
-    latest_recorded_at = max((pd.Timestamp(record["recorded_at"]) for record in payment_records), default=None)
-    # An issuer publication date supports a reconstruction, but cannot make a
-    # later import or correction part of the system's original information set.
-    recorded_after_source = latest_recorded_at is not None and latest_recorded_at > pd.Timestamp(source["as_of"])
-    if evidence_known_at is not None or recorded_after_source:
-        provenance = {"role": "RESTATED_RESEARCH", "use_scope": "research_only",
-                      "source_snapshot_id": int(source_snapshot_id), "evidence_known_at": cutoff.isoformat(),
-                      "selection_clock": "issuer_publication_or_import",
-                      "latest_evidence_recorded_at": None if latest_recorded_at is None else latest_recorded_at.isoformat()}
-        primary = replace(primary, metadata={ticker: {
-            **dict(primary.metadata.get(ticker, {})), "research_restatement": provenance,
-        } for ticker in primary.bars})
+        view = bind_payment_overlay(view, repository, known_at=cutoff)
+    profile = {'version': 'economic_view_v1', 'support_requirements': support}
+    purpose = contract['purpose']
+    if evidence_known_at is not None or view.binding["evidence_mode"] == "RESTATED_RESEARCH":
+        purpose = 'RESTATED_RESEARCH'
+    contract = build_input_contract(config, purpose=purpose, lineage=contract.get('lineage'), economic_profile=profile)
 
     required = sorted(
         set(config.universe + [config.benchmark, config.fear_gauge])
@@ -97,9 +95,8 @@ def requalify_snapshot(
         raise ValueError(
             "Stored snapshot is missing configured tickers; a new download is required: " + ", ".join(missing)
         )
-    report = assess_market_data_quality(
-        primary,
-        secondary,
+    report = assess_economic_market_data_quality(
+        view,
         required_tickers=required,
         config=config,
         as_of=pd.Timestamp(source["as_of"]),
@@ -121,6 +118,7 @@ def requalify_snapshot(
         primary_metadata=primary.metadata,
         input_contract=contract,
         ingestion_attempt_id=source.get("ingestion_attempt_id"),
+        economic_binding=view.binding,
     )
     return snapshot_id, report
 
@@ -130,6 +128,7 @@ def main() -> int:
     parser.add_argument("--database", default="quant_research.db")
     parser.add_argument("--source-snapshot-id", required=True, type=int)
     parser.add_argument("--include-payment-evidence", action="store_true")
+    parser.add_argument('--include-economic-evidence', action='store_true')
     parser.add_argument("--evidence-known-at", help="Explicit retrospective research cutoff; never historical forward evidence.")
     parser.add_argument("--universe-version", help="Explicit stored universe for legacy unbound data; known contracts must match.")
     args = parser.parse_args()
@@ -163,16 +162,21 @@ def main() -> int:
         args.source_snapshot_id,
         config=config,
         include_payment_evidence=args.include_payment_evidence,
+        include_economic_evidence=args.include_economic_evidence,
         evidence_known_at=args.evidence_known_at,
     )
     old_actions = {item.action_key: item for item in repository.load_snapshot(args.source_snapshot_id).actions}
-    new_payload = repository.load_snapshot(snapshot_id)
+    from data.economic_view import load_economic_view
+    view = load_economic_view(repository, snapshot_id)
+    new_payload = view.primary
     new_actions = new_payload.actions
     restatements = [metadata["research_restatement"] for metadata in new_payload.metadata.values()
                     if metadata.get("research_restatement")]
     research_restatement = restatements[0] if restatements else None
     affected = [item.ex_date for item in new_actions
                 if item.action_key in old_actions and item.revision_hash != old_actions[item.action_key].revision_hash]
+    affected.extend(item.ex_date for item in view.distributions)
+    restated = bool(research_restatement) or view.binding['evidence_mode'] == 'RESTATED_RESEARCH'
     print(
         json.dumps(
             {
@@ -182,13 +186,14 @@ def main() -> int:
                 "raw_data_hash": report.raw_data_hash,
                 "actionable": report.actionable,
                 "decisions_inherited": False,
-                "research_role": "RESTATED_RESEARCH" if research_restatement else "ORIGINAL_AS_OF",
-                "evidence_known_at": None if research_restatement is None else research_restatement["evidence_known_at"],
+                "research_role": "RESTATED_RESEARCH" if restated else repository.snapshot_contract(snapshot_id)['purpose'],
+                "evidence_known_at": view.binding['known_at'],
                 "latest_evidence_recorded_at": None if research_restatement is None else research_restatement.get("latest_evidence_recorded_at"),
                 "earliest_affected_ex_date": None if not affected else str(min(affected).date()),
                 "requires_replay_before_ex_date": bool(affected),
-                "historical_forward_evidence": (not bool(research_restatement)
-                    and repository.snapshot_contract(snapshot_id)["purpose"] != "LEGACY_UNBOUND_REASSESSMENT"),
+                "historical_forward_evidence": (not restated
+                    and repository.snapshot_contract(snapshot_id)["purpose"] not in
+                        {"LEGACY_UNBOUND_REASSESSMENT", "RESTATED_RESEARCH"}),
                 "input_contract_hash": report.input_contract_hash,
                 "input_purpose": repository.snapshot_contract(snapshot_id)["purpose"],
             },

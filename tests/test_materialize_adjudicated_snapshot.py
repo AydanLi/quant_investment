@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import pandas as pd
+import pytest
 from sqlalchemy import select
 
 from config.settings import Config
@@ -36,7 +37,8 @@ def _bars(values: list[float]) -> pd.DataFrame:
     )
 
 
-def test_materialization_creates_derived_snapshot_without_refetch_or_mutation():
+@pytest.mark.parametrize("economic_input", [False, True])
+def test_materialization_creates_derived_snapshot_without_refetch_or_mutation(economic_input):
     engine = create_db_engine("sqlite:///:memory:")
     create_all(engine)
     repository = TrustedMarketDataRepository(engine=engine)
@@ -66,6 +68,16 @@ def test_materialization_creates_derived_snapshot_without_refetch_or_mutation():
         as_of=pd.Timestamp("2024-01-03 21:00", tz="America/New_York"),
         input_contract=contract,
     )
+    binding = None
+    if economic_input:
+        from data.economic_view import build_economic_view
+        from data.quality import assess_economic_market_data_quality
+        contract = build_input_contract(config, economic_profile={"version": "economic_view_v1"})
+        view = build_economic_view({"primary": primary, "secondary": secondary}, (),
+            known_at="2024-01-03T21:00:00-05:00")
+        binding = view.binding
+        report = assess_economic_market_data_quality(view, required_tickers=["SPY", "^VIX"],
+            config=config, as_of=pd.Timestamp("2024-01-03T21:00:00-05:00"), input_contract=contract)
     assert report.status == DataQualityStatus.BLOCKED
     source_id = repository.create_snapshot(
         report,
@@ -78,6 +90,7 @@ def test_materialization_creates_derived_snapshot_without_refetch_or_mutation():
         secondary_payload=secondary,
         primary_metadata=primary.metadata,
         input_contract=contract,
+        economic_binding=binding,
     )
     blocking = [item for item in report.issues if item.severity == QualitySeverity.BLOCK]
     assert [item.code for item in blocking] == ["CROSS_SOURCE_CLOSE_MISMATCH"]
@@ -108,6 +121,13 @@ def test_materialization_creates_derived_snapshot_without_refetch_or_mutation():
     assert derived.status == DataQualityStatus.TRUSTED_WITH_EXCEPTIONS
     assert derived.source_snapshot_id == source_id
     assert derived.decision_set_hash
+    if economic_input:
+        from data.economic_view import load_economic_view
+        from scripts.check_readiness import snapshot_decision_statistics
+        assert repository.load_economic_view_binding(derived_id) == binding
+        assert load_economic_view(repository, derived_id, require_actionable=True).evidence_hash == binding["evidence_hash"]
+        assert derived.economic_issue_summary["remaining_block_count"] == 0
+        assert snapshot_decision_statistics(repository, derived_id, derived)["unresolved"] == 0
     with engine.connect() as connection:
         rows = connection.execute(
             select(dataset_snapshots).order_by(dataset_snapshots.c.id)

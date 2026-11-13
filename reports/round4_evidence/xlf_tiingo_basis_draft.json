@@ -1,0 +1,32 @@
+{
+  "kind": "PRICE_BASIS",
+  "event_id": "ssga:xlf:2016:real-estate-distribution:primary:tiingo",
+  "published_at": null,
+  "terms": {
+    "event_id": "ssga:xlf:2016:real-estate-distribution",
+    "ticker": "XLF",
+    "role": "primary",
+    "provider": "tiingo",
+    "action_mapping": "security_distribution",
+    "source_snapshot_id": 6,
+    "raw_data_hash": "f8bce9533c0df4223e4b02a07f3b369bcc26e8c5d190b5428966ff88ba3ab69a",
+    "source_action_keys": [
+      "XLF|2016-09-19|dividend"
+    ],
+    "fields": [],
+    "operation": null,
+    "factor": null,
+    "start_date": null,
+    "end_date": null,
+    "target_basis": "as_traded",
+    "review_notes": "Generic documentation only. Event-specific representation, affected fields, dates and conversion factor require vendor evidence. No factor was estimated from price ratios."
+  },
+  "documents": [
+    {
+      "path": "tiingo_eod_documentation.html",
+      "source_uri": "https://www.tiingo.com/documentation/end-of-day",
+      "sha256": "0b4e086966c938f2bf0369684076bec10d54eb14ab1e1b37bbe341edfb4968ae",
+      "locator": "Generic field definitions; not event-specific conversion authority"
+    }
+  ]
+}

@@ -318,6 +318,22 @@ data_ingestion_attempts = Table(
     Column("record_hash", String(64), nullable=False),
 )
 
+economic_evidence = Table(
+    "economic_evidence", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("kind", String(40), nullable=False),
+    Column("event_id", String(160), nullable=False),
+    Column("revision_hash", String(64), nullable=False, unique=True),
+    Column("record_hash", String(64)),
+    Column("terms_json", JSON, nullable=False),
+    Column("documents_json", JSON, nullable=False),
+    Column("status", String(20), nullable=False),
+    Column("published_at", DateTime),
+    Column("recorded_at", DateTime, nullable=False),
+    Column("recorded_by", String(120), nullable=False),
+    Column("supersedes_id", Integer, ForeignKey("economic_evidence.id"), unique=True),
+)
+
 dataset_snapshots = Table(
     "dataset_snapshots",
     metadata,
@@ -336,6 +352,8 @@ dataset_snapshots = Table(
     Column("input_contract_json", JSON),
     Column("input_contract_hash", String(64)),
     Column("ingestion_attempt_id", Integer, ForeignKey("data_ingestion_attempts.id")),
+    Column("economic_evidence_json", JSON),
+    Column("economic_evidence_hash", String(64)),
     Index("ix_dataset_snapshots_content_hash", "content_hash"),
 )
 
@@ -964,6 +982,7 @@ __all__ = [
     "data_revisions",
     "data_ingestion_attempts",
     "dataset_snapshots",
+    "economic_evidence",
     "dataset_snapshot_bars",
     "dataset_snapshot_actions",
     "data_quality_decisions",

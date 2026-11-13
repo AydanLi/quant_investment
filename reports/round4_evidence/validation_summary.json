@@ -1,0 +1,31 @@
+{
+  "recorded_at": "2026-09-30T21:58:11.726272+00:00",
+  "status": "PASSED",
+  "command": ".venv/Scripts/python.exe -m scripts.validate_project",
+  "tests_passed": 828,
+  "tests_failed": 0,
+  "warnings": 1,
+  "warning": "Existing pandas FutureWarning in tests/test_round2_research.py:235",
+  "test_elapsed_seconds": 443.84,
+  "validation_elapsed_seconds": 448.02,
+  "checks": [
+    "locked_environment_68_packages",
+    "pip_check",
+    "offline_tests",
+    "new_database_migration",
+    "alembic_check",
+    "local_document_links",
+    "evidence_package_links"
+  ],
+  "business_database_used_for_tests": false,
+  "network_disabled_for_tests": true,
+  "migration_head": "b18e7c9f3a42",
+  "old_tables_preserved_in_rehearsal": 38,
+  "source_hash": "c46278867093552ae2bf47c02be250c47817f7d8dee4ae1868e30f0072b9bfd9",
+  "source_commit": "f97eb8d2eaf67036b061f2c321d187b3d99afbc4",
+  "source_unchanged_during_final_validation": true,
+  "log_sha256": "764b447e8d2f97d532bca893563189bc8a7c5b34da449d07e75bd7339409def3",
+  "ready_for_live": false,
+  "snapshot_id": 7,
+  "remaining_blocks": 7465
+}

@@ -12,14 +12,15 @@ import streamlit as st
 from sqlalchemy import select, func
 
 from config.settings import Config
-from data.adjustments import locally_adjust_ohlcv
-from services.dashboard_display import equity_chart, eligible_comparison_runs, format_parameter_display_value, runtime_is_verified, evidence_period_metrics
+from data.economic_view import load_economic_view
+from data.quality import config_from_input_contract
+from services.dashboard_display import account_delivery_status, equity_chart, eligible_comparison_runs, format_parameter_display_value, runtime_is_verified, evidence_period_metrics
 from services.dashboard_i18n import localize_frame, translate, translate_warning
 from services.experiment_validation import validate_experiment_parameters
 from services.experiment_runner import run_and_save_experiment
 from services.factor_monitor import FACTOR_LABELS, build_factor_monitor
 from services.monte_carlo_monitor import build_monte_carlo_monitor
-from storage.schema import admission_runs, dataset_snapshots, strategy_versions
+from storage.schema import admission_runs, dataset_snapshots, strategy_versions, paper_accounts, risk_liquidation_batches
 from storage.store import ResearchStore
 
 
@@ -193,6 +194,25 @@ def load_runs(limit: int) -> pd.DataFrame:
     store = ResearchStore()
     try:
         df = store.get_experiment_runs(limit, include_universe_lab=False)
+        with store.engine.connect() as connection:
+            latest_snapshots = connection.execute(select(dataset_snapshots.c.id, dataset_snapshots.c.status,
+                dataset_snapshots.c.quality_json).order_by(dataset_snapshots.c.id.desc()).limit(5)).mappings().all()
+            latest_batch = select(risk_liquidation_batches.c.status).where(
+                risk_liquidation_batches.c.account_id == paper_accounts.c.id).order_by(
+                risk_liquidation_batches.c.id.desc()).limit(1).scalar_subquery()
+            accounts = connection.execute(select(paper_accounts, latest_batch.label("liquidation_status"))).mappings().all()
+        quality_rows = []
+        for snapshot in latest_snapshots:
+            quality = snapshot["quality_json"]
+            summary = quality.get("economic_issue_summary")
+            counts = dict(summary) if isinstance(summary, dict) else {
+                "raw_block_count": sum(item["severity"] == "BLOCK" for item in quality.get("issues", ())),
+                "explained_block_count": "NOT_EVALUATED", "remaining_block_count": "NOT_EVALUATED"}
+            quality_rows.append({"dataset_snapshot_id": snapshot["id"], "status": snapshot["status"],
+                **{name: counts.get(name, "NOT_EVALUATED") for name in
+                   ("raw_block_count", "explained_block_count", "remaining_block_count")}})
+        df.attrs["economic_status"] = {"quality": quality_rows,
+                                        "accounts": [account_delivery_status(dict(row)) for row in accounts]}
         verified_versions = {}
         cutoffs = {}
         attempts = {}
@@ -200,9 +220,14 @@ def load_runs(limit: int) -> pd.DataFrame:
         snapshot_ids = df.get("dataset_snapshot_id", pd.Series(dtype=object)).dropna().astype(int).unique().tolist()
         if snapshot_ids:
             with store.engine.connect() as conn:
-                snapshots = conn.execute(select(dataset_snapshots.c.id, dataset_snapshots.c.source_metadata_json)
+                snapshots = conn.execute(select(dataset_snapshots.c.id, dataset_snapshots.c.source_metadata_json,
+                    dataset_snapshots.c.economic_evidence_json, dataset_snapshots.c.input_contract_json)
                     .where(dataset_snapshots.c.id.in_(snapshot_ids))).all()
-            for snapshot_id, metadata in snapshots:
+            for snapshot_id, metadata, economic_binding, input_contract in snapshots:
+                if ((economic_binding or {}).get("evidence_mode") == "RESTATED_RESEARCH"
+                        or (input_contract or {}).get("purpose") == "RESTATED_RESEARCH"):
+                    snapshot_roles[snapshot_id] = "RESTATED_RESEARCH"
+                    continue
                 primary = metadata.get("primary") if isinstance(metadata, dict) else None
                 if not isinstance(primary, dict) or not primary:
                     snapshot_roles[snapshot_id] = "LEGACY_UNVERIFIED"
@@ -258,13 +283,17 @@ def load_factor_monitor(run_id: int):
         run = store.experiments.get_run(run_id)
         if run is None or pd.isna(run.get("dataset_snapshot_id")):
             raise ValueError("Factor monitoring requires the experiment's trusted snapshot.")
-        payload = store.trusted_market_data.verified_snapshot_sources(
-            int(run["dataset_snapshot_id"]), require_actionable=True)["primary"]
+        snapshot_id = int(run["dataset_snapshot_id"])
+        contract = store.trusted_market_data.snapshot_contract(snapshot_id)
+        if contract is None:
+            raise ValueError("Factor monitoring requires a snapshot with an input contract.")
+        config = config_from_input_contract(contract, db_url=str(store.engine.url))
+        view = load_economic_view(store.trusted_market_data, snapshot_id, require_actionable=True)
+        adjusted = view.adjusted_frames(config)
         proxies = ("SPY", "QQQ", "IWM", "TLT", "GLD", "XLE", "XLV", "BIL")
-        if set(proxies) - set(payload.bars):
+        if set(proxies) - set(adjusted):
             raise ValueError("The experiment snapshot does not cover every factor proxy.")
-        prices = pd.DataFrame({ticker: locally_adjust_ohlcv(payload.bars[ticker],
-            [action for action in payload.actions if action.ticker == ticker])["Adjusted Close"] for ticker in proxies})
+        prices = pd.DataFrame({ticker: adjusted[ticker]["Adjusted Close"] for ticker in proxies})
     finally:
         store.close()
     return build_factor_monitor(portfolio, prices)
@@ -684,6 +713,17 @@ def main() -> None:
         st.error(t("读取数据库失败：{error}", error=exc))
         return
 
+    economic_status = runs.attrs.get("economic_status", {})
+    if economic_status.get("quality"):
+        with st.expander(t("快照阻断与证据解释")):
+            st.caption(t("解释计数来自核验后的经济视图；未评估不等于已解除阻断。"))
+            st.dataframe(localize_frame(pd.DataFrame(economic_status["quality"]), language,
+                value_columns=("status", "explained_block_count", "remaining_block_count")), width="stretch")
+    if economic_status.get("accounts"):
+        with st.expander(t("账户应收与清算进度")):
+            st.caption(t("证券应收计入净值与风险，不是现金或可卖持仓；当前卖单完成不代表账户已全部转现金。"))
+            st.dataframe(localize_frame(pd.DataFrame(economic_status["accounts"]), language,
+                value_columns=("Current Sell Batch", "Account Cash Status")), width="stretch")
     if runs.empty:
         st.warning(
             t("数据库里还没有实验记录。请使用左侧按钮保存一条新实验。")
@@ -714,6 +754,12 @@ def main() -> None:
         st.caption(str(selected_row["invalidated_reason"]))
     st.caption(t("收益为税前估计；卖出订单胜率不等同于完整往返交易胜率。当前投资池回溯不代表已消除幸存者偏差。"))
     st.caption(t("下列摘要覆盖所选实验的完整样本，可能包含开发期；按证据区间重新计算的结果见下方。"))
+    if metric_snapshot.get("Trade P/L Status") == "INSUFFICIENT_COST_BASIS":
+        st.warning(t("卖单成本基础不完整；完整胜率和盈亏比保持空值，不能将已知子样本视为完整统计。"))
+    coverage_keys = ("Sell Orders", "Sell Orders with Known P/L", "Sell Orders with Unknown P/L", "Trade P/L Coverage", "Trade P/L Status")
+    if any(name in metric_snapshot for name in coverage_keys):
+        st.dataframe(localize_frame(pd.DataFrame([{name: metric_snapshot.get(name) for name in coverage_keys}]),
+            language, value_columns=("Trade P/L Status",)), width="stretch")
     c1, c2, c3, c4, c5 = st.columns(5)
     c1.metric(t("Scenario"), str(selected_row.get("scenario_name", "N/A")))
     c2.metric(t("CAGR"), format_pct(selected_row.get("cagr")))
@@ -732,7 +778,7 @@ def main() -> None:
     if metric_snapshot:
         with st.expander(t("完整指标与计算口径")):
             metrics_frame = pd.DataFrame([
-                {"Parameter": t(key), "Value": format_parameter_display_value(value)}
+                {"Parameter": t(key), "Value": format_parameter_display_value(t(value) if isinstance(value, str) else value)}
                 for key, value in metric_snapshot.items()])
             st.dataframe(localize_frame(metrics_frame, language), width="stretch")
     param_cols = [
@@ -827,7 +873,7 @@ def main() -> None:
         if orders.empty:
             st.info(t("该 run 没有订单记录。"))
         else:
-            st.dataframe(localize_frame(orders, language), width="stretch")
+            st.dataframe(localize_frame(orders, language, value_columns=("cost_basis_status",)), width="stretch")
 
     with tab3:
         st.subheader(t("信号快照"))
