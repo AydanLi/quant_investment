@@ -1,0 +1,72 @@
+{
+  "raw_hash_checks": [
+    {
+      "snapshot_id": 1,
+      "status": "LEGACY_UNVERIFIABLE_RETAINED",
+      "reason": "Immutable snapshot raw content hash no longer matches its evidence."
+    },
+    {
+      "snapshot_id": 2,
+      "status": "LEGACY_UNVERIFIABLE_RETAINED",
+      "reason": "Immutable snapshot raw content hash no longer matches its evidence."
+    },
+    {
+      "snapshot_id": 3,
+      "status": "LEGACY_UNVERIFIABLE_RETAINED",
+      "reason": "Immutable snapshot raw content hash no longer matches its evidence."
+    },
+    {
+      "snapshot_id": 4,
+      "status": "PASS",
+      "roles": [
+        "primary",
+        "secondary"
+      ]
+    },
+    {
+      "snapshot_id": 5,
+      "status": "PASS",
+      "roles": [
+        "primary",
+        "secondary"
+      ]
+    },
+    {
+      "snapshot_id": 6,
+      "status": "PASS",
+      "roles": [
+        "primary",
+        "secondary"
+      ]
+    },
+    {
+      "snapshot_id": 7,
+      "status": "PASS",
+      "roles": [
+        "primary",
+        "secondary"
+      ]
+    },
+    {
+      "snapshot_id": 8,
+      "status": "PASS",
+      "roles": [
+        "primary",
+        "secondary"
+      ]
+    }
+  ],
+  "database": {
+    "schema_revision": "b18e7c9f3a42",
+    "snapshot_count": 8,
+    "quality_decision_count": 2,
+    "payment_evidence_count": 0,
+    "economic_evidence_states": {
+      "DRAFT": 6
+    },
+    "approved_universe_count": 0,
+    "no_new_approvals_adjudications_or_trading_records": true,
+    "integrity": "ok",
+    "foreign_key_violations": 0
+  }
+}

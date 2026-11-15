@@ -1,0 +1,36 @@
+{
+  "kind": "PRICE_BASIS",
+  "event_id": "ssga:xlf:2016:real-estate-distribution:primary:tiingo",
+  "published_at": null,
+  "terms": {
+    "event_id": "ssga:xlf:2016:real-estate-distribution",
+    "ticker": "XLF",
+    "role": "primary",
+    "provider": "tiingo",
+    "action_mapping": "security_distribution",
+    "source_snapshot_id": 7,
+    "raw_data_hash": "467328025f75f055b74f3efebf2e506367fa3a4a79a61b714fae6524495b9024",
+    "source_action_keys": [
+      "XLF|2016-09-19|dividend"
+    ],
+    "fields": [],
+    "operation": null,
+    "factor": null,
+    "start_date": null,
+    "end_date": null,
+    "target_basis": "as_traded",
+    "review_notes": "PENDING_HUMAN_REVIEW. Source snapshot 7 and exact original action revisions are bound; operation, factor, affected fields and bounded dates remain unconfirmed. Generic documentation does not authorize an event-specific transformation. No price ratio was fitted.",
+    "source_action_revisions": {
+      "XLF|2016-09-19|dividend": "33eae745568b3984d89b7b23d49929734126b1b913535174870f01a640d9536a"
+    }
+  },
+  "documents": [
+    {
+      "path": "tiingo_eod_documentation.html",
+      "source_uri": "https://www.tiingo.com/documentation/end-of-day",
+      "sha256": "5e4045a0c9078c016143905669c7d8ace4d76dd47dc6406f1a4dd3e25c899bea",
+      "locator": "Generic field definitions; not event-specific conversion authority"
+    }
+  ],
+  "supersedes_id": 5
+}

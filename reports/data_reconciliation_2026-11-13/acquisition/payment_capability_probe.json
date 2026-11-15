@@ -1,0 +1,21 @@
+{
+  "requested_at": "2026-11-13T22:09:22.138810+00:00",
+  "url": "https://api.tiingo.com/tiingo/corporate-actions/spy/distributions",
+  "params": {
+    "startExDate": "2026-09-18",
+    "endExDate": "2026-09-18"
+  },
+  "kind": "VENDOR_CANDIDATE",
+  "review_status": "PENDING_HUMAN_REVIEW",
+  "response": {
+    "provider": "tiingo",
+    "operation": "distribution_permission_probe",
+    "http_status": 403,
+    "representation": "HTTP_RESPONSE",
+    "body": "",
+    "ticker": "SPY",
+    "redactions": []
+  },
+  "http_status": 403,
+  "capability": "NOT_CONFIRMED"
+}

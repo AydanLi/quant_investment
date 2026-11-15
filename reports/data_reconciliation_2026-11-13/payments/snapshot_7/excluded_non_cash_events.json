@@ -1,0 +1,41 @@
+[
+  {
+    "snapshot_id": 7,
+    "event_key": "XLF|2016-09-19|dividend",
+    "ticker": "XLF",
+    "ex_date": "2016-09-19",
+    "issuer_routing_group": "State Street / SSGA",
+    "snapshot_records": [
+      {
+        "ticker": "XLF",
+        "ex_date": "2016-09-19",
+        "cash_amount": 4.44014886,
+        "role": "primary",
+        "source": "tiingo",
+        "payment_date": null,
+        "payment_source": null
+      }
+    ],
+    "status": "KNOWN_NON_CASH_SECURITY_DISTRIBUTION",
+    "cash_payment_candidate": false,
+    "issuer_rows": [
+      {
+        "ticker": "XLF",
+        "fund_name": "State Street® Financial Select Sector SPDR® ETF",
+        "cusip_as_published": "81369Y605",
+        "ex_date": "2016-09-19",
+        "record_date": "2016-09-21",
+        "payment_date": "2016-09-22",
+        "dividend_component_as_published": "0.139146",
+        "short_term_gain_as_published": "",
+        "long_term_gain_as_published": "",
+        "published_component_sum": "0.139146",
+        "source_sheet": "dividend",
+        "source_excel_row": 11831,
+        "source_cell_range": "B11831:I11831",
+        "published_at": null,
+        "date_order_valid": true
+      }
+    ]
+  }
+]

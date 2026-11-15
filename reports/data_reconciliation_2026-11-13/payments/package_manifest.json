@@ -1,0 +1,126 @@
+{
+  "manifest_version": "payment_candidate_package_v2",
+  "created_at": "2026-11-13T22:17:57.790186+00:00",
+  "latest_snapshot_id": 8,
+  "baseline_snapshot_id": 7,
+  "review_status": "PENDING_HUMAN_REVIEW",
+  "database_modified": false,
+  "authenticated_api_requests_by_this_task": 0,
+  "checks": {
+    "snapshot7_unique_events": 1082,
+    "snapshot8_unique_events": 1084,
+    "all_pending_and_unapproved": true,
+    "non_cash_excluded": true,
+    "local_links": true,
+    "existing_output_directory_refused": true,
+    "snapshot7_and_snapshot8_files_unchanged": 13,
+    "new_directory_reproduction": true,
+    "reproduced_candidate_count": 1084,
+    "reproduced_matching_amount_and_date": 967,
+    "reproduced_nonexact_amount": 116,
+    "reproduced_invalid_date": 1
+  },
+  "files": [
+    {
+      "path": "extract_candidates.py",
+      "bytes": 11765,
+      "sha256": "8a8b54ba3c75c2083427741f13f812f1d26dfd0e5dfe32fe4bc46c9288153b59"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5751,
+      "sha256": "6981a9db5c03ddcae8e041c9d66cc1961609a902571db030c9c9b884e0432778"
+    },
+    {
+      "path": "README_EN.md",
+      "bytes": 6236,
+      "sha256": "c217c4b551b8f45801f4c829da348a3466661757b43a4e8f7f137b6c9577e658"
+    },
+    {
+      "path": "retrieval_manifest.json",
+      "bytes": 1938,
+      "sha256": "09c5595e238ab3519fc2f78e2c05ed622d241f9d438ce7c90096f00218e3997e"
+    },
+    {
+      "path": "snapshot_7/coverage_by_issuer_year.csv",
+      "bytes": 3053,
+      "sha256": "279a728e4051f45bb2cf4b8e78ad1f0cc38f94e4629555422cba2cae4d22851d"
+    },
+    {
+      "path": "snapshot_7/excluded_non_cash_events.json",
+      "bytes": 1229,
+      "sha256": "271aca549e380fbc78686abe6f25e5dfb1d0a7da3faf88edfc156ca8162f961a"
+    },
+    {
+      "path": "snapshot_7/issuer_payment_candidates.csv",
+      "bytes": 580237,
+      "sha256": "ece5eb9e8b3b9de2019b0378461938f2b8dde1471d85cb20aa1cd5905847bef8"
+    },
+    {
+      "path": "snapshot_7/issuer_payment_candidates.json",
+      "bytes": 2105768,
+      "sha256": "8b8bd3de750ff747a6dd283ebf88ecf6da047aa6be7d6ee8949f92db7f100566"
+    },
+    {
+      "path": "snapshot_7/missing_payment_events.json",
+      "bytes": 1321500,
+      "sha256": "f40b73476c798ad9ac01286602563e340b8738a4cc334b6a726992d94419fde7"
+    },
+    {
+      "path": "snapshot_7/package_manifest.json",
+      "bytes": 2580,
+      "sha256": "7d201e78b75b36e5335bc182b0cf66f4cfd63ec622015bbb2b767626dd5e83c2"
+    },
+    {
+      "path": "snapshot_7/payment_coverage_summary.json",
+      "bytes": 41628,
+      "sha256": "0ef407471e24503a1ae1fdc14ed000f7cc8266062413995af091b6762512c0fd"
+    },
+    {
+      "path": "snapshot_8/coverage_by_issuer_year.csv",
+      "bytes": 3053,
+      "sha256": "ace6dae091efe6c3052e2e063748a123e41c8b63a7079e601cce0b878b12b803"
+    },
+    {
+      "path": "snapshot_8/excluded_non_cash_events.json",
+      "bytes": 1229,
+      "sha256": "0ce37a2479dabc29fb45f8c03648c33e326e265cb65d0528d3365145bd257f43"
+    },
+    {
+      "path": "snapshot_8/issuer_payment_candidates.csv",
+      "bytes": 581287,
+      "sha256": "d35cff99776e419ea2db2674cfeac621003183e9d64dcdb844164e2058298cee"
+    },
+    {
+      "path": "snapshot_8/issuer_payment_candidates.json",
+      "bytes": 2109640,
+      "sha256": "8b8ba44bac65553eee456ddabed0446d750219387c7e646525be712cadc7e565"
+    },
+    {
+      "path": "snapshot_8/missing_payment_events.json",
+      "bytes": 1329823,
+      "sha256": "529da4a6fab5a45f798204f147367acc327286ab33cc77e23bb3b0925e72e48b"
+    },
+    {
+      "path": "snapshot_8/payment_coverage_summary.json",
+      "bytes": 41630,
+      "sha256": "9ef2899dc87c39c9fc7d19be0bcdbc09e2b842942c3e340d112b1570e170836f"
+    },
+    {
+      "path": "spdr-etf-historical-distributions.xlsx",
+      "bytes": 584557,
+      "sha256": "4add18439e505ba6c114bea5d352ac68b1ea5420bc99abdf2e21500dd6f1faa2"
+    },
+    {
+      "path": "ssga_dividend_distributions.html",
+      "bytes": 79374,
+      "sha256": "668530470b72d7797c168893cb041fc923503bf335b1b6587b48461291477703"
+    },
+    {
+      "path": "tiingo_dividends_documentation.html",
+      "bytes": 20325,
+      "sha256": "8dda851a514205d5d01fbdc24e5883e5a1db9911e2d24084368d00439aa073e7"
+    }
+  ],
+  "updated_at": "2026-11-13T22:20:15.021196+00:00"
+}

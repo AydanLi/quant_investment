@@ -18,6 +18,9 @@ records. If any critical evidence is missing, the system fails closed.
 > Collection on September 30 produced snapshot 7: 7,463 raw, 0 explained and 7,465 remaining
 > blocks; common coverage still ends September 29 and payment evidence is missing.
 > The working database is now at `b18e7c9f3a42`.
+> November 13 evidence collection created snapshot 8: 7,457 raw, 0 explained and 7,459 remaining
+> blocks. ETFs reach November 13; both VIX sources end November 12. All 1,084 issuer payment
+> candidates remain unconfirmed and unimported. See the [reconciliation package](reports/data_reconciliation_2026-11-13/README_EN.md).
 
 ## Documentation
 

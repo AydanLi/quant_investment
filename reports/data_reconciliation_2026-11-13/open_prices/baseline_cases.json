@@ -1,0 +1,2878 @@
+{
+  "package_version": "open_price_case_review_v1",
+  "generated_at": "2026-11-13T22:08:07.759193+00:00",
+  "snapshot_id": 7,
+  "snapshot_as_of": "2026-09-30T21:37:57.228178+00:00",
+  "raw_data_hash": "467328025f75f055b74f3efebf2e506367fa3a4a79a61b714fae6524495b9024",
+  "raw_snapshot_verification": "PASS",
+  "ingestion_attempt_id": 1,
+  "ingestion_record_hash": "3052bf3e8aa7af959cb0999a27f9dbffacee7505bc06ae593f540c579d584391",
+  "ingestion_record_and_payload_verification": "PASS",
+  "baseline_csv_sha256": "ec31ec8d3fe02abb70bdaf099eb6808236fa41783a05ca31cdf6ad78014e0fee",
+  "database_access": "SQLITE_READ_ONLY",
+  "source_roles": [
+    "primary",
+    "secondary"
+  ],
+  "case_count": 32,
+  "ticker_count": 20,
+  "selection": {
+    "dates": [
+      "2008-12-16",
+      "2010-03-19"
+    ],
+    "classification": "SUPPLIER_PRICE_RECONCILIATION_REQUIRED",
+    "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+    "secondary_open_equals_close": true,
+    "xlf_event_basis_cases_excluded": true
+  },
+  "finding": "All 32 secondary Open=Close values already occur in the captured yf.download library result; this does not distinguish Yahoo upstream data from yfinance behavior or establish the true market open.",
+  "cases": [
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "61e1db568821125c1614c9b3edb0a615f8d927dec8ca70d5d703bf4d977b35f3",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "DBC",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 122.35294117647122,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 20.99,
+            "high": 21.45,
+            "low": 20.715,
+            "close": 21.25,
+            "volume": 952900.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 21.78,
+            "high": 21.95,
+            "low": 20.67,
+            "close": 20.95,
+            "volume": 1382400.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 20.99,
+            "High": 21.45,
+            "Low": 20.715,
+            "Close": 21.25,
+            "Volume": 952900
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 21.25,
+            "high": 21.450000762939453,
+            "low": 20.719999313354492,
+            "close": 21.25,
+            "volume": 952900.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 21.780000686645508,
+            "high": 21.950000762939453,
+            "low": 20.670000076293945,
+            "close": 20.950000762939453,
+            "volume": 1382400.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 21.25,
+            "High": 21.450000762939453,
+            "Low": 20.719999313354492,
+            "Close": 21.25,
+            "Volume": 952900.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 21.25,
+            "High": 21.450000762939453,
+            "Low": 20.719999313354492,
+            "Close": 21.25,
+            "Adj Close": 17.96554946899414,
+            "Volume": 952900.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "ea9125be116e463ca288f7453af808cf912a89256f3fd46ec21714e2c3bd5084",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "HYG",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 178.7611116562604,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 64.83,
+            "high": 66.03,
+            "low": 64.6,
+            "close": 66.0139,
+            "volume": 523700.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 64.42,
+            "high": 65.64,
+            "low": 64.42,
+            "close": 64.805,
+            "volume": 611300.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 64.83,
+            "High": 66.03,
+            "Low": 64.6,
+            "Close": 66.0139,
+            "Volume": 523700
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 66.01000213623047,
+            "high": 66.02999877929688,
+            "low": 64.5999984741211,
+            "close": 66.01000213623047,
+            "volume": 523700.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 64.41999816894531,
+            "high": 65.63999938964844,
+            "low": 64.41999816894531,
+            "close": 64.80999755859375,
+            "volume": 611300.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 66.01000213623047,
+            "High": 66.02999877929688,
+            "Low": 64.5999984741211,
+            "Close": 66.01000213623047,
+            "Volume": 523700.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 66.01000213623047,
+            "High": 66.02999877929688,
+            "Low": 64.5999984741211,
+            "Close": 66.01000213623047,
+            "Adj Close": 22.562564849853516,
+            "Volume": 523700.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "cd7785228d297b50cd2d6c465852477e73804e9f568f810a4437a17db80d0927",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "IEF",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 149.22364271168996,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 97.04,
+            "high": 98.63,
+            "low": 96.64,
+            "close": 98.51,
+            "volume": 406000.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 96.84,
+            "high": 97.24,
+            "low": 96.7063,
+            "close": 96.97,
+            "volume": 328900.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 97.04,
+            "High": 98.63,
+            "Low": 96.64,
+            "Close": 98.51,
+            "Volume": 406000
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 98.51000213623047,
+            "high": 98.62999725341797,
+            "low": 96.63999938964844,
+            "close": 98.51000213623047,
+            "volume": 406000.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 96.83999633789062,
+            "high": 97.23999786376953,
+            "low": 96.70999908447266,
+            "close": 96.97000122070312,
+            "volume": 328900.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 98.51000213623047,
+            "High": 98.62999725341797,
+            "Low": 96.63999938964844,
+            "Close": 98.51000213623047,
+            "Volume": 406000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 98.51000213623047,
+            "High": 98.62999725341797,
+            "Low": 96.63999938964844,
+            "Close": 98.51000213623047,
+            "Adj Close": 64.5849838256836,
+            "Volume": 406000
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "6efc03da0874f68b89b3eff9cb21ca78a5d46cb99a26ed0993f2ac9e00294c0c",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "LQD",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 173.20039417747844,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 94.75,
+            "high": 96.47,
+            "low": 94.29,
+            "close": 96.42,
+            "volume": 1581500.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 94.35,
+            "high": 94.52,
+            "low": 94.1,
+            "close": 94.48,
+            "volume": 906000.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 94.75,
+            "High": 96.47,
+            "Low": 94.29,
+            "Close": 96.42,
+            "Volume": 1581500
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 96.41999816894531,
+            "high": 96.47000122070312,
+            "low": 94.29000091552734,
+            "close": 96.41999816894531,
+            "volume": 1581500.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 94.3499984741211,
+            "high": 94.5199966430664,
+            "low": 94.0999984741211,
+            "close": 94.4800033569336,
+            "volume": 906000.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 96.41999816894531,
+            "High": 96.47000122070312,
+            "Low": 94.29000091552734,
+            "Close": 96.41999816894531,
+            "Volume": 1581500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 96.41999816894531,
+            "High": 96.47000122070312,
+            "Low": 94.29000091552734,
+            "Close": 96.41999816894531,
+            "Adj Close": 49.16599655151367,
+            "Volume": 1581500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "3424eb865d022009850c673857f1e5a590698fde9da3ee0b30b519ae01e3b2b7",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "MDY",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 414.7560569450504,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 91.98,
+            "high": 95.96,
+            "low": 91.42,
+            "close": 95.96,
+            "volume": 11267800.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 93.01,
+            "high": 93.66,
+            "low": 88.8078,
+            "close": 90.27,
+            "volume": 7983600.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 91.98,
+            "High": 95.96,
+            "Low": 91.42,
+            "Close": 95.96,
+            "Volume": 11267800
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 95.95999908447266,
+            "high": 95.95999908447266,
+            "low": 91.41999816894531,
+            "close": 95.95999908447266,
+            "volume": 11267800.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 93.01000213623047,
+            "high": 93.66000366210938,
+            "low": 88.80999755859375,
+            "close": 90.2699966430664,
+            "volume": 7983600.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 95.95999908447266,
+            "High": 95.95999908447266,
+            "Low": 91.41999816894531,
+            "Close": 95.95999908447266,
+            "Volume": 11267800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 95.95999908447266,
+            "High": 95.95999908447266,
+            "Low": 91.41999816894531,
+            "Close": 95.95999908447266,
+            "Adj Close": 76.80187225341797,
+            "Volume": 11267800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "4e8f83aba7374e73dbc52d11b81290f4b38aa04c227ffd0ba87f6510c02dbc01",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "SHY",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 23.526894624700255,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 84.81,
+            "high": 85.14,
+            "low": 84.74,
+            "close": 85.01,
+            "volume": 734500.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 84.85,
+            "high": 84.98,
+            "low": 84.7501,
+            "close": 84.97,
+            "volume": 1399200.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 84.81,
+            "High": 85.14,
+            "Low": 84.74,
+            "Close": 85.01,
+            "Volume": 734500
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 85.01000213623047,
+            "high": 85.13999938964844,
+            "low": 84.73999786376953,
+            "close": 85.01000213623047,
+            "volume": 734500.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 84.8499984741211,
+            "high": 84.9800033569336,
+            "low": 84.75,
+            "close": 84.97000122070312,
+            "volume": 1399200.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 85.01000213623047,
+            "High": 85.13999938964844,
+            "Low": 84.73999786376953,
+            "Close": 85.01000213623047,
+            "Volume": 734500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 85.01000213623047,
+            "High": 85.13999938964844,
+            "Low": 84.73999786376953,
+            "Close": 85.01000213623047,
+            "Adj Close": 64.73382568359375,
+            "Volume": 734500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "b78de46e89e262c22132f81c13959e35c306506498c661f69343c2a635ad1c6d",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "TLT",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 202.64460785036297,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 114.1,
+            "high": 116.9,
+            "low": 113.97,
+            "close": 116.46,
+            "volume": 4015100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 112.35,
+            "high": 113.94,
+            "low": 112.05,
+            "close": 113.65,
+            "volume": 1707700.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 114.1,
+            "High": 116.9,
+            "Low": 113.97,
+            "Close": 116.46,
+            "Volume": 4015100
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 116.45999908447266,
+            "high": 116.9000015258789,
+            "low": 113.97000122070312,
+            "close": 116.45999908447266,
+            "volume": 4015100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 112.3499984741211,
+            "high": 113.94000244140625,
+            "low": 112.05000305175781,
+            "close": 113.6500015258789,
+            "volume": 1707700.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 116.45999908447266,
+            "High": 116.9000015258789,
+            "Low": 113.97000122070312,
+            "Close": 116.45999908447266,
+            "Volume": 4015100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 116.45999908447266,
+            "High": 116.9000015258789,
+            "Low": 113.97000122070312,
+            "Close": 116.45999908447266,
+            "Adj Close": 68.5548324584961,
+            "Volume": 4015100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "689e7909d826e365ded0e718ef021e7885afcd7ad9efd7d64abe5a4c1e991ff5",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "VNQ",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 1071.7187229157787,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 32.99,
+            "high": 36.98,
+            "low": 32.84,
+            "close": 36.95,
+            "volume": 2348400.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 34.23,
+            "high": 34.56,
+            "low": 31.49,
+            "close": 32.92,
+            "volume": 1425300.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 32.99,
+            "High": 36.98,
+            "Low": 32.84,
+            "Close": 36.95,
+            "Volume": 2348400
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 36.95000076293945,
+            "high": 36.97999954223633,
+            "low": 32.84000015258789,
+            "close": 36.95000076293945,
+            "volume": 2348400.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 34.22999954223633,
+            "high": 34.560001373291016,
+            "low": 31.489999771118164,
+            "close": 32.91999816894531,
+            "volume": 1425300.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 36.95000076293945,
+            "High": 36.97999954223633,
+            "Low": 32.84000015258789,
+            "Close": 36.95000076293945,
+            "Volume": 2348400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 36.95000076293945,
+            "High": 36.97999954223633,
+            "Low": 32.84000015258789,
+            "Close": 36.95000076293945,
+            "Adj Close": 17.627180099487305,
+            "Volume": 2348400
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "d6e71c5ddc0beddc5e0ae9f5abd544c648d24447ee050815f2820461dc059c48",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLB",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 408.8303850785757,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 23.46,
+            "high": 24.56,
+            "low": 23.32,
+            "close": 24.46,
+            "volume": 11640400.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 23.5899,
+            "high": 23.67,
+            "low": 22.74,
+            "close": 23.05,
+            "volume": 10878000.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 23.46,
+            "High": 24.56,
+            "Low": 23.32,
+            "Close": 24.46,
+            "Volume": 11640400
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 12.229999542236328,
+            "high": 12.279999732971191,
+            "low": 11.65999984741211,
+            "close": 12.229999542236328,
+            "volume": 23280800.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 11.795000076293945,
+            "high": 11.835000038146973,
+            "low": 11.369999885559082,
+            "close": 11.524999618530273,
+            "volume": 21756000.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 12.229999542236328,
+            "High": 12.279999732971191,
+            "Low": 11.65999984741211,
+            "Close": 12.229999542236328,
+            "Volume": 23280800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 12.229999542236328,
+            "High": 12.279999732971191,
+            "Low": 11.65999984741211,
+            "Close": 12.229999542236328,
+            "Adj Close": 8.288958549499512,
+            "Volume": 23280800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "8d3e7aecc15faa910041405c265acbd2c895380dfa65828bf03840809e3f396b",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLE",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 143.4636602115369,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 48.78,
+            "high": 49.92,
+            "low": 48.2,
+            "close": 49.49,
+            "volume": 40918400.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 49.24,
+            "high": 49.68,
+            "low": 47.15,
+            "close": 48.0,
+            "volume": 35638500.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 48.78,
+            "High": 49.92,
+            "Low": 48.2,
+            "Close": 49.49,
+            "Volume": 40918400
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 24.7450008392334,
+            "high": 24.959999084472656,
+            "low": 24.100000381469727,
+            "close": 24.7450008392334,
+            "volume": 81836800.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 24.6200008392334,
+            "high": 24.84000015258789,
+            "low": 23.575000762939453,
+            "close": 24.0,
+            "volume": 71277000.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 24.7450008392334,
+            "High": 24.959999084472656,
+            "Low": 24.100000381469727,
+            "Close": 24.7450008392334,
+            "Volume": 81836800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 24.7450008392334,
+            "High": 24.959999084472656,
+            "Low": 24.100000381469727,
+            "Close": 24.7450008392334,
+            "Adj Close": 13.984626770019531,
+            "Volume": 81836800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "c88084b5326447efb79133add9992542a2788013cca35f925f9e10edb96b44d1",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLI",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 445.2057291003253,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 22.32,
+            "high": 23.51,
+            "low": 22.25,
+            "close": 23.36,
+            "volume": 14467100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 22.57,
+            "high": 22.57,
+            "low": 21.87,
+            "close": 22.26,
+            "volume": 10048800.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 22.32,
+            "High": 23.51,
+            "Low": 22.25,
+            "Close": 23.36,
+            "Volume": 14467100
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 23.360000610351562,
+            "high": 23.510000228881836,
+            "low": 22.25,
+            "close": 23.360000610351562,
+            "volume": 14467100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 22.56999969482422,
+            "high": 22.56999969482422,
+            "low": 21.8700008392334,
+            "close": 22.260000228881836,
+            "volume": 10048800.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 23.360000610351562,
+            "High": 23.510000228881836,
+            "Low": 22.25,
+            "Close": 23.360000610351562,
+            "Volume": 14467100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 23.360000610351562,
+            "High": 23.510000228881836,
+            "Low": 22.25,
+            "Close": 23.360000610351562,
+            "Adj Close": 16.53475570678711,
+            "Volume": 14467100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "29bfc10be71cc9bc140b3a09d47752ef47747b5a4ce95ede64e8dfdd4f33ed99",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLK",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 413.2750507158256,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 15.31,
+            "high": 15.97,
+            "low": 15.26,
+            "close": 15.97,
+            "volume": 9825600.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 15.49,
+            "high": 15.49,
+            "low": 14.95,
+            "close": 15.18,
+            "volume": 5570200.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 15.31,
+            "High": 15.97,
+            "Low": 15.26,
+            "Close": 15.97,
+            "Volume": 9825600
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 7.985000133514404,
+            "high": 7.985000133514404,
+            "low": 7.630000114440918,
+            "close": 7.985000133514404,
+            "volume": 19651200.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 7.744999885559082,
+            "high": 7.744999885559082,
+            "low": 7.474999904632568,
+            "close": 7.590000152587891,
+            "volume": 11140400.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 7.985000133514404,
+            "High": 7.985000133514404,
+            "Low": 7.630000114440918,
+            "Close": 7.985000133514404,
+            "Volume": 19651200
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 7.985000133514404,
+            "High": 7.985000133514404,
+            "Low": 7.630000114440918,
+            "Close": 7.985000133514404,
+            "Adj Close": 6.280645847320557,
+            "Volume": 19651200
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "eff0098c709bb8bc501954e0e42770feadb4f3fea1e82deae41c03f81e7bf816",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLP",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 202.87398584434513,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 23.18,
+            "high": 23.74,
+            "low": 23.13,
+            "close": 23.66,
+            "volume": 8487100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 23.31,
+            "high": 23.31,
+            "low": 22.87,
+            "close": 23.12,
+            "volume": 4743000.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 23.18,
+            "High": 23.74,
+            "Low": 23.13,
+            "Close": 23.66,
+            "Volume": 8487100
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 23.65999984741211,
+            "high": 23.739999771118164,
+            "low": 23.1299991607666,
+            "close": 23.65999984741211,
+            "volume": 8487100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 23.309999465942383,
+            "high": 23.309999465942383,
+            "low": 22.8700008392334,
+            "close": 23.1200008392334,
+            "volume": 4743000.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 23.65999984741211,
+            "High": 23.739999771118164,
+            "Low": 23.1299991607666,
+            "Close": 23.65999984741211,
+            "Volume": 8487100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 23.65999984741211,
+            "High": 23.739999771118164,
+            "Low": 23.1299991607666,
+            "Close": 23.65999984741211,
+            "Adj Close": 14.52772045135498,
+            "Volume": 8487100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "ab36fb23dd0656293729f858f365b390f2221cec4df2088a87acac1b7d7ca18a",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLU",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 312.7124656383884,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 28.5,
+            "high": 29.55,
+            "low": 28.49,
+            "close": 29.42,
+            "volume": 7237100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 29.05,
+            "high": 29.06,
+            "low": 28.08,
+            "close": 28.45,
+            "volume": 6820400.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 28.5,
+            "High": 29.55,
+            "Low": 28.49,
+            "Close": 29.42,
+            "Volume": 7237100
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 14.710000038146973,
+            "high": 14.774999618530273,
+            "low": 14.244999885559082,
+            "close": 14.710000038146973,
+            "volume": 14474200.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 14.524999618530273,
+            "high": 14.529999732971191,
+            "low": 14.039999961853027,
+            "close": 14.225000381469727,
+            "volume": 13640800.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 14.710000038146973,
+            "High": 14.774999618530273,
+            "Low": 14.244999885559082,
+            "Close": 14.710000038146973,
+            "Volume": 14474200
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 14.710000038146973,
+            "High": 14.774999618530273,
+            "Low": 14.244999885559082,
+            "Close": 14.710000038146973,
+            "Adj Close": 7.837765216827393,
+            "Volume": 14474200
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "5023eb2fb2a8402d06047d246a54ec33b6950ea35d7e34e49f92b3856dfc5f3e",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLV",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 257.0988026373522,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 25.39,
+            "high": 26.18,
+            "low": 25.14,
+            "close": 26.06,
+            "volume": 7632100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 25.53,
+            "high": 25.53,
+            "low": 24.83,
+            "close": 25.07,
+            "volume": 4292500.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 25.39,
+            "High": 26.18,
+            "Low": 25.14,
+            "Close": 26.06,
+            "Volume": 7632100
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 26.059999465942383,
+            "high": 26.18000030517578,
+            "low": 25.139999389648438,
+            "close": 26.059999465942383,
+            "volume": 7632100.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 25.530000686645508,
+            "high": 25.530000686645508,
+            "low": 24.829999923706055,
+            "close": 25.06999969482422,
+            "volume": 4292500.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 26.059999465942383,
+            "High": 26.18000030517578,
+            "Low": 25.139999389648438,
+            "Close": 26.059999465942383,
+            "Volume": 7632100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 26.059999465942383,
+            "High": 26.18000030517578,
+            "Low": 25.139999389648438,
+            "Close": 26.059999465942383,
+            "Adj Close": 19.086196899414062,
+            "Volume": 7632100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "1999c61e7e6f033eb8aaca99fa0c88516e9e864fd1a4ad0252922a0c1fead288",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLY",
+      "session": "2008-12-16",
+      "split_normalized_difference_bps": 468.6076267913941,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 20.95,
+            "high": 22.08,
+            "low": 20.9,
+            "close": 21.98,
+            "volume": 12334900.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 21.22,
+            "high": 21.28,
+            "low": 20.46,
+            "close": 20.87,
+            "volume": 6277800.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 20.95,
+            "High": 22.08,
+            "Low": 20.9,
+            "Close": 21.98,
+            "Volume": 12334900
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2008-12-16",
+            "open": 10.989999771118164,
+            "high": 11.039999961853027,
+            "low": 10.449999809265137,
+            "close": 10.989999771118164,
+            "volume": 24669800.0
+          },
+          "previous_bar": {
+            "date": "2008-12-15",
+            "open": 10.609999656677246,
+            "high": 10.640000343322754,
+            "low": 10.229999542236328,
+            "close": 10.4350004196167,
+            "volume": 12555600.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 10.989999771118164,
+            "High": 11.039999961853027,
+            "Low": 10.449999809265137,
+            "Close": 10.989999771118164,
+            "Volume": 24669800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 10.989999771118164,
+            "High": 11.039999961853027,
+            "Low": 10.449999809265137,
+            "Close": 10.989999771118164,
+            "Adj Close": 8.750783920288086,
+            "Volume": 24669800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "89f3744692e483d33265183752da675f7eeabf8e9f80ec0aa4a55aa94df1437d",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "DBC",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 119.55590213232892,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 23.7,
+            "high": 23.7,
+            "low": 23.26,
+            "close": 23.42,
+            "volume": 1576900.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 23.74,
+            "high": 23.7783,
+            "low": 23.61,
+            "close": 23.71,
+            "volume": 1524900.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 23.7,
+            "High": 23.7,
+            "Low": 23.26,
+            "Close": 23.42,
+            "Volume": 1576900
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 23.420000076293945,
+            "high": 23.700000762939453,
+            "low": 23.260000228881836,
+            "close": 23.420000076293945,
+            "volume": 1576900.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 23.739999771118164,
+            "high": 23.780000686645508,
+            "low": 23.610000610351562,
+            "close": 23.709999084472656,
+            "volume": 1524900.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 23.420000076293945,
+            "High": 23.700000762939453,
+            "Low": 23.260000228881836,
+            "Close": 23.420000076293945,
+            "Volume": 1576900.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 23.420000076293945,
+            "High": 23.700000762939453,
+            "Low": 23.260000228881836,
+            "Close": 23.420000076293945,
+            "Adj Close": 19.80014991760254,
+            "Volume": 1576900.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "0474700c1982a5503d7271500fdb2fa649e2a22c6df10f36ab7906b093eb1fef",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "EEM",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 148.0945359622976,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 41.8,
+            "high": 41.87,
+            "low": 41.13,
+            "close": 41.19,
+            "volume": 65993900.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 41.97,
+            "high": 42.03,
+            "low": 41.53,
+            "close": 41.73,
+            "volume": 73867900.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2008-07-24",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 3.000003,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 41.8,
+            "High": 41.87,
+            "Low": 41.13,
+            "Close": 41.19,
+            "Volume": 65993900
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 41.189998626708984,
+            "high": 41.869998931884766,
+            "low": 41.130001068115234,
+            "close": 41.189998626708984,
+            "volume": 65993900.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 41.970001220703125,
+            "high": 42.029998779296875,
+            "low": 41.529998779296875,
+            "close": 41.72999954223633,
+            "volume": 73867900.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2008-07-24",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 3.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 41.189998626708984,
+            "High": 41.869998931884766,
+            "Low": 41.130001068115234,
+            "Close": 41.189998626708984,
+            "Volume": 65993900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 41.189998626708984,
+            "High": 41.869998931884766,
+            "Low": 41.130001068115234,
+            "Close": 41.189998626708984,
+            "Adj Close": 29.119979858398438,
+            "Volume": 65993900
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "bae4f4d18aae9b404752c298ae611f6523a4748afe1d657aae44a5450c5b11d0",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "EFA",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 88.49576983341211,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 55.86,
+            "high": 55.91,
+            "low": 55.11,
+            "close": 55.37,
+            "volume": 17819700.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 56.08,
+            "high": 56.185,
+            "low": 55.58,
+            "close": 55.9425,
+            "volume": 15899600.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 55.86,
+            "High": 55.91,
+            "Low": 55.11,
+            "Close": 55.37,
+            "Volume": 17819700
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 55.369998931884766,
+            "high": 55.90999984741211,
+            "low": 55.11000061035156,
+            "close": 55.369998931884766,
+            "volume": 17819700.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 56.08000183105469,
+            "high": 56.189998626708984,
+            "low": 55.58000183105469,
+            "close": 55.939998626708984,
+            "volume": 15899600.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 55.369998931884766,
+            "High": 55.90999984741211,
+            "Low": 55.11000061035156,
+            "Close": 55.369998931884766,
+            "Volume": 17819700
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 55.369998931884766,
+            "High": 55.90999984741211,
+            "Low": 55.11000061035156,
+            "Close": 55.369998931884766,
+            "Adj Close": 33.752193450927734,
+            "Volume": 17819700
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "900e8bfbf265be0b7bfe8206b1b3de45383172a22f99fd045d8c342edae2805a",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "GLD",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 182.85936858374762,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 110.26,
+            "high": 110.29,
+            "low": 107.85,
+            "close": 108.28,
+            "volume": 24329100.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 110.1,
+            "high": 110.61,
+            "low": 109.5,
+            "close": 110.34,
+            "volume": 13848400.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 110.26,
+            "High": 110.29,
+            "Low": 107.85,
+            "Close": 108.28,
+            "Volume": 24329100
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 108.27999877929688,
+            "high": 110.29000091552734,
+            "low": 107.8499984741211,
+            "close": 108.27999877929688,
+            "volume": 24329100.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 110.0999984741211,
+            "high": 110.61000061035156,
+            "low": 109.5,
+            "close": 110.33999633789062,
+            "volume": 13848400.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 108.27999877929688,
+            "High": 110.29000091552734,
+            "Low": 107.8499984741211,
+            "Close": 108.27999877929688,
+            "Volume": 24329100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 108.27999877929688,
+            "High": 110.29000091552734,
+            "Low": 107.8499984741211,
+            "Close": 108.27999877929688,
+            "Adj Close": 108.27999877929688,
+            "Volume": 24329100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "4714fcb98a90eb55e1347247f7851999e4ef4c62f219ffaf4c14cf5adc271392",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "HYG",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 55.625347085932475,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 88.58,
+            "high": 88.6,
+            "low": 87.97,
+            "close": 88.09,
+            "volume": 674600.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 88.48,
+            "high": 88.635,
+            "low": 88.41,
+            "close": 88.53,
+            "volume": 637200.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 88.58,
+            "High": 88.6,
+            "Low": 87.97,
+            "Close": 88.09,
+            "Volume": 674600
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 88.08999633789062,
+            "high": 88.5999984741211,
+            "low": 87.97000122070312,
+            "close": 88.08999633789062,
+            "volume": 674600.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 88.4800033569336,
+            "high": 88.63999938964844,
+            "low": 88.41000366210938,
+            "close": 88.52999877929688,
+            "volume": 637200.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 88.08999633789062,
+            "High": 88.5999984741211,
+            "Low": 87.97000122070312,
+            "Close": 88.08999633789062,
+            "Volume": 674600.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 88.08999633789062,
+            "High": 88.5999984741211,
+            "Low": 87.97000122070312,
+            "Close": 88.08999633789062,
+            "Adj Close": 34.23465347290039,
+            "Volume": 674600.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "82f6bdac75d4946cdb63bb32b7820df995efa329f13b1db72650d1a12cd0b661",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "IWM",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 161.69652554155033,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 68.5,
+            "high": 68.51,
+            "low": 67.16,
+            "close": 67.4075,
+            "volume": 80546500.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 68.44,
+            "high": 68.78,
+            "low": 68.14,
+            "close": 68.26,
+            "volume": 71527500.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 68.5,
+            "High": 68.51,
+            "Low": 67.16,
+            "Close": 67.4075,
+            "Volume": 80546500
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 67.41000366210938,
+            "high": 68.51000213623047,
+            "low": 67.16000366210938,
+            "close": 67.41000366210938,
+            "volume": 80546500.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 68.44000244140625,
+            "high": 68.77999877929688,
+            "low": 68.13999938964844,
+            "close": 68.26000213623047,
+            "volume": 71527500.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 67.41000366210938,
+            "High": 68.51000213623047,
+            "Low": 67.16000366210938,
+            "Close": 67.41000366210938,
+            "Volume": 80546500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 67.41000366210938,
+            "High": 68.51000213623047,
+            "Low": 67.16000366210938,
+            "Close": 67.41000366210938,
+            "Adj Close": 53.85131072998047,
+            "Volume": 80546500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "a485aac6e53723c86557e445754bff8108d3a74ff8ece2995d6145e3c3e1eea6",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "MDY",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 142.77728434322512,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 144.21,
+            "high": 144.22,
+            "low": 141.94,
+            "close": 142.18,
+            "volume": 3597500.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 144.9,
+            "high": 145.16,
+            "low": 143.93,
+            "close": 144.12,
+            "volume": 3554500.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.39612,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 144.21,
+            "High": 144.22,
+            "Low": 141.94,
+            "Close": 142.18,
+            "Volume": 3597500
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 142.17999267578125,
+            "high": 144.22000122070312,
+            "low": 141.94000244140625,
+            "close": 142.17999267578125,
+            "volume": 3597500.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 144.89999389648438,
+            "high": 145.16000366210938,
+            "low": 143.92999267578125,
+            "close": 144.1199951171875,
+            "volume": 3554500.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.396,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 142.17999267578125,
+            "High": 144.22000122070312,
+            "Low": 141.94000244140625,
+            "Close": 142.17999267578125,
+            "Volume": 3597500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 142.17999267578125,
+            "High": 144.22000122070312,
+            "Low": 141.94000244140625,
+            "Close": 142.17999267578125,
+            "Adj Close": 116.4448471069336,
+            "Volume": 3597500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "0b8395543d4c519360778f9ded231b5b88fdec41688ae39cb2a1550ccff841d7",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "VNQ",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 114.1693724056858,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 49.61,
+            "high": 49.81,
+            "low": 49.0,
+            "close": 49.05,
+            "volume": 2703900.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 49.7,
+            "high": 50.06,
+            "low": 49.51,
+            "close": 49.59,
+            "volume": 2448700.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 49.61,
+            "High": 49.81,
+            "Low": 49.0,
+            "Close": 49.05,
+            "Volume": 2703900
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 49.04999923706055,
+            "high": 49.810001373291016,
+            "low": 49.0,
+            "close": 49.04999923706055,
+            "volume": 2703900.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 49.70000076293945,
+            "high": 50.060001373291016,
+            "low": 49.5099983215332,
+            "close": 49.59000015258789,
+            "volume": 2448700.0
+          },
+          "ex_date_and_split_context": [],
+          "original_provider_parsed_bar": {
+            "Open": 49.04999923706055,
+            "High": 49.810001373291016,
+            "Low": 49.0,
+            "Close": 49.04999923706055,
+            "Volume": 2703900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 49.04999923706055,
+            "High": 49.810001373291016,
+            "Low": 49.0,
+            "Close": 49.04999923706055,
+            "Adj Close": 25.483524322509766,
+            "Volume": 2703900
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "4fb3784a74df699e3d117e230afb6c9b99b616573239050b10f6e398e93df8ab",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLB",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 126.20229450380992,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 33.7,
+            "high": 33.92,
+            "low": 33.24,
+            "close": 33.28,
+            "volume": 10626400.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 33.97,
+            "high": 34.19,
+            "low": 33.67,
+            "close": 33.72,
+            "volume": 12124100.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.07294,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 33.7,
+            "High": 33.92,
+            "Low": 33.24,
+            "Close": 33.28,
+            "Volume": 10626400
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 16.639999389648438,
+            "high": 16.959999084472656,
+            "low": 16.6200008392334,
+            "close": 16.639999389648438,
+            "volume": 21252800.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 16.985000610351562,
+            "high": 17.094999313354492,
+            "low": 16.834999084472656,
+            "close": 16.860000610351562,
+            "volume": 24248200.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.0365,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 16.639999389648438,
+            "High": 16.959999084472656,
+            "Low": 16.6200008392334,
+            "Close": 16.639999389648438,
+            "Volume": 21252800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 16.639999389648438,
+            "High": 16.959999084472656,
+            "Low": 16.6200008392334,
+            "Close": 16.639999389648438,
+            "Adj Close": 11.6829833984375,
+            "Volume": 21252800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "a95d5733500d6e3ddfed27cde8af7ff8ecf5d1298f88e5f1f99c5639414a60aa",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLE",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 141.4108306503481,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 58.09,
+            "high": 58.25,
+            "low": 56.7575,
+            "close": 57.28,
+            "volume": 22412400.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 59.06,
+            "high": 59.15,
+            "low": 57.86,
+            "close": 58.18,
+            "volume": 19726900.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.20326,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 58.09,
+            "High": 58.25,
+            "Low": 56.7575,
+            "Close": 57.28,
+            "Volume": 22412400
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 28.639999389648438,
+            "high": 29.125,
+            "low": 28.3799991607666,
+            "close": 28.639999389648438,
+            "volume": 44824800.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 29.530000686645508,
+            "high": 29.575000762939453,
+            "low": 28.93000030517578,
+            "close": 29.09000015258789,
+            "volume": 39453800.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.1015,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 28.639999389648438,
+            "High": 29.125,
+            "Low": 28.3799991607666,
+            "Close": 28.639999389648438,
+            "Volume": 44824800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 28.639999389648438,
+            "High": 29.125,
+            "Low": 28.3799991607666,
+            "Close": 28.639999389648438,
+            "Adj Close": 16.658037185668945,
+            "Volume": 44824800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "1fc7168b1d21ace3969d62576fae9a80ba02eab0327033f6f7108bd4a156cca0",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLI",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 90.87975946482362,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 31.09,
+            "high": 31.12,
+            "low": 30.69,
+            "close": 30.81,
+            "volume": 8777765.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 30.87,
+            "high": 31.05,
+            "low": 30.75,
+            "close": 31.04,
+            "volume": 10298400.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.10638,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 31.09,
+            "High": 31.12,
+            "Low": 30.69,
+            "Close": 30.81,
+            "Volume": 8777765
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 30.809999465942383,
+            "high": 31.1200008392334,
+            "low": 30.690000534057617,
+            "close": 30.809999465942383,
+            "volume": 8777800.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 30.8700008392334,
+            "high": 31.049999237060547,
+            "low": 30.75,
+            "close": 31.040000915527344,
+            "volume": 10298400.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.106,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 30.809999465942383,
+            "High": 31.1200008392334,
+            "Low": 30.690000534057617,
+            "Close": 30.809999465942383,
+            "Volume": 8777800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 30.809999465942383,
+            "High": 31.1200008392334,
+            "Low": 30.690000534057617,
+            "Close": 30.809999465942383,
+            "Adj Close": 22.7232666015625,
+            "Volume": 8777800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "655974fd888f6f56ea6ed9b9739981fa54c697f45a6e799b8dc43cc9198d3d3b",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLK",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 100.92105100178105,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 23.02,
+            "high": 23.03,
+            "low": 22.69,
+            "close": 22.79,
+            "volume": 9043000.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 22.96,
+            "high": 23.05,
+            "low": 22.93,
+            "close": 23.0,
+            "volume": 4501600.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.0731,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 23.02,
+            "High": 23.03,
+            "Low": 22.69,
+            "Close": 22.79,
+            "Volume": 9043000
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 11.395000457763672,
+            "high": 11.515000343322754,
+            "low": 11.345000267028809,
+            "close": 11.395000457763672,
+            "volume": 18086000.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 11.479999542236328,
+            "high": 11.524999618530273,
+            "low": 11.46500015258789,
+            "close": 11.5,
+            "volume": 9003200.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.0365,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 11.395000457763672,
+            "High": 11.515000343322754,
+            "Low": 11.345000267028809,
+            "Close": 11.395000457763672,
+            "Volume": 18086000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 11.395000457763672,
+            "High": 11.515000343322754,
+            "Low": 11.345000267028809,
+            "Close": 11.395000457763672,
+            "Adj Close": 9.192865371704102,
+            "Volume": 18086000
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "df9dacf85c917f9a9969262d61700a452f38bc88070097581988aa495f0d0f27",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLP",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 54.01495850332117,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 27.92,
+            "high": 27.95,
+            "low": 27.64,
+            "close": 27.77,
+            "volume": 4385200.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 27.94,
+            "high": 27.99,
+            "low": 27.88,
+            "close": 27.97,
+            "volume": 4596000.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.11825,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 27.92,
+            "High": 27.95,
+            "Low": 27.64,
+            "Close": 27.77,
+            "Volume": 4385200
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 27.770000457763672,
+            "high": 27.950000762939453,
+            "low": 27.639999389648438,
+            "close": 27.770000457763672,
+            "volume": 4385200.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 27.940000534057617,
+            "high": 27.989999771118164,
+            "low": 27.8799991607666,
+            "close": 27.969999313354492,
+            "volume": 4596000.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.118,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 27.770000457763672,
+            "High": 27.950000762939453,
+            "Low": 27.639999389648438,
+            "Close": 27.770000457763672,
+            "Volume": 4385200
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 27.770000457763672,
+            "High": 27.950000762939453,
+            "Low": 27.639999389648438,
+            "Close": 27.770000457763672,
+            "Adj Close": 17.79703140258789,
+            "Volume": 4385200
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "01498534cc8f144dd381a4a8af07bf276fe5e22f3525ad2d20e236627d53dbe3",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLU",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 40.05371134658597,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 30.08,
+            "high": 30.17,
+            "low": 29.75,
+            "close": 29.96,
+            "volume": 5766000.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 30.34,
+            "high": 30.5,
+            "low": 30.18,
+            "close": 30.26,
+            "volume": 4317100.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.26657,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 30.08,
+            "High": 30.17,
+            "Low": 29.75,
+            "Close": 29.96,
+            "Volume": 5766000
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 14.979999542236328,
+            "high": 15.085000038146973,
+            "low": 14.875,
+            "close": 14.979999542236328,
+            "volume": 11532000.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 15.170000076293945,
+            "high": 15.25,
+            "low": 15.09000015258789,
+            "close": 15.130000114440918,
+            "volume": 8634200.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.1335,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 14.979999542236328,
+            "High": 15.085000038146973,
+            "Low": 14.875,
+            "Close": 14.979999542236328,
+            "Volume": 11532000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 14.979999542236328,
+            "High": 15.085000038146973,
+            "Low": 14.875,
+            "Close": 14.979999542236328,
+            "Adj Close": 8.524611473083496,
+            "Volume": 11532000
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "e29f3ab78289f83c20b733d495c4929dcb540ae0078440d072da46e54401e2ef",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLV",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 27.906976744187517,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 32.34,
+            "high": 32.45,
+            "low": 32.13,
+            "close": 32.25,
+            "volume": 8386700.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 32.15,
+            "high": 32.46,
+            "low": 32.07,
+            "close": 32.37,
+            "volume": 7125700.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.10803,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 32.34,
+            "High": 32.45,
+            "Low": 32.13,
+            "Close": 32.25,
+            "Volume": 8386700
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 32.25,
+            "high": 32.45000076293945,
+            "low": 32.130001068115234,
+            "close": 32.25,
+            "volume": 8386700.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 32.150001525878906,
+            "high": 32.459999084472656,
+            "low": 32.06999969482422,
+            "close": 32.369998931884766,
+            "volume": 7125700.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.108,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 32.25,
+            "High": 32.45000076293945,
+            "Low": 32.130001068115234,
+            "Close": 32.25,
+            "Volume": 8386700
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 32.25,
+            "High": 32.45000076293945,
+            "Low": 32.130001068115234,
+            "Close": 32.25,
+            "Adj Close": 24.35137176513672,
+            "Volume": 8386700
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "snapshot_id": 7,
+      "issue_fingerprint": "dd4bee035db68c37697dc9b87790a956a0853c8ce4373afd55649ba111344ff0",
+      "issue_code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "ticker": "XLY",
+      "session": "2010-03-19",
+      "split_normalized_difference_bps": 70.98718002756632,
+      "roles": {
+        "primary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 32.63,
+            "high": 32.73,
+            "low": 32.22,
+            "close": 32.4,
+            "volume": 4925400.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 32.57,
+            "high": 32.7,
+            "low": 32.53,
+            "close": 32.56,
+            "volume": 6316200.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.06224,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "tiingo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "tiingo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 32.63,
+            "High": 32.73,
+            "Low": 32.22,
+            "Close": 32.4,
+            "Volume": 4925400
+          },
+          "parsed_capture_matches_snapshot": true
+        },
+        "secondary": {
+          "snapshot_bar": {
+            "date": "2010-03-19",
+            "open": 16.200000762939453,
+            "high": 16.364999771118164,
+            "low": 16.110000610351562,
+            "close": 16.200000762939453,
+            "volume": 9850800.0
+          },
+          "previous_bar": {
+            "date": "2010-03-18",
+            "open": 16.28499984741211,
+            "high": 16.350000381469727,
+            "low": 16.264999389648438,
+            "close": 16.280000686645508,
+            "volume": 12632400.0
+          },
+          "ex_date_and_split_context": [
+            {
+              "ex_date": "2010-03-19",
+              "action_type": "dividend",
+              "cash_amount": 0.031,
+              "split_factor": 1.0,
+              "status": "active",
+              "source": "yahoo"
+            },
+            {
+              "ex_date": "2025-12-05",
+              "action_type": "split",
+              "cash_amount": 0.0,
+              "split_factor": 2.0,
+              "status": "active",
+              "source": "yahoo"
+            }
+          ],
+          "original_provider_parsed_bar": {
+            "Open": 16.200000762939453,
+            "High": 16.364999771118164,
+            "Low": 16.110000610351562,
+            "Close": 16.200000762939453,
+            "Volume": 9850800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "original_library_result": {
+            "Open": 16.200000762939453,
+            "High": 16.364999771118164,
+            "Low": 16.110000610351562,
+            "Close": 16.200000762939453,
+            "Adj Close": 13.262972831726074,
+            "Volume": 9850800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    }
+  ]
+}

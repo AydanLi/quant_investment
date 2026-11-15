@@ -1,0 +1,16 @@
+{
+  "validated_at": "2026-11-13T22:13:22.963009+00:00",
+  "status": "PASSED",
+  "checks": [
+    "download_body_bytes_and_sha256",
+    "draft_document_sha256",
+    "issuer_XML_cell_assertions",
+    "unknown_vendor_conversion_parameters_retained",
+    "unknown_delivery_and_cost_retained",
+    "no_manifest_status_or_backdated_record_clock",
+    "source_snapshot7_samples_read_only"
+  ],
+  "database_writes": false,
+  "external_messages_sent": false,
+  "approvals_or_adjudications_created": false
+}

@@ -1,0 +1,2778 @@
+{
+  "comparison_version": "open_price_capture_comparison_v1",
+  "compared_at": "2026-11-13T22:13:11.948932+00:00",
+  "baseline_snapshot_id": 7,
+  "baseline_attempt_id": 1,
+  "current_snapshot_id": 8,
+  "current_snapshot_as_of": "2026-11-13T22:10:47.350584+00:00",
+  "current_attempt_id": 2,
+  "current_attempt_recorded_at": "2026-11-13T22:10:04.290023+00:00",
+  "current_attempt_outcome": "CAPTURED",
+  "current_attempt_record_hash": "aca90a148b1c470e5e68d730cf9b9e5e60fd7ce587678703acc43317cda840b3",
+  "current_raw_data_hash": "1e6d0d86e7896c4ddaa2d5f335cf58aa3e0429edf2049b3a8dca9540f47ac130",
+  "source_snapshot_and_capture_verification": "PASS",
+  "database_access": "SQLITE_READ_ONLY",
+  "comparison_environment": {
+    "yfinance": "1.2.0",
+    "pandas": "2.3.3",
+    "curl_cffi": "0.13.0"
+  },
+  "additional_provider_requests_by_this_subtask": 0,
+  "capture_reused": "Main task's single full-universe refresh",
+  "counts": {
+    "cases": 32,
+    "still_open_equals_close": 32,
+    "secondary_ohlcv_changed": 0,
+    "primary_ohlcv_changed": 0,
+    "current_qa_blocked_cases": 32
+  },
+  "limitation": "Repeated unchanged library results do not establish an independently verified market opening price.",
+  "cases": [
+    {
+      "ticker": "DBC",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "61e1db568821125c1614c9b3edb0a615f8d927dec8ca70d5d703bf4d977b35f3",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "DBC split-normalized opens differ by 122.35 bp.",
+          "ticker": "DBC",
+          "session": "2008-12-16",
+          "value": 122.35294117647122,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "61e1db568821125c1614c9b3edb0a615f8d927dec8ca70d5d703bf4d977b35f3"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 20.99,
+            "High": 21.45,
+            "Low": 20.715,
+            "Close": 21.25,
+            "Volume": 952900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "DBC",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2006-02-03",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 21.25,
+            "High": 21.450000762939453,
+            "Low": 20.719999313354492,
+            "Close": 21.25,
+            "Volume": 952900.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 21.25,
+            "High": 21.450000762939453,
+            "Low": 20.719999313354492,
+            "Close": 21.25,
+            "Adj Close": 17.96554946899414,
+            "Volume": 952900.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "HYG",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "ea9125be116e463ca288f7453af808cf912a89256f3fd46ec21714e2c3bd5084",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "HYG split-normalized opens differ by 178.76 bp.",
+          "ticker": "HYG",
+          "session": "2008-12-16",
+          "value": 178.7611116562604,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "ea9125be116e463ca288f7453af808cf912a89256f3fd46ec21714e2c3bd5084"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 64.83,
+            "High": 66.03,
+            "Low": 64.6,
+            "Close": 66.0139,
+            "Volume": 523700
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "HYG",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2007-04-11",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 66.01000213623047,
+            "High": 66.02999877929688,
+            "Low": 64.5999984741211,
+            "Close": 66.01000213623047,
+            "Volume": 523700.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 66.01000213623047,
+            "High": 66.02999877929688,
+            "Low": 64.5999984741211,
+            "Close": 66.01000213623047,
+            "Adj Close": 22.346288681030273,
+            "Volume": 523700.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "IEF",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "cd7785228d297b50cd2d6c465852477e73804e9f568f810a4437a17db80d0927",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "IEF split-normalized opens differ by 149.22 bp.",
+          "ticker": "IEF",
+          "session": "2008-12-16",
+          "value": 149.22364271168996,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "cd7785228d297b50cd2d6c465852477e73804e9f568f810a4437a17db80d0927"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 97.04,
+            "High": 98.63,
+            "Low": 96.64,
+            "Close": 98.51,
+            "Volume": 406000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "IEF",
+            "exchangeCode": "NASDAQ",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2002-07-26",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 98.51000213623047,
+            "High": 98.62999725341797,
+            "Low": 96.63999938964844,
+            "Close": 98.51000213623047,
+            "Volume": 406000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 98.51000213623047,
+            "High": 98.62999725341797,
+            "Low": 96.63999938964844,
+            "Close": 98.51000213623047,
+            "Adj Close": 64.14485931396484,
+            "Volume": 406000
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "LQD",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "6efc03da0874f68b89b3eff9cb21ca78a5d46cb99a26ed0993f2ac9e00294c0c",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "LQD split-normalized opens differ by 173.20 bp.",
+          "ticker": "LQD",
+          "session": "2008-12-16",
+          "value": 173.20039417747844,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "6efc03da0874f68b89b3eff9cb21ca78a5d46cb99a26ed0993f2ac9e00294c0c"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 94.75,
+            "High": 96.47,
+            "Low": 94.29,
+            "Close": 96.42,
+            "Volume": 1581500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "LQD",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2002-07-26",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 96.41999816894531,
+            "High": 96.47000122070312,
+            "Low": 94.29000091552734,
+            "Close": 96.41999816894531,
+            "Volume": 1581500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 96.41999816894531,
+            "High": 96.47000122070312,
+            "Low": 94.29000091552734,
+            "Close": 96.41999816894531,
+            "Adj Close": 48.766944885253906,
+            "Volume": 1581500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "MDY",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "3424eb865d022009850c673857f1e5a590698fde9da3ee0b30b519ae01e3b2b7",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "MDY split-normalized opens differ by 414.76 bp.",
+          "ticker": "MDY",
+          "session": "2008-12-16",
+          "value": 414.7560569450504,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "3424eb865d022009850c673857f1e5a590698fde9da3ee0b30b519ae01e3b2b7"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 91.98,
+            "High": 95.96,
+            "Low": 91.42,
+            "Close": 95.96,
+            "Volume": 11267800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "MDY",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1995-05-04",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 95.95999908447266,
+            "High": 95.95999908447266,
+            "Low": 91.41999816894531,
+            "Close": 95.95999908447266,
+            "Volume": 11267800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 95.95999908447266,
+            "High": 95.95999908447266,
+            "Low": 91.41999816894531,
+            "Close": 95.95999908447266,
+            "Adj Close": 76.80192565917969,
+            "Volume": 11267800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "SHY",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "4e8f83aba7374e73dbc52d11b81290f4b38aa04c227ffd0ba87f6510c02dbc01",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "SHY split-normalized opens differ by 23.53 bp.",
+          "ticker": "SHY",
+          "session": "2008-12-16",
+          "value": 23.526894624700255,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "4e8f83aba7374e73dbc52d11b81290f4b38aa04c227ffd0ba87f6510c02dbc01"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 84.81,
+            "High": 85.14,
+            "Low": 84.74,
+            "Close": 85.01,
+            "Volume": 734500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "SHY",
+            "exchangeCode": "NASDAQ",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2002-07-26",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 85.01000213623047,
+            "High": 85.13999938964844,
+            "Low": 84.73999786376953,
+            "Close": 85.01000213623047,
+            "Volume": 734500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 85.01000213623047,
+            "High": 85.13999938964844,
+            "Low": 84.73999786376953,
+            "Close": 85.01000213623047,
+            "Adj Close": 64.341064453125,
+            "Volume": 734500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "TLT",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "b78de46e89e262c22132f81c13959e35c306506498c661f69343c2a635ad1c6d",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "TLT split-normalized opens differ by 202.64 bp.",
+          "ticker": "TLT",
+          "session": "2008-12-16",
+          "value": 202.64460785036297,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "b78de46e89e262c22132f81c13959e35c306506498c661f69343c2a635ad1c6d"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 114.1,
+            "High": 116.9,
+            "Low": 113.97,
+            "Close": 116.46,
+            "Volume": 4015100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "TLT",
+            "exchangeCode": "NASDAQ",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2002-07-26",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 116.45999908447266,
+            "High": 116.9000015258789,
+            "Low": 113.97000122070312,
+            "Close": 116.45999908447266,
+            "Volume": 4015100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 116.45999908447266,
+            "High": 116.9000015258789,
+            "Low": 113.97000122070312,
+            "Close": 116.45999908447266,
+            "Adj Close": 67.99371337890625,
+            "Volume": 4015100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "VNQ",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "689e7909d826e365ded0e718ef021e7885afcd7ad9efd7d64abe5a4c1e991ff5",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "VNQ split-normalized opens differ by 1071.72 bp.",
+          "ticker": "VNQ",
+          "session": "2008-12-16",
+          "value": 1071.7187229157787,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "689e7909d826e365ded0e718ef021e7885afcd7ad9efd7d64abe5a4c1e991ff5"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 32.99,
+            "High": 36.98,
+            "Low": 32.84,
+            "Close": 36.95,
+            "Volume": 2348400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "VNQ",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2004-09-29",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 36.95000076293945,
+            "High": 36.97999954223633,
+            "Low": 32.84000015258789,
+            "Close": 36.95000076293945,
+            "Volume": 2348400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 36.95000076293945,
+            "High": 36.97999954223633,
+            "Low": 32.84000015258789,
+            "Close": 36.95000076293945,
+            "Adj Close": 17.627182006835938,
+            "Volume": 2348400
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLB",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "d6e71c5ddc0beddc5e0ae9f5abd544c648d24447ee050815f2820461dc059c48",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLB split-normalized opens differ by 408.83 bp.",
+          "ticker": "XLB",
+          "session": "2008-12-16",
+          "value": 408.8303850785757,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "d6e71c5ddc0beddc5e0ae9f5abd544c648d24447ee050815f2820461dc059c48"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 23.46,
+            "High": 24.56,
+            "Low": 23.32,
+            "Close": 24.46,
+            "Volume": 11640400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLB",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "422d59acc3fff1f4a77fee980b4e240e21a23162c69e00003ed0b04b28a99092"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 12.229999542236328,
+            "High": 12.279999732971191,
+            "Low": 11.65999984741211,
+            "Close": 12.229999542236328,
+            "Volume": 23280800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "422d59acc3fff1f4a77fee980b4e240e21a23162c69e00003ed0b04b28a99092"
+            }
+          ],
+          "library_result": {
+            "Open": 12.229999542236328,
+            "High": 12.279999732971191,
+            "Low": 11.65999984741211,
+            "Close": 12.229999542236328,
+            "Adj Close": 8.288957595825195,
+            "Volume": 23280800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLE",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "8d3e7aecc15faa910041405c265acbd2c895380dfa65828bf03840809e3f396b",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLE split-normalized opens differ by 143.46 bp.",
+          "ticker": "XLE",
+          "session": "2008-12-16",
+          "value": 143.4636602115369,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "8d3e7aecc15faa910041405c265acbd2c895380dfa65828bf03840809e3f396b"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 48.78,
+            "High": 49.92,
+            "Low": 48.2,
+            "Close": 49.49,
+            "Volume": 40918400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLE",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "dc8f1b1bde57680f9084d486607f18611060e14a624461c53265813903b82d02"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 24.7450008392334,
+            "High": 24.959999084472656,
+            "Low": 24.100000381469727,
+            "Close": 24.7450008392334,
+            "Volume": 81836800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "dc8f1b1bde57680f9084d486607f18611060e14a624461c53265813903b82d02"
+            }
+          ],
+          "library_result": {
+            "Open": 24.7450008392334,
+            "High": 24.959999084472656,
+            "Low": 24.100000381469727,
+            "Close": 24.7450008392334,
+            "Adj Close": 13.984624862670898,
+            "Volume": 81836800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLI",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "c88084b5326447efb79133add9992542a2788013cca35f925f9e10edb96b44d1",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLI split-normalized opens differ by 445.21 bp.",
+          "ticker": "XLI",
+          "session": "2008-12-16",
+          "value": 445.2057291003253,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "c88084b5326447efb79133add9992542a2788013cca35f925f9e10edb96b44d1"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 22.32,
+            "High": 23.51,
+            "Low": 22.25,
+            "Close": 23.36,
+            "Volume": 14467100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLI",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 23.360000610351562,
+            "High": 23.510000228881836,
+            "Low": 22.25,
+            "Close": 23.360000610351562,
+            "Volume": 14467100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 23.360000610351562,
+            "High": 23.510000228881836,
+            "Low": 22.25,
+            "Close": 23.360000610351562,
+            "Adj Close": 16.534751892089844,
+            "Volume": 14467100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLK",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "29bfc10be71cc9bc140b3a09d47752ef47747b5a4ce95ede64e8dfdd4f33ed99",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLK split-normalized opens differ by 413.28 bp.",
+          "ticker": "XLK",
+          "session": "2008-12-16",
+          "value": 413.2750507158256,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "29bfc10be71cc9bc140b3a09d47752ef47747b5a4ce95ede64e8dfdd4f33ed99"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 15.31,
+            "High": 15.97,
+            "Low": 15.26,
+            "Close": 15.97,
+            "Volume": 9825600
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLK",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "7feea5c3c3185b0cc1a33b220f633816dfbf021a96d9b86bb796a9954ce4712f"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 7.985000133514404,
+            "High": 7.985000133514404,
+            "Low": 7.630000114440918,
+            "Close": 7.985000133514404,
+            "Volume": 19651200
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "7feea5c3c3185b0cc1a33b220f633816dfbf021a96d9b86bb796a9954ce4712f"
+            }
+          ],
+          "library_result": {
+            "Open": 7.985000133514404,
+            "High": 7.985000133514404,
+            "Low": 7.630000114440918,
+            "Close": 7.985000133514404,
+            "Adj Close": 6.280643939971924,
+            "Volume": 19651200
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLP",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "eff0098c709bb8bc501954e0e42770feadb4f3fea1e82deae41c03f81e7bf816",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLP split-normalized opens differ by 202.87 bp.",
+          "ticker": "XLP",
+          "session": "2008-12-16",
+          "value": 202.87398584434513,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "eff0098c709bb8bc501954e0e42770feadb4f3fea1e82deae41c03f81e7bf816"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 23.18,
+            "High": 23.74,
+            "Low": 23.13,
+            "Close": 23.66,
+            "Volume": 8487100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLP",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 23.65999984741211,
+            "High": 23.739999771118164,
+            "Low": 23.1299991607666,
+            "Close": 23.65999984741211,
+            "Volume": 8487100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 23.65999984741211,
+            "High": 23.739999771118164,
+            "Low": 23.1299991607666,
+            "Close": 23.65999984741211,
+            "Adj Close": 14.527722358703613,
+            "Volume": 8487100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLU",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "ab36fb23dd0656293729f858f365b390f2221cec4df2088a87acac1b7d7ca18a",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLU split-normalized opens differ by 312.71 bp.",
+          "ticker": "XLU",
+          "session": "2008-12-16",
+          "value": 312.7124656383884,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "ab36fb23dd0656293729f858f365b390f2221cec4df2088a87acac1b7d7ca18a"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 28.5,
+            "High": 29.55,
+            "Low": 28.49,
+            "Close": 29.42,
+            "Volume": 7237100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLU",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "e2be3c5d2a6d58e908f1879c7b5d7878559b2b7ff26a1dcf99584f0c243e9788"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 14.710000038146973,
+            "High": 14.774999618530273,
+            "Low": 14.244999885559082,
+            "Close": 14.710000038146973,
+            "Volume": 14474200
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "e2be3c5d2a6d58e908f1879c7b5d7878559b2b7ff26a1dcf99584f0c243e9788"
+            }
+          ],
+          "library_result": {
+            "Open": 14.710000038146973,
+            "High": 14.774999618530273,
+            "Low": 14.244999885559082,
+            "Close": 14.710000038146973,
+            "Adj Close": 7.837768077850342,
+            "Volume": 14474200
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLV",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "5023eb2fb2a8402d06047d246a54ec33b6950ea35d7e34e49f92b3856dfc5f3e",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLV split-normalized opens differ by 257.10 bp.",
+          "ticker": "XLV",
+          "session": "2008-12-16",
+          "value": 257.0988026373522,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "5023eb2fb2a8402d06047d246a54ec33b6950ea35d7e34e49f92b3856dfc5f3e"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 25.39,
+            "High": 26.18,
+            "Low": 25.14,
+            "Close": 26.06,
+            "Volume": 7632100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLV",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 26.059999465942383,
+            "High": 26.18000030517578,
+            "Low": 25.139999389648438,
+            "Close": 26.059999465942383,
+            "Volume": 7632100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 26.059999465942383,
+            "High": 26.18000030517578,
+            "Low": 25.139999389648438,
+            "Close": 26.059999465942383,
+            "Adj Close": 19.086198806762695,
+            "Volume": 7632100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLY",
+      "session": "2008-12-16",
+      "baseline_issue_fingerprint": "1999c61e7e6f033eb8aaca99fa0c88516e9e864fd1a4ad0252922a0c1fead288",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLY split-normalized opens differ by 468.61 bp.",
+          "ticker": "XLY",
+          "session": "2008-12-16",
+          "value": 468.6076267913941,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "1999c61e7e6f033eb8aaca99fa0c88516e9e864fd1a4ad0252922a0c1fead288"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 20.95,
+            "High": 22.08,
+            "Low": 20.9,
+            "Close": 21.98,
+            "Volume": 12334900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLY",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "92edb10d6a338692f20a1f6efc10822f2fe2ee8ddd81db9d5f20cc7abd6ef571"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 10.989999771118164,
+            "High": 11.039999961853027,
+            "Low": 10.449999809265137,
+            "Close": 10.989999771118164,
+            "Volume": 24669800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "92edb10d6a338692f20a1f6efc10822f2fe2ee8ddd81db9d5f20cc7abd6ef571"
+            }
+          ],
+          "library_result": {
+            "Open": 10.989999771118164,
+            "High": 11.039999961853027,
+            "Low": 10.449999809265137,
+            "Close": 10.989999771118164,
+            "Adj Close": 8.750782012939453,
+            "Volume": 24669800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "DBC",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "89f3744692e483d33265183752da675f7eeabf8e9f80ec0aa4a55aa94df1437d",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "DBC split-normalized opens differ by 119.56 bp.",
+          "ticker": "DBC",
+          "session": "2010-03-19",
+          "value": 119.55590213232892,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "89f3744692e483d33265183752da675f7eeabf8e9f80ec0aa4a55aa94df1437d"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 23.7,
+            "High": 23.7,
+            "Low": 23.26,
+            "Close": 23.42,
+            "Volume": 1576900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "DBC",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2006-02-03",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 23.420000076293945,
+            "High": 23.700000762939453,
+            "Low": 23.260000228881836,
+            "Close": 23.420000076293945,
+            "Volume": 1576900.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 23.420000076293945,
+            "High": 23.700000762939453,
+            "Low": 23.260000228881836,
+            "Close": 23.420000076293945,
+            "Adj Close": 19.800148010253906,
+            "Volume": 1576900.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "EEM",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "0474700c1982a5503d7271500fdb2fa649e2a22c6df10f36ab7906b093eb1fef",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "EEM split-normalized opens differ by 148.09 bp.",
+          "ticker": "EEM",
+          "session": "2010-03-19",
+          "value": 148.0945359622976,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "0474700c1982a5503d7271500fdb2fa649e2a22c6df10f36ab7906b093eb1fef"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 41.8,
+            "High": 41.87,
+            "Low": 41.13,
+            "Close": 41.19,
+            "Volume": 65993900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "EEM",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2003-04-11",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2008-07-24",
+              "split_factor": 3.000003,
+              "status": "active",
+              "revision_hash": "6a8e330975a110d67db996584e0bc4204cc2f8e2f3056b5f580021f170aac0fe"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 41.189998626708984,
+            "High": 41.869998931884766,
+            "Low": 41.130001068115234,
+            "Close": 41.189998626708984,
+            "Volume": 65993900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2008-07-24",
+              "split_factor": 3.0,
+              "status": "active",
+              "revision_hash": "4d17141e0adb766922ecfeb0a9007113124462bfd84776886b97ed0e37c4ed36"
+            }
+          ],
+          "library_result": {
+            "Open": 41.189998626708984,
+            "High": 41.869998931884766,
+            "Low": 41.130001068115234,
+            "Close": 41.189998626708984,
+            "Adj Close": 29.11997413635254,
+            "Volume": 65993900
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "EFA",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "bae4f4d18aae9b404752c298ae611f6523a4748afe1d657aae44a5450c5b11d0",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "EFA split-normalized opens differ by 88.50 bp.",
+          "ticker": "EFA",
+          "session": "2010-03-19",
+          "value": 88.49576983341211,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "bae4f4d18aae9b404752c298ae611f6523a4748afe1d657aae44a5450c5b11d0"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 55.86,
+            "High": 55.91,
+            "Low": 55.11,
+            "Close": 55.37,
+            "Volume": 17819700
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "EFA",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2001-08-17",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 55.369998931884766,
+            "High": 55.90999984741211,
+            "Low": 55.11000061035156,
+            "Close": 55.369998931884766,
+            "Volume": 17819700
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 55.369998931884766,
+            "High": 55.90999984741211,
+            "Low": 55.11000061035156,
+            "Close": 55.369998931884766,
+            "Adj Close": 33.75218200683594,
+            "Volume": 17819700
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "GLD",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "900e8bfbf265be0b7bfe8206b1b3de45383172a22f99fd045d8c342edae2805a",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "GLD split-normalized opens differ by 182.86 bp.",
+          "ticker": "GLD",
+          "session": "2010-03-19",
+          "value": 182.85936858374762,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "900e8bfbf265be0b7bfe8206b1b3de45383172a22f99fd045d8c342edae2805a"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 110.26,
+            "High": 110.29,
+            "Low": 107.85,
+            "Close": 108.28,
+            "Volume": 24329100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "GLD",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2004-11-18",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 108.27999877929688,
+            "High": 110.29000091552734,
+            "Low": 107.8499984741211,
+            "Close": 108.27999877929688,
+            "Volume": 24329100
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 108.27999877929688,
+            "High": 110.29000091552734,
+            "Low": 107.8499984741211,
+            "Close": 108.27999877929688,
+            "Adj Close": 108.27999877929688,
+            "Volume": 24329100
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "HYG",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "4714fcb98a90eb55e1347247f7851999e4ef4c62f219ffaf4c14cf5adc271392",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "HYG split-normalized opens differ by 55.63 bp.",
+          "ticker": "HYG",
+          "session": "2010-03-19",
+          "value": 55.625347085932475,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "4714fcb98a90eb55e1347247f7851999e4ef4c62f219ffaf4c14cf5adc271392"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 88.58,
+            "High": 88.6,
+            "Low": 87.97,
+            "Close": 88.09,
+            "Volume": 674600
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "HYG",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2007-04-11",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 88.08999633789062,
+            "High": 88.5999984741211,
+            "Low": 87.97000122070312,
+            "Close": 88.08999633789062,
+            "Volume": 674600.0
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 88.08999633789062,
+            "High": 88.5999984741211,
+            "Low": 87.97000122070312,
+            "Close": 88.08999633789062,
+            "Adj Close": 33.90651321411133,
+            "Volume": 674600.0
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "IWM",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "82f6bdac75d4946cdb63bb32b7820df995efa329f13b1db72650d1a12cd0b661",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "IWM split-normalized opens differ by 161.70 bp.",
+          "ticker": "IWM",
+          "session": "2010-03-19",
+          "value": 161.69652554155033,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "82f6bdac75d4946cdb63bb32b7820df995efa329f13b1db72650d1a12cd0b661"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 68.5,
+            "High": 68.51,
+            "Low": 67.16,
+            "Close": 67.4075,
+            "Volume": 80546500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "IWM",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2000-05-26",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 67.41000366210938,
+            "High": 68.51000213623047,
+            "Low": 67.16000366210938,
+            "Close": 67.41000366210938,
+            "Volume": 80546500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 67.41000366210938,
+            "High": 68.51000213623047,
+            "Low": 67.16000366210938,
+            "Close": 67.41000366210938,
+            "Adj Close": 53.85131072998047,
+            "Volume": 80546500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "MDY",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "a485aac6e53723c86557e445754bff8108d3a74ff8ece2995d6145e3c3e1eea6",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "MDY split-normalized opens differ by 142.78 bp.",
+          "ticker": "MDY",
+          "session": "2010-03-19",
+          "value": 142.77728434322512,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "a485aac6e53723c86557e445754bff8108d3a74ff8ece2995d6145e3c3e1eea6"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 144.21,
+            "High": 144.22,
+            "Low": 141.94,
+            "Close": 142.18,
+            "Volume": 3597500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "MDY",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1995-05-04",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 142.17999267578125,
+            "High": 144.22000122070312,
+            "Low": 141.94000244140625,
+            "Close": 142.17999267578125,
+            "Volume": 3597500
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 142.17999267578125,
+            "High": 144.22000122070312,
+            "Low": 141.94000244140625,
+            "Close": 142.17999267578125,
+            "Adj Close": 116.44482421875,
+            "Volume": 3597500
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "VNQ",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "0b8395543d4c519360778f9ded231b5b88fdec41688ae39cb2a1550ccff841d7",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "VNQ split-normalized opens differ by 114.17 bp.",
+          "ticker": "VNQ",
+          "session": "2010-03-19",
+          "value": 114.1693724056858,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "0b8395543d4c519360778f9ded231b5b88fdec41688ae39cb2a1550ccff841d7"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 49.61,
+            "High": 49.81,
+            "Low": 49.0,
+            "Close": 49.05,
+            "Volume": 2703900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "VNQ",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "2004-09-29",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 49.04999923706055,
+            "High": 49.810001373291016,
+            "Low": 49.0,
+            "Close": 49.04999923706055,
+            "Volume": 2703900
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 49.04999923706055,
+            "High": 49.810001373291016,
+            "Low": 49.0,
+            "Close": 49.04999923706055,
+            "Adj Close": 25.483516693115234,
+            "Volume": 2703900
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLB",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "4fb3784a74df699e3d117e230afb6c9b99b616573239050b10f6e398e93df8ab",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLB split-normalized opens differ by 126.20 bp.",
+          "ticker": "XLB",
+          "session": "2010-03-19",
+          "value": 126.20229450380992,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "4fb3784a74df699e3d117e230afb6c9b99b616573239050b10f6e398e93df8ab"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 33.7,
+            "High": 33.92,
+            "Low": 33.24,
+            "Close": 33.28,
+            "Volume": 10626400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLB",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "422d59acc3fff1f4a77fee980b4e240e21a23162c69e00003ed0b04b28a99092"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 16.639999389648438,
+            "High": 16.959999084472656,
+            "Low": 16.6200008392334,
+            "Close": 16.639999389648438,
+            "Volume": 21252800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "422d59acc3fff1f4a77fee980b4e240e21a23162c69e00003ed0b04b28a99092"
+            }
+          ],
+          "library_result": {
+            "Open": 16.639999389648438,
+            "High": 16.959999084472656,
+            "Low": 16.6200008392334,
+            "Close": 16.639999389648438,
+            "Adj Close": 11.682984352111816,
+            "Volume": 21252800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLE",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "a95d5733500d6e3ddfed27cde8af7ff8ecf5d1298f88e5f1f99c5639414a60aa",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLE split-normalized opens differ by 141.41 bp.",
+          "ticker": "XLE",
+          "session": "2010-03-19",
+          "value": 141.4108306503481,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "a95d5733500d6e3ddfed27cde8af7ff8ecf5d1298f88e5f1f99c5639414a60aa"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 58.09,
+            "High": 58.25,
+            "Low": 56.7575,
+            "Close": 57.28,
+            "Volume": 22412400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLE",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "dc8f1b1bde57680f9084d486607f18611060e14a624461c53265813903b82d02"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 28.639999389648438,
+            "High": 29.125,
+            "Low": 28.3799991607666,
+            "Close": 28.639999389648438,
+            "Volume": 44824800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "dc8f1b1bde57680f9084d486607f18611060e14a624461c53265813903b82d02"
+            }
+          ],
+          "library_result": {
+            "Open": 28.639999389648438,
+            "High": 29.125,
+            "Low": 28.3799991607666,
+            "Close": 28.639999389648438,
+            "Adj Close": 16.658042907714844,
+            "Volume": 44824800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLI",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "1fc7168b1d21ace3969d62576fae9a80ba02eab0327033f6f7108bd4a156cca0",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLI split-normalized opens differ by 90.88 bp.",
+          "ticker": "XLI",
+          "session": "2010-03-19",
+          "value": 90.87975946482362,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "1fc7168b1d21ace3969d62576fae9a80ba02eab0327033f6f7108bd4a156cca0"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 31.09,
+            "High": 31.12,
+            "Low": 30.69,
+            "Close": 30.81,
+            "Volume": 8777765
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLI",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 30.809999465942383,
+            "High": 31.1200008392334,
+            "Low": 30.690000534057617,
+            "Close": 30.809999465942383,
+            "Volume": 8777800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 30.809999465942383,
+            "High": 31.1200008392334,
+            "Low": 30.690000534057617,
+            "Close": 30.809999465942383,
+            "Adj Close": 22.7232608795166,
+            "Volume": 8777800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLK",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "655974fd888f6f56ea6ed9b9739981fa54c697f45a6e799b8dc43cc9198d3d3b",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLK split-normalized opens differ by 100.92 bp.",
+          "ticker": "XLK",
+          "session": "2010-03-19",
+          "value": 100.92105100178105,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "655974fd888f6f56ea6ed9b9739981fa54c697f45a6e799b8dc43cc9198d3d3b"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 23.02,
+            "High": 23.03,
+            "Low": 22.69,
+            "Close": 22.79,
+            "Volume": 9043000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLK",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "7feea5c3c3185b0cc1a33b220f633816dfbf021a96d9b86bb796a9954ce4712f"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 11.395000457763672,
+            "High": 11.515000343322754,
+            "Low": 11.345000267028809,
+            "Close": 11.395000457763672,
+            "Volume": 18086000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "7feea5c3c3185b0cc1a33b220f633816dfbf021a96d9b86bb796a9954ce4712f"
+            }
+          ],
+          "library_result": {
+            "Open": 11.395000457763672,
+            "High": 11.515000343322754,
+            "Low": 11.345000267028809,
+            "Close": 11.395000457763672,
+            "Adj Close": 9.19286823272705,
+            "Volume": 18086000
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLP",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "df9dacf85c917f9a9969262d61700a452f38bc88070097581988aa495f0d0f27",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLP split-normalized opens differ by 54.01 bp.",
+          "ticker": "XLP",
+          "session": "2010-03-19",
+          "value": 54.01495850332117,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "df9dacf85c917f9a9969262d61700a452f38bc88070097581988aa495f0d0f27"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 27.92,
+            "High": 27.95,
+            "Low": 27.64,
+            "Close": 27.77,
+            "Volume": 4385200
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLP",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 27.770000457763672,
+            "High": 27.950000762939453,
+            "Low": 27.639999389648438,
+            "Close": 27.770000457763672,
+            "Volume": 4385200
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 27.770000457763672,
+            "High": 27.950000762939453,
+            "Low": 27.639999389648438,
+            "Close": 27.770000457763672,
+            "Adj Close": 17.797029495239258,
+            "Volume": 4385200
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLU",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "01498534cc8f144dd381a4a8af07bf276fe5e22f3525ad2d20e236627d53dbe3",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLU split-normalized opens differ by 40.05 bp.",
+          "ticker": "XLU",
+          "session": "2010-03-19",
+          "value": 40.05371134658597,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "01498534cc8f144dd381a4a8af07bf276fe5e22f3525ad2d20e236627d53dbe3"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 30.08,
+            "High": 30.17,
+            "Low": 29.75,
+            "Close": 29.96,
+            "Volume": 5766000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLU",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "e2be3c5d2a6d58e908f1879c7b5d7878559b2b7ff26a1dcf99584f0c243e9788"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 14.979999542236328,
+            "High": 15.085000038146973,
+            "Low": 14.875,
+            "Close": 14.979999542236328,
+            "Volume": 11532000
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "e2be3c5d2a6d58e908f1879c7b5d7878559b2b7ff26a1dcf99584f0c243e9788"
+            }
+          ],
+          "library_result": {
+            "Open": 14.979999542236328,
+            "High": 15.085000038146973,
+            "Low": 14.875,
+            "Close": 14.979999542236328,
+            "Adj Close": 8.52461051940918,
+            "Volume": 11532000
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLV",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "e29f3ab78289f83c20b733d495c4929dcb540ae0078440d072da46e54401e2ef",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLV split-normalized opens differ by 27.91 bp.",
+          "ticker": "XLV",
+          "session": "2010-03-19",
+          "value": 27.906976744187517,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "e29f3ab78289f83c20b733d495c4929dcb540ae0078440d072da46e54401e2ef"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 32.34,
+            "High": 32.45,
+            "Low": 32.13,
+            "Close": 32.25,
+            "Volume": 8386700
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLV",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": []
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 32.25,
+            "High": 32.45000076293945,
+            "Low": 32.130001068115234,
+            "Close": 32.25,
+            "Volume": 8386700
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [],
+          "library_result": {
+            "Open": 32.25,
+            "High": 32.45000076293945,
+            "Low": 32.130001068115234,
+            "Close": 32.25,
+            "Adj Close": 24.351377487182617,
+            "Volume": 8386700
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    },
+    {
+      "ticker": "XLY",
+      "session": "2010-03-19",
+      "baseline_issue_fingerprint": "dd4bee035db68c37697dc9b87790a956a0853c8ce4373afd55649ba111344ff0",
+      "current_qa_issues": [
+        {
+          "severity": "BLOCK",
+          "code": "CROSS_SOURCE_OPEN_MISMATCH",
+          "message": "XLY split-normalized opens differ by 70.99 bp.",
+          "ticker": "XLY",
+          "session": "2010-03-19",
+          "value": 70.98718002756632,
+          "context": {
+            "field": "Open"
+          },
+          "fingerprint": "dd4bee035db68c37697dc9b87790a956a0853c8ce4373afd55649ba111344ff0"
+        }
+      ],
+      "roles": {
+        "primary": {
+          "captured_bar": {
+            "Open": 32.63,
+            "High": 32.73,
+            "Low": 32.22,
+            "Close": 32.4,
+            "Volume": 4925400
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "ticker": "XLY",
+            "exchangeCode": "NYSE",
+            "assetType": "ETF",
+            "priceCurrency": "USD",
+            "startDate": "1998-12-22",
+            "endDate": "2026-11-12",
+            "metadataMode": "supported_tickers_bulk_catalog",
+            "source": "tiingo",
+            "price_split_basis": "as_traded",
+            "dividend_split_basis": "as_traded"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "92edb10d6a338692f20a1f6efc10822f2fe2ee8ddd81db9d5f20cc7abd6ef571"
+            }
+          ]
+        },
+        "secondary": {
+          "captured_bar": {
+            "Open": 16.200000762939453,
+            "High": 16.364999771118164,
+            "Low": 16.110000610351562,
+            "Close": 16.200000762939453,
+            "Volume": 9850800
+          },
+          "parsed_capture_matches_snapshot": true,
+          "changed_fields_since_baseline": [],
+          "metadata": {
+            "leveraged_or_inverse": false,
+            "classification_source": "manual_seed_review_2026-07-17",
+            "source": "yahoo",
+            "price_split_basis": "current_share_basis",
+            "dividend_split_basis": "current_share_basis"
+          },
+          "split_context": [
+            {
+              "ex_date": "2025-12-05",
+              "split_factor": 2.0,
+              "status": "active",
+              "revision_hash": "92edb10d6a338692f20a1f6efc10822f2fe2ee8ddd81db9d5f20cc7abd6ef571"
+            }
+          ],
+          "library_result": {
+            "Open": 16.200000762939453,
+            "High": 16.364999771118164,
+            "Low": 16.110000610351562,
+            "Close": 16.200000762939453,
+            "Adj Close": 13.262968063354492,
+            "Volume": 9850800
+          },
+          "library_result_matches_snapshot": true
+        }
+      },
+      "secondary_open_still_equals_close": true,
+      "review_status": "UNREVIEWED",
+      "reviewer": "",
+      "disposition": "",
+      "evidence_reference": "",
+      "market_open_truth": "NOT_INDEPENDENTLY_VERIFIED"
+    }
+  ]
+}

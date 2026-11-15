@@ -1,0 +1,452 @@
+{
+  "comparison_key": [
+    "code",
+    "ticker",
+    "session",
+    "context"
+  ],
+  "purpose": "DIAGNOSTIC_ONLY_NOT_A_DECISION_ID",
+  "removed_issue_keys": [
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+      "message": "EFA split-normalized closes differ by 395.84 bp.",
+      "ticker": "EFA",
+      "session": "2014-07-03",
+      "value": 395.8395221587496,
+      "context": {},
+      "fingerprint": "0934eb822ee60d52c28507b0417c502e35996903517c5235caa065129ee4fe42"
+    },
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+      "message": "EFA split-normalized closes differ by 88.43 bp.",
+      "ticker": "EFA",
+      "session": "2014-08-19",
+      "value": 88.42907201773275,
+      "context": {},
+      "fingerprint": "d1fae3872b845f368e7d8cf9c29e5df3c25e9437b2684224c9fe1d68ffebe81b"
+    },
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_CLOSE_MISMATCH",
+      "message": "TIP split-normalized closes differ by 49.28 bp.",
+      "ticker": "TIP",
+      "session": "2008-10-10",
+      "value": 49.27629135585087,
+      "context": {},
+      "fingerprint": "c6c4510031cda95cc4fc9b5adb45c10c83ee99761b6f325289e7d3967d2355d5"
+    },
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "message": "EFA split-normalized opens differ by 428.61 bp.",
+      "ticker": "EFA",
+      "session": "2014-07-03",
+      "value": 428.61246209607185,
+      "context": {
+        "field": "Open"
+      },
+      "fingerprint": "e6edaf83fa8745e15627e1d80e99b81baab9e9a9d52c289971dfdfe18ced73b4"
+    },
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "message": "EFA split-normalized opens differ by 129.15 bp.",
+      "ticker": "EFA",
+      "session": "2014-08-19",
+      "value": 129.14907785030573,
+      "context": {
+        "field": "Open"
+      },
+      "fingerprint": "93e27558a54e5b3acb44dc18c8b48b1e85c3791f5277bae6079d3053348a8395"
+    },
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "message": "SPY split-normalized opens differ by 49.66 bp.",
+      "ticker": "SPY",
+      "session": "2015-03-06",
+      "value": 49.661056257659375,
+      "context": {
+        "field": "Open"
+      },
+      "fingerprint": "cd21d7042c8094394c6ec8cce4348f6f5b4d00ab50b1ecd319f953615db50d2b"
+    },
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_SESSION_MISSING",
+      "message": "HYG has no matching session across both providers.",
+      "ticker": "HYG",
+      "session": "2026-09-30",
+      "value": null,
+      "context": {},
+      "fingerprint": "93289398b864fcc83217596c41f67fc70ab36fa515e21fadcf853ba0647c28e6"
+    }
+  ],
+  "new_issue_keys": [
+    {
+      "severity": "BLOCK",
+      "code": "CROSS_SOURCE_OPEN_MISMATCH",
+      "message": "SPY split-normalized opens differ by 139.06 bp.",
+      "ticker": "SPY",
+      "session": "2016-11-07",
+      "value": 139.05523403528574,
+      "context": {
+        "field": "Open"
+      },
+      "fingerprint": "8f3f12637dc8ba17e330acdcdfa6849f3ebcb1ded87b3818171a0ea97f024f53"
+    }
+  ],
+  "changed_issue_values": [
+    {
+      "old": {
+        "severity": "BLOCK",
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "message": "TIP split-normalized opens differ by 251.61 bp.",
+        "ticker": "TIP",
+        "session": "2008-10-10",
+        "value": 251.60521291906602,
+        "context": {
+          "field": "Open"
+        },
+        "fingerprint": "75a8d7c83534f7dbebe2072987058773803d1e86e387ce6591c3c001e2a671a3"
+      },
+      "new": {
+        "severity": "BLOCK",
+        "code": "CROSS_SOURCE_OPEN_MISMATCH",
+        "message": "TIP split-normalized opens differ by 209.50 bp.",
+        "ticker": "TIP",
+        "session": "2008-10-10",
+        "value": 209.4955162146117,
+        "context": {
+          "field": "Open"
+        },
+        "fingerprint": "fa19d093d887b792f9d92d02d6777211f33ef836db9f7285ac7b6a6d6602e216"
+      }
+    }
+  ],
+  "raw_case_rows": [
+    {
+      "ticker": "EFA",
+      "session": "2014-07-03",
+      "raw_rows": [
+        {
+          "snapshot_id": 7,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "EFA",
+          "date": "2014-07-03",
+          "open": 66.1,
+          "high": 66.48,
+          "low": 66.03,
+          "close": 66.48,
+          "volume": 7757300.0
+        },
+        {
+          "snapshot_id": 7,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "EFA",
+          "date": "2014-07-03",
+          "open": 69.05999755859375,
+          "high": 69.29000091552734,
+          "low": 69.02999877929688,
+          "close": 69.22000122070312,
+          "volume": 7757300.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "EFA",
+          "date": "2014-07-03",
+          "open": 69.06,
+          "high": 69.29,
+          "low": 69.03,
+          "close": 69.22,
+          "volume": 7757300.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "EFA",
+          "date": "2014-07-03",
+          "open": 69.05999755859375,
+          "high": 69.29000091552734,
+          "low": 69.02999877929688,
+          "close": 69.22000122070312,
+          "volume": 7757300.0
+        }
+      ]
+    },
+    {
+      "ticker": "EFA",
+      "session": "2014-08-19",
+      "raw_rows": [
+        {
+          "snapshot_id": 7,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "EFA",
+          "date": "2014-08-19",
+          "open": 67.45,
+          "high": 67.47,
+          "low": 67.19,
+          "close": 67.31,
+          "volume": 8514300.0
+        },
+        {
+          "snapshot_id": 7,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "EFA",
+          "date": "2014-08-19",
+          "open": 66.58999633789062,
+          "high": 66.72000122070312,
+          "low": 66.55999755859375,
+          "close": 66.72000122070312,
+          "volume": 8514300.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "EFA",
+          "date": "2014-08-19",
+          "open": 66.59,
+          "high": 66.72,
+          "low": 66.56,
+          "close": 66.72,
+          "volume": 8514300.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "EFA",
+          "date": "2014-08-19",
+          "open": 66.58999633789062,
+          "high": 66.72000122070312,
+          "low": 66.55999755859375,
+          "close": 66.72000122070312,
+          "volume": 8514300.0
+        }
+      ]
+    },
+    {
+      "ticker": "HYG",
+      "session": "2026-09-30",
+      "raw_rows": [
+        {
+          "snapshot_id": 7,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "HYG",
+          "date": "2026-09-30",
+          "open": 77.47000122070312,
+          "high": 77.59500122070312,
+          "low": 77.16999816894531,
+          "close": 77.20999908447266,
+          "volume": 83169276.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "HYG",
+          "date": "2026-09-30",
+          "open": 77.47,
+          "high": 77.595,
+          "low": 77.17,
+          "close": 77.21,
+          "volume": 83242964.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "HYG",
+          "date": "2026-09-30",
+          "open": 77.47000122070312,
+          "high": 77.5999984741211,
+          "low": 77.16999816894531,
+          "close": 77.20999908447266,
+          "volume": 83243000.0
+        }
+      ]
+    },
+    {
+      "ticker": "SPY",
+      "session": "2015-03-06",
+      "raw_rows": [
+        {
+          "snapshot_id": 7,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "SPY",
+          "date": "2015-03-06",
+          "open": 210.46,
+          "high": 210.46,
+          "low": 207.1,
+          "close": 207.5,
+          "volume": 188127982.0
+        },
+        {
+          "snapshot_id": 7,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "SPY",
+          "date": "2015-03-06",
+          "open": 209.4199981689453,
+          "high": 209.94000244140625,
+          "low": 207.10000610351562,
+          "close": 207.5,
+          "volume": 188128000.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "SPY",
+          "date": "2015-03-06",
+          "open": 209.42,
+          "high": 209.94,
+          "low": 207.1,
+          "close": 207.5,
+          "volume": 188127982.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "SPY",
+          "date": "2015-03-06",
+          "open": 209.4199981689453,
+          "high": 209.94000244140625,
+          "low": 207.10000610351562,
+          "close": 207.5,
+          "volume": 188128000.0
+        }
+      ]
+    },
+    {
+      "ticker": "SPY",
+      "session": "2016-11-07",
+      "raw_rows": [
+        {
+          "snapshot_id": 7,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "SPY",
+          "date": "2016-11-07",
+          "open": 208.550003,
+          "high": 213.190002,
+          "low": 208.550003,
+          "close": 213.149994,
+          "volume": 109794900.0
+        },
+        {
+          "snapshot_id": 7,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "SPY",
+          "date": "2016-11-07",
+          "open": 208.5500030517578,
+          "high": 213.19000244140625,
+          "low": 208.5500030517578,
+          "close": 213.14999389648438,
+          "volume": 109794900.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "SPY",
+          "date": "2016-11-07",
+          "open": 211.45,
+          "high": 213.190002,
+          "low": 211.3,
+          "close": 213.149994,
+          "volume": 109794900.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "SPY",
+          "date": "2016-11-07",
+          "open": 208.5500030517578,
+          "high": 213.19000244140625,
+          "low": 208.5500030517578,
+          "close": 213.14999389648438,
+          "volume": 109794900.0
+        }
+      ]
+    },
+    {
+      "ticker": "TIP",
+      "session": "2008-10-10",
+      "raw_rows": [
+        {
+          "snapshot_id": 7,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "TIP",
+          "date": "2008-10-10",
+          "open": 92.6,
+          "high": 95.0,
+          "low": 92.6,
+          "close": 94.91,
+          "volume": 8800.0
+        },
+        {
+          "snapshot_id": 7,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "TIP",
+          "date": "2008-10-10",
+          "open": 94.98999786376953,
+          "high": 95.63999938964844,
+          "low": 84.13999938964844,
+          "close": 95.37999725341797,
+          "volume": 1831500.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "primary",
+          "source": "tiingo",
+          "ticker": "TIP",
+          "date": "2008-10-10",
+          "open": 93.0,
+          "high": 95.64,
+          "low": 84.14,
+          "close": 95.38,
+          "volume": 1831400.0
+        },
+        {
+          "snapshot_id": 8,
+          "role": "secondary",
+          "source": "yahoo",
+          "ticker": "TIP",
+          "date": "2008-10-10",
+          "open": 94.98999786376953,
+          "high": 95.63999938964844,
+          "low": 84.13999938964844,
+          "close": 95.37999725341797,
+          "volume": 1831500.0
+        }
+      ]
+    }
+  ],
+  "counts": {
+    "old": 7465,
+    "new": 7459,
+    "removed": 7,
+    "added": 1,
+    "value_changed": 1
+  },
+  "all_cases_unreviewed": true,
+  "automatic_corrections": 0
+}

@@ -1,0 +1,138 @@
+{
+  "created_at": "2026-11-13T22:13:22.968823+00:00",
+  "review_status": "PENDING_HUMAN_REVIEW",
+  "files": [
+    {
+      "path": "box_2016_xlf_adjustment.pdf",
+      "bytes": 1481896,
+      "sha256": "435207f5c91adc2741225beac9fbd7c88ebb8d66de4b851890219c912cbe197c"
+    },
+    {
+      "path": "box_memo_page1.png",
+      "bytes": 295794,
+      "sha256": "10e8735536cef6a51501a6ade14eaa2d57a6460a46df17894520089231c87293"
+    },
+    {
+      "path": "daiwa_20160923_notice.pdf",
+      "bytes": 139475,
+      "sha256": "a5572d4d8f05e71be1becd90cfd2648230d07964d03a9e5d6f799b3d6c736a50"
+    },
+    {
+      "path": "daiwa_notice-1.png",
+      "bytes": 410523,
+      "sha256": "7c256ba9769def6df6070f024dab637c3acff963cd2bb15aeb0d0e932a3c68f4"
+    },
+    {
+      "path": "issuer_distribution_row.json",
+      "bytes": 1430,
+      "sha256": "859775739c9004f0daa589029be5b027b827959edae8c9e9e3e74da78a871d12"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5313,
+      "sha256": "6b29823af7640734814895cf144d0358105ad978835af90b294cd304a5a95d28"
+    },
+    {
+      "path": "README_EN.md",
+      "bytes": 5563,
+      "sha256": "6943f0128cf575179628753b8c8f1b91e1fee076a28e400e0cdcab580676628f"
+    },
+    {
+      "path": "retrieval_manifest.json",
+      "bytes": 6033,
+      "sha256": "6e20dafffa52178c67b92cc622326f92b5080139fca12a28eadd750c33f3f0d6"
+    },
+    {
+      "path": "sec_reader_summary.json",
+      "bytes": 784,
+      "sha256": "d79dfa2b264d3058c666ce10560fe693e06c8a824c3dadce51e8324ad5a7e1df"
+    },
+    {
+      "path": "sec_xlf_2016_ncsr.html.failed-response",
+      "bytes": 4819,
+      "sha256": "1d2749c1f34767dc0b1340b18cd4e5f45f3d135a26808d01561520c50b203070"
+    },
+    {
+      "path": "ssga_form8937-1.png",
+      "bytes": 95964,
+      "sha256": "f125b5b7bbe5eb1b88497c3644c52755f44cb42318d5ab9ad9d2ad92282e7963"
+    },
+    {
+      "path": "ssga_form8937-2.png",
+      "bytes": 76565,
+      "sha256": "1795fc8f7b466edd3754e96b11239a7c9fd7f051103c9e238f7b1e6c84166126"
+    },
+    {
+      "path": "ssga_form8937-3.png",
+      "bytes": 30318,
+      "sha256": "0186b4a45006b565ee5f7fc4f986642817e84ff4e282b4aed128077fec2eab4a"
+    },
+    {
+      "path": "ssga_xlf_form8937.pdf",
+      "bytes": 275869,
+      "sha256": "7533175812afe7d5924513b3cd6144bc6d5216aae76c01fe6070bd7db22ad551"
+    },
+    {
+      "path": "tiingo_eod_documentation.html",
+      "bytes": 20325,
+      "sha256": "5e4045a0c9078c016143905669c7d8ace4d76dd47dc6406f1a4dd3e25c899bea"
+    },
+    {
+      "path": "validation.json",
+      "bytes": 511,
+      "sha256": "a3bd22048252fe877a41526975cf14a84ff1425c634cc90a0a0d85b1bfd7e34e"
+    },
+    {
+      "path": "vendor_inquiries.md",
+      "bytes": 4233,
+      "sha256": "1cbb48c9a7a321629be32c554d800c69acef95b1b25b12d2142792d573ed7a3f"
+    },
+    {
+      "path": "vendor_inquiries_en.md",
+      "bytes": 4645,
+      "sha256": "b8cd27977ba4c635a802a2220c09f76576053d92789ff5eb598cfbe887da6fc9"
+    },
+    {
+      "path": "visual_review.json",
+      "bytes": 1769,
+      "sha256": "6a65c41a9d370d8e1981144864798360c06ed38b867edb691d619c498feb27b7"
+    },
+    {
+      "path": "xlf_distribution_draft.json",
+      "bytes": 2005,
+      "sha256": "8bb08b6b282f3dc4492cd78a5cac6daebbaafa7995fd589f61a773c856b76ba7"
+    },
+    {
+      "path": "xlf_raw_samples_snapshot7.csv",
+      "bytes": 3507,
+      "sha256": "bf74a48abbb383bf1b6e2804214b65c07a69da00713b7307a853ff6b51a04725"
+    },
+    {
+      "path": "xlf_source_context_snapshot7.json",
+      "bytes": 1782,
+      "sha256": "09aa90a4a0fc8215a3ef941a159ca343de66f57bec408d2ea93d7de4bf5bc613"
+    },
+    {
+      "path": "xlf_tiingo_basis_draft.json",
+      "bytes": 1443,
+      "sha256": "6d413793d42ca458f5d7fdcbc90dca1ea8254187f3bb2bdebb916671c4a54734"
+    },
+    {
+      "path": "xlf_yahoo_basis_draft.json",
+      "bytes": 1463,
+      "sha256": "858870947cdd68d949cfcaa92aab1dc8b7deee4e2ee124663fb25a3eaa4e5e15"
+    },
+    {
+      "path": "yahoo_adjusted_close_help.html",
+      "bytes": 130711,
+      "sha256": "12bf014bb03c97e5442e1b5d92ae31dcbb8e15998c33e35953ed39a6e33e5583"
+    }
+  ],
+  "external_source_references": [
+    {
+      "path": "../payments/spdr-etf-historical-distributions.xlsx",
+      "sha256": "4add18439e505ba6c114bea5d352ac68b1ea5420bc99abdf2e21500dd6f1faa2"
+    }
+  ],
+  "local_files": 25
+}

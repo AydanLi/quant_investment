@@ -149,6 +149,12 @@ common coverage ends September 29 and payment coverage is zero. The database is 
 for current migrations, real collection and validation. Adding evidence or passing software tests
 does not automatically change live eligibility.
 
+The [November 13 reconciliation package](reports/data_reconciliation_2026-11-13/README_EN.md) records snapshot 8:
+7,457 raw, 0 explained and 7,459 remaining blocks. ETFs reach November 13; both VIX sources end November 12.
+All 32 opening-price cases remain blocked. The official workbook matches 1,084 payment candidates, but actual
+payment evidence remains zero. Event-specific supplier rules and human review are outstanding. No strategy,
+trading rule or admission threshold changed.
+
 ## Intended and Unsupported Uses
 
 Suitable uses:

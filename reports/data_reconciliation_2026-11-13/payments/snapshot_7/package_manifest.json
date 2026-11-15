@@ -1,0 +1,80 @@
+{
+  "manifest_version": "payment_candidate_package_v1",
+  "created_at": "2026-11-13T22:15:15.221980+00:00",
+  "review_status": "PENDING_HUMAN_REVIEW",
+  "database_modified": false,
+  "authenticated_api_requests_by_this_task": 0,
+  "checks": {
+    "unique_event_rows": 1082,
+    "all_pending_and_unapproved": true,
+    "non_cash_excluded": true,
+    "local_links": true
+  },
+  "files": [
+    {
+      "path": "coverage_by_issuer_year.csv",
+      "bytes": 3053,
+      "sha256": "279a728e4051f45bb2cf4b8e78ad1f0cc38f94e4629555422cba2cae4d22851d"
+    },
+    {
+      "path": "excluded_non_cash_events.json",
+      "bytes": 1229,
+      "sha256": "271aca549e380fbc78686abe6f25e5dfb1d0a7da3faf88edfc156ca8162f961a"
+    },
+    {
+      "path": "extract_candidates.py",
+      "bytes": 11154,
+      "sha256": "70008db4c8d89f4c70e8cef0a5870af50d91a81897f4fe5fd91b65d435a1096b"
+    },
+    {
+      "path": "issuer_payment_candidates.csv",
+      "bytes": 580237,
+      "sha256": "ece5eb9e8b3b9de2019b0378461938f2b8dde1471d85cb20aa1cd5905847bef8"
+    },
+    {
+      "path": "issuer_payment_candidates.json",
+      "bytes": 2105768,
+      "sha256": "8b8bd3de750ff747a6dd283ebf88ecf6da047aa6be7d6ee8949f92db7f100566"
+    },
+    {
+      "path": "missing_payment_events.json",
+      "bytes": 1321500,
+      "sha256": "f40b73476c798ad9ac01286602563e340b8738a4cc334b6a726992d94419fde7"
+    },
+    {
+      "path": "payment_coverage_summary.json",
+      "bytes": 41628,
+      "sha256": "0ef407471e24503a1ae1fdc14ed000f7cc8266062413995af091b6762512c0fd"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5161,
+      "sha256": "247463409309dcb0cab58627f18a45c835a5e9a36edcd91a10ef68e55017181f"
+    },
+    {
+      "path": "README_EN.md",
+      "bytes": 5592,
+      "sha256": "5b6040f9e7cea04d5ce56470cff82f86a3035a1dc71c2500af0f816b5895aac4"
+    },
+    {
+      "path": "retrieval_manifest.json",
+      "bytes": 1938,
+      "sha256": "09c5595e238ab3519fc2f78e2c05ed622d241f9d438ce7c90096f00218e3997e"
+    },
+    {
+      "path": "spdr-etf-historical-distributions.xlsx",
+      "bytes": 584557,
+      "sha256": "4add18439e505ba6c114bea5d352ac68b1ea5420bc99abdf2e21500dd6f1faa2"
+    },
+    {
+      "path": "ssga_dividend_distributions.html",
+      "bytes": 79374,
+      "sha256": "668530470b72d7797c168893cb041fc923503bf335b1b6587b48461291477703"
+    },
+    {
+      "path": "tiingo_dividends_documentation.html",
+      "bytes": 20325,
+      "sha256": "8dda851a514205d5d01fbdc24e5883e5a1db9911e2d24084368d00439aa073e7"
+    }
+  ]
+}

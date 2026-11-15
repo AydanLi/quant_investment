@@ -1,0 +1,38 @@
+[
+  {
+    "source_uri": "https://www.ssga.com/us/en/individual/resources/documents/etf-dividend-distributions",
+    "requested_at": "2026-11-13T22:06:51.400562+00:00",
+    "received_at": "2026-11-13T22:06:51.949726+00:00",
+    "http_status": 200,
+    "content_type": "text/html; charset=UTF-8",
+    "bytes": 79374,
+    "sha256": "668530470b72d7797c168893cb041fc923503bf335b1b6587b48461291477703",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\data_reconciliation_2026-11-13\\payments\\ssga_dividend_distributions.html",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "retrieval_status": "RETRIEVED"
+  },
+  {
+    "source_uri": "https://www.ssga.com/library-content/products/fund-data/etfs/us/spdr-etf-historical-distributions.xlsx",
+    "requested_at": "2026-11-13T22:06:51.949976+00:00",
+    "received_at": "2026-11-13T22:06:52.259968+00:00",
+    "http_status": 200,
+    "content_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "bytes": 584557,
+    "sha256": "4add18439e505ba6c114bea5d352ac68b1ea5420bc99abdf2e21500dd6f1faa2",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\data_reconciliation_2026-11-13\\payments\\spdr-etf-historical-distributions.xlsx",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "retrieval_status": "RETRIEVED"
+  },
+  {
+    "source_uri": "https://www.tiingo.com/documentation/corporate-actions/dividends",
+    "requested_at": "2026-11-13T22:06:52.260407+00:00",
+    "received_at": "2026-11-13T22:06:52.532393+00:00",
+    "http_status": 200,
+    "content_type": "text/html;charset=utf-8",
+    "bytes": 20325,
+    "sha256": "8dda851a514205d5d01fbdc24e5883e5a1db9911e2d24084368d00439aa073e7",
+    "path": "D:\\PythohProject\\quant_investment\\reports\\data_reconciliation_2026-11-13\\payments\\tiingo_dividends_documentation.html",
+    "review_status": "PENDING_HUMAN_REVIEW",
+    "retrieval_status": "RETRIEVED"
+  }
+]

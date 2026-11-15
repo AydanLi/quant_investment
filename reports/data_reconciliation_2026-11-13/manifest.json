@@ -1,0 +1,357 @@
+{
+  "created_at": "2026-11-13T22:22:30.282804+00:00",
+  "status": "PENDING_HUMAN_REVIEW",
+  "files": [
+    {
+      "path": "acquisition/collection_summary.json",
+      "bytes": 561471,
+      "sha256": "b671e08b8285002dd631571050ad2e8221d4addded1c26e7db7617a959c87acf"
+    },
+    {
+      "path": "acquisition/payment_capability_probe.json",
+      "bytes": 582,
+      "sha256": "ab3b4b240ea67851776e8a788128a131c54f076ab36889a64e2d28484ae3fae4"
+    },
+    {
+      "path": "acquisition/quality_report.json",
+      "bytes": 4310304,
+      "sha256": "a982fc486fd5dc66574b14e78ef2bbe8db339346e0cfd5bfd97f213c000c9e29"
+    },
+    {
+      "path": "acquisition/readiness.json",
+      "bytes": 5326,
+      "sha256": "c8a8a61902f6d6e8ed1d868b84733f98dc86502f7ad9c76fb7339fe0b6895b58"
+    },
+    {
+      "path": "acquisition/semantic_issue_changes.json",
+      "bytes": 12633,
+      "sha256": "8000e1722eec138466934831a397748f68c7fa2a8564e0e95e9c606ce1655279"
+    },
+    {
+      "path": "acquisition/snapshot_7_to_8_diff.json",
+      "bytes": 4772,
+      "sha256": "be39e24d691f5cb48a36e7f4843c4467934cd1dd1ef85597e75e35ff5f57b09d"
+    },
+    {
+      "path": "acquisition/snapshot_8_issues.json",
+      "bytes": 17273629,
+      "sha256": "b9367802c56e8b2a9191a30b7e9654f8d5dfec174cf808246bbed1f2b19fea9e"
+    },
+    {
+      "path": "acquisition/snapshot_8_pending_review.csv",
+      "bytes": 1910349,
+      "sha256": "bd29ce30cd7cede4f91de7146e8c94137f64bad82aebea1834b1e60d6e690a81"
+    },
+    {
+      "path": "acquisition/snapshot_8_summary.json",
+      "bytes": 12125,
+      "sha256": "b46b678b1989a647303a933ff69e45de45c71a93b9a8c8e5cf4c0511d7d3875d"
+    },
+    {
+      "path": "acquisition/snapshot_hash_preservation.json",
+      "bytes": 1599,
+      "sha256": "e73f3cf5907e66ca4fad7acf44a883fe3b51209e222ca6e4921ef9472e6c3b2e"
+    },
+    {
+      "path": "acquisition/status_summary.json",
+      "bytes": 2114,
+      "sha256": "f1f2665a92a41cc1bc6c5ccc0937ffb1302713e6ae2199ac623ce1aef8b5dfb9"
+    },
+    {
+      "path": "acquisition/tiingo_request_ledger.json",
+      "bytes": 3686,
+      "sha256": "dfce7a5486f0070971da0343c8acff2fa38320ba180d97d5a8cbc167011053a2"
+    },
+    {
+      "path": "open_prices/baseline_cases.csv",
+      "bytes": 17029,
+      "sha256": "96de6fc2efe34385af7a85bce0b71bb925c03a854ba3df6c25fe370e649855ca"
+    },
+    {
+      "path": "open_prices/baseline_cases.json",
+      "bytes": 93272,
+      "sha256": "8a4746d85fc929f12d0f1dd289fb6c49d47b0dbd13a0512d1fe49bbcc361c47c"
+    },
+    {
+      "path": "open_prices/collect_baseline.py",
+      "bytes": 14789,
+      "sha256": "4c66b3a22cfdc8f4a1b332d48028c4d4e77e4faf92e5be444b4dc57a3bf8cae6"
+    },
+    {
+      "path": "open_prices/manifest.json",
+      "bytes": 1479,
+      "sha256": "4fdc214573d3a0f41515c9fd9d875226ea0644eeed194eaffb03e0fcd1526bcd"
+    },
+    {
+      "path": "open_prices/README.md",
+      "bytes": 3802,
+      "sha256": "588c26a9037adaebfc0c626afd6b71dd69457923ec400e5abb7a28f8a5bb3bb8"
+    },
+    {
+      "path": "open_prices/README_EN.md",
+      "bytes": 4245,
+      "sha256": "e27930daeef49e307e00c91f61c33c068a07f9c27be8194061dc888ace3ad9da"
+    },
+    {
+      "path": "open_prices/refresh_comparison.csv",
+      "bytes": 9009,
+      "sha256": "4cb38f284e1ce57f819921c317386f4a8fd0bec38c43cacc4bab2d0f9d3aaf5a"
+    },
+    {
+      "path": "open_prices/refresh_comparison.json",
+      "bytes": 98227,
+      "sha256": "54f78c62bfa6c64022d8c2d89445ed3d8207296e2fd9f30ee28f210405d1eda8"
+    },
+    {
+      "path": "payments/extract_candidates.py",
+      "bytes": 11765,
+      "sha256": "8a8b54ba3c75c2083427741f13f812f1d26dfd0e5dfe32fe4bc46c9288153b59"
+    },
+    {
+      "path": "payments/package_manifest.json",
+      "bytes": 4365,
+      "sha256": "350ea3881c7e9df10402fd2571150da82104812d7f1db9272f1594f621641c98"
+    },
+    {
+      "path": "payments/README.md",
+      "bytes": 5751,
+      "sha256": "6981a9db5c03ddcae8e041c9d66cc1961609a902571db030c9c9b884e0432778"
+    },
+    {
+      "path": "payments/README_EN.md",
+      "bytes": 6236,
+      "sha256": "c217c4b551b8f45801f4c829da348a3466661757b43a4e8f7f137b6c9577e658"
+    },
+    {
+      "path": "payments/retrieval_manifest.json",
+      "bytes": 1938,
+      "sha256": "09c5595e238ab3519fc2f78e2c05ed622d241f9d438ce7c90096f00218e3997e"
+    },
+    {
+      "path": "payments/snapshot_7/coverage_by_issuer_year.csv",
+      "bytes": 3053,
+      "sha256": "279a728e4051f45bb2cf4b8e78ad1f0cc38f94e4629555422cba2cae4d22851d"
+    },
+    {
+      "path": "payments/snapshot_7/excluded_non_cash_events.json",
+      "bytes": 1229,
+      "sha256": "271aca549e380fbc78686abe6f25e5dfb1d0a7da3faf88edfc156ca8162f961a"
+    },
+    {
+      "path": "payments/snapshot_7/issuer_payment_candidates.csv",
+      "bytes": 580237,
+      "sha256": "ece5eb9e8b3b9de2019b0378461938f2b8dde1471d85cb20aa1cd5905847bef8"
+    },
+    {
+      "path": "payments/snapshot_7/issuer_payment_candidates.json",
+      "bytes": 2105768,
+      "sha256": "8b8bd3de750ff747a6dd283ebf88ecf6da047aa6be7d6ee8949f92db7f100566"
+    },
+    {
+      "path": "payments/snapshot_7/missing_payment_events.json",
+      "bytes": 1321500,
+      "sha256": "f40b73476c798ad9ac01286602563e340b8738a4cc334b6a726992d94419fde7"
+    },
+    {
+      "path": "payments/snapshot_7/package_manifest.json",
+      "bytes": 2580,
+      "sha256": "7d201e78b75b36e5335bc182b0cf66f4cfd63ec622015bbb2b767626dd5e83c2"
+    },
+    {
+      "path": "payments/snapshot_7/payment_coverage_summary.json",
+      "bytes": 41628,
+      "sha256": "0ef407471e24503a1ae1fdc14ed000f7cc8266062413995af091b6762512c0fd"
+    },
+    {
+      "path": "payments/snapshot_8/coverage_by_issuer_year.csv",
+      "bytes": 3053,
+      "sha256": "ace6dae091efe6c3052e2e063748a123e41c8b63a7079e601cce0b878b12b803"
+    },
+    {
+      "path": "payments/snapshot_8/excluded_non_cash_events.json",
+      "bytes": 1229,
+      "sha256": "0ce37a2479dabc29fb45f8c03648c33e326e265cb65d0528d3365145bd257f43"
+    },
+    {
+      "path": "payments/snapshot_8/issuer_payment_candidates.csv",
+      "bytes": 581287,
+      "sha256": "d35cff99776e419ea2db2674cfeac621003183e9d64dcdb844164e2058298cee"
+    },
+    {
+      "path": "payments/snapshot_8/issuer_payment_candidates.json",
+      "bytes": 2109640,
+      "sha256": "8b8ba44bac65553eee456ddabed0446d750219387c7e646525be712cadc7e565"
+    },
+    {
+      "path": "payments/snapshot_8/missing_payment_events.json",
+      "bytes": 1329823,
+      "sha256": "529da4a6fab5a45f798204f147367acc327286ab33cc77e23bb3b0925e72e48b"
+    },
+    {
+      "path": "payments/snapshot_8/payment_coverage_summary.json",
+      "bytes": 41630,
+      "sha256": "9ef2899dc87c39c9fc7d19be0bcdbc09e2b842942c3e340d112b1570e170836f"
+    },
+    {
+      "path": "payments/spdr-etf-historical-distributions.xlsx",
+      "bytes": 584557,
+      "sha256": "4add18439e505ba6c114bea5d352ac68b1ea5420bc99abdf2e21500dd6f1faa2"
+    },
+    {
+      "path": "payments/ssga_dividend_distributions.html",
+      "bytes": 79374,
+      "sha256": "668530470b72d7797c168893cb041fc923503bf335b1b6587b48461291477703"
+    },
+    {
+      "path": "payments/tiingo_dividends_documentation.html",
+      "bytes": 20325,
+      "sha256": "8dda851a514205d5d01fbdc24e5883e5a1db9911e2d24084368d00439aa073e7"
+    },
+    {
+      "path": "README.md",
+      "bytes": 4483,
+      "sha256": "fc9080f88f952c46050e6aab45db04f849194335ef0e6fbd8069b467df3d5c94"
+    },
+    {
+      "path": "README_EN.md",
+      "bytes": 4959,
+      "sha256": "376f69fd3ca313f8f822c125f59eb4016adf9726763fdd03d84f491de200b25b"
+    },
+    {
+      "path": "validation.json",
+      "bytes": 1293,
+      "sha256": "bd206e1e17d0ac50764798bb5aa9ffe973055eb09d39adadcff6eed3ae7b8b4b"
+    },
+    {
+      "path": "xlf/box_2016_xlf_adjustment.pdf",
+      "bytes": 1481896,
+      "sha256": "435207f5c91adc2741225beac9fbd7c88ebb8d66de4b851890219c912cbe197c"
+    },
+    {
+      "path": "xlf/box_memo_page1.png",
+      "bytes": 295794,
+      "sha256": "10e8735536cef6a51501a6ade14eaa2d57a6460a46df17894520089231c87293"
+    },
+    {
+      "path": "xlf/daiwa_20160923_notice.pdf",
+      "bytes": 139475,
+      "sha256": "a5572d4d8f05e71be1becd90cfd2648230d07964d03a9e5d6f799b3d6c736a50"
+    },
+    {
+      "path": "xlf/daiwa_notice-1.png",
+      "bytes": 410523,
+      "sha256": "7c256ba9769def6df6070f024dab637c3acff963cd2bb15aeb0d0e932a3c68f4"
+    },
+    {
+      "path": "xlf/issuer_distribution_row.json",
+      "bytes": 1430,
+      "sha256": "859775739c9004f0daa589029be5b027b827959edae8c9e9e3e74da78a871d12"
+    },
+    {
+      "path": "xlf/package_manifest.json",
+      "bytes": 4438,
+      "sha256": "9fb7ab2676e74769f567ecc9bfb979b9ed3d7fb5a7046fd7926414a054d34b2c"
+    },
+    {
+      "path": "xlf/README.md",
+      "bytes": 5313,
+      "sha256": "6b29823af7640734814895cf144d0358105ad978835af90b294cd304a5a95d28"
+    },
+    {
+      "path": "xlf/README_EN.md",
+      "bytes": 5563,
+      "sha256": "6943f0128cf575179628753b8c8f1b91e1fee076a28e400e0cdcab580676628f"
+    },
+    {
+      "path": "xlf/retrieval_manifest.json",
+      "bytes": 6033,
+      "sha256": "6e20dafffa52178c67b92cc622326f92b5080139fca12a28eadd750c33f3f0d6"
+    },
+    {
+      "path": "xlf/sec_reader_summary.json",
+      "bytes": 784,
+      "sha256": "d79dfa2b264d3058c666ce10560fe693e06c8a824c3dadce51e8324ad5a7e1df"
+    },
+    {
+      "path": "xlf/sec_xlf_2016_ncsr.html.failed-response",
+      "bytes": 4819,
+      "sha256": "1d2749c1f34767dc0b1340b18cd4e5f45f3d135a26808d01561520c50b203070"
+    },
+    {
+      "path": "xlf/ssga_form8937-1.png",
+      "bytes": 95964,
+      "sha256": "f125b5b7bbe5eb1b88497c3644c52755f44cb42318d5ab9ad9d2ad92282e7963"
+    },
+    {
+      "path": "xlf/ssga_form8937-2.png",
+      "bytes": 76565,
+      "sha256": "1795fc8f7b466edd3754e96b11239a7c9fd7f051103c9e238f7b1e6c84166126"
+    },
+    {
+      "path": "xlf/ssga_form8937-3.png",
+      "bytes": 30318,
+      "sha256": "0186b4a45006b565ee5f7fc4f986642817e84ff4e282b4aed128077fec2eab4a"
+    },
+    {
+      "path": "xlf/ssga_xlf_form8937.pdf",
+      "bytes": 275869,
+      "sha256": "7533175812afe7d5924513b3cd6144bc6d5216aae76c01fe6070bd7db22ad551"
+    },
+    {
+      "path": "xlf/tiingo_eod_documentation.html",
+      "bytes": 20325,
+      "sha256": "5e4045a0c9078c016143905669c7d8ace4d76dd47dc6406f1a4dd3e25c899bea"
+    },
+    {
+      "path": "xlf/validation.json",
+      "bytes": 511,
+      "sha256": "a3bd22048252fe877a41526975cf14a84ff1425c634cc90a0a0d85b1bfd7e34e"
+    },
+    {
+      "path": "xlf/vendor_inquiries.md",
+      "bytes": 4233,
+      "sha256": "1cbb48c9a7a321629be32c554d800c69acef95b1b25b12d2142792d573ed7a3f"
+    },
+    {
+      "path": "xlf/vendor_inquiries_en.md",
+      "bytes": 4645,
+      "sha256": "b8cd27977ba4c635a802a2220c09f76576053d92789ff5eb598cfbe887da6fc9"
+    },
+    {
+      "path": "xlf/visual_review.json",
+      "bytes": 1769,
+      "sha256": "6a65c41a9d370d8e1981144864798360c06ed38b867edb691d619c498feb27b7"
+    },
+    {
+      "path": "xlf/xlf_distribution_draft.json",
+      "bytes": 2005,
+      "sha256": "8bb08b6b282f3dc4492cd78a5cac6daebbaafa7995fd589f61a773c856b76ba7"
+    },
+    {
+      "path": "xlf/xlf_raw_samples_snapshot7.csv",
+      "bytes": 3507,
+      "sha256": "bf74a48abbb383bf1b6e2804214b65c07a69da00713b7307a853ff6b51a04725"
+    },
+    {
+      "path": "xlf/xlf_source_context_snapshot7.json",
+      "bytes": 1782,
+      "sha256": "09aa90a4a0fc8215a3ef941a159ca343de66f57bec408d2ea93d7de4bf5bc613"
+    },
+    {
+      "path": "xlf/xlf_tiingo_basis_draft.json",
+      "bytes": 1443,
+      "sha256": "6d413793d42ca458f5d7fdcbc90dca1ea8254187f3bb2bdebb916671c4a54734"
+    },
+    {
+      "path": "xlf/xlf_yahoo_basis_draft.json",
+      "bytes": 1463,
+      "sha256": "858870947cdd68d949cfcaa92aab1dc8b7deee4e2ee124663fb25a3eaa4e5e15"
+    },
+    {
+      "path": "xlf/yahoo_adjusted_close_help.html",
+      "bytes": 130711,
+      "sha256": "12bf014bb03c97e5442e1b5d92ae31dcbb8e15998c33e35953ed39a6e33e5583"
+    }
+  ],
+  "file_count": 70
+}

@@ -1,0 +1,85 @@
+﻿issuer_routing_group,year,unique_cash_candidate_events,primary_records,secondary_records,issuer_candidate_events,date_valid_primary_amount_matches,confirmed_payment_events
+Invesco,2006,5,5,5,0,0,0
+Invesco,2007,5,5,5,0,0,0
+Invesco,2008,5,5,5,0,0,0
+Invesco,2009,4,4,4,0,0,0
+Invesco,2010,5,4,5,0,0,0
+Invesco,2011,5,4,5,0,0,0
+Invesco,2012,4,4,4,0,0,0
+Invesco,2013,4,4,4,0,0,0
+Invesco,2014,5,5,5,0,0,0
+Invesco,2015,4,4,4,0,0,0
+Invesco,2016,4,4,4,0,0,0
+Invesco,2017,4,4,4,0,0,0
+Invesco,2018,5,5,5,0,0,0
+Invesco,2019,5,5,5,0,0,0
+Invesco,2020,4,4,3,0,0,0
+Invesco,2021,4,4,4,0,0,0
+Invesco,2022,5,5,5,0,0,0
+Invesco,2023,6,6,6,0,0,0
+Invesco,2024,5,5,5,0,0,0
+Invesco,2025,5,5,5,0,0,0
+Invesco,2026,3,3,3,0,0,0
+State Street / SSGA,2006,42,42,42,42,36,0
+State Street / SSGA,2007,50,50,50,50,43,0
+State Street / SSGA,2008,56,56,56,56,53,0
+State Street / SSGA,2009,55,55,55,55,46,0
+State Street / SSGA,2010,44,44,44,44,44,0
+State Street / SSGA,2011,45,45,45,45,45,0
+State Street / SSGA,2012,44,44,44,44,44,0
+State Street / SSGA,2013,44,44,44,44,44,0
+State Street / SSGA,2014,44,44,44,44,44,0
+State Street / SSGA,2015,45,45,45,45,45,0
+State Street / SSGA,2016,50,50,50,50,50,0
+State Street / SSGA,2017,60,60,60,60,60,0
+State Street / SSGA,2018,60,60,60,60,22,0
+State Street / SSGA,2019,62,62,62,62,19,0
+State Street / SSGA,2020,53,53,53,52,49,0
+State Street / SSGA,2021,48,48,47,48,48,0
+State Street / SSGA,2022,57,57,57,57,54,0
+State Street / SSGA,2023,60,60,60,60,56,0
+State Street / SSGA,2024,60,60,60,60,60,0
+State Street / SSGA,2025,60,60,60,60,60,0
+State Street / SSGA,2026,44,44,44,44,43,0
+Vanguard,2006,4,4,4,0,0,0
+Vanguard,2007,4,4,4,0,0,0
+Vanguard,2008,4,4,4,0,0,0
+Vanguard,2009,4,4,4,0,0,0
+Vanguard,2010,4,4,4,0,0,0
+Vanguard,2011,4,4,4,0,0,0
+Vanguard,2012,4,4,4,0,0,0
+Vanguard,2013,4,4,4,0,0,0
+Vanguard,2014,4,4,4,0,0,0
+Vanguard,2015,4,4,4,0,0,0
+Vanguard,2016,4,4,4,0,0,0
+Vanguard,2017,4,4,4,0,0,0
+Vanguard,2018,4,4,4,0,0,0
+Vanguard,2019,4,4,4,0,0,0
+Vanguard,2020,4,4,4,0,0,0
+Vanguard,2021,4,4,4,0,0,0
+Vanguard,2022,4,4,4,0,0,0
+Vanguard,2023,4,4,4,0,0,0
+Vanguard,2024,4,4,4,0,0,0
+Vanguard,2025,4,4,4,0,0,0
+Vanguard,2026,3,3,3,0,0,0
+iShares / BlackRock,2006,62,62,62,0,0,0
+iShares / BlackRock,2007,74,74,74,0,0,0
+iShares / BlackRock,2008,78,77,78,0,0,0
+iShares / BlackRock,2009,79,79,79,0,0,0
+iShares / BlackRock,2010,81,81,81,0,0,0
+iShares / BlackRock,2011,79,79,79,0,0,0
+iShares / BlackRock,2012,76,76,72,0,0,0
+iShares / BlackRock,2013,77,77,77,0,0,0
+iShares / BlackRock,2014,74,74,74,0,0,0
+iShares / BlackRock,2015,70,70,70,0,0,0
+iShares / BlackRock,2016,73,73,73,0,0,0
+iShares / BlackRock,2017,78,78,78,0,0,0
+iShares / BlackRock,2018,79,79,79,0,0,0
+iShares / BlackRock,2019,77,77,77,0,0,0
+iShares / BlackRock,2020,75,75,75,0,0,0
+iShares / BlackRock,2021,80,80,80,0,0,0
+iShares / BlackRock,2022,78,78,78,0,0,0
+iShares / BlackRock,2023,77,77,77,0,0,0
+iShares / BlackRock,2024,78,78,78,0,0,0
+iShares / BlackRock,2025,78,78,78,0,0,0
+iShares / BlackRock,2026,49,49,49,0,0,0

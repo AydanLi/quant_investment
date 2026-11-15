@@ -1,0 +1,34 @@
+{
+  "kind": "SECURITY_DISTRIBUTION",
+  "event_id": "ssga:xlf:2016:real-estate-distribution",
+  "published_at": null,
+  "terms": {
+    "ticker": "XLF",
+    "recipient_ticker": "XLRE",
+    "ratio": 0.139146,
+    "ex_date": "2016-09-19",
+    "record_date": "2016-09-21",
+    "delivery_date": "2016-09-22",
+    "delivery_rule": "UNCONFIRMED",
+    "delivery_source": null,
+    "cost_basis_status": "CORPORATE_ACTION_ALLOCATION_PENDING",
+    "ratio_source_uri": "https://www.ssga.com/library-content/products/fund-data/etfs/us/spdr-etf-historical-distributions.xlsx",
+    "ratio_original_file_status": "ISSUER_WORKBOOK_RETRIEVED_PENDING_HUMAN_REVIEW",
+    "review_notes": "PENDING_HUMAN_REVIEW. Issuer workbook dividend!B11831:G11831 carries XLF, ex/record/payable dates and 0.139146; its generic DIVIDEND ($) header must not create cash. SEC reader and general broker notice corroborate ratio/date terms, but original SEC HTML capture is HTTP403. Delivery rule, fractional/cash handling, account receipt, vendor mappings and general cost allocation remain unknown. Publication time stays unknown."
+  },
+  "documents": [
+    {
+      "path": "../payments/spdr-etf-historical-distributions.xlsx",
+      "source_uri": "https://www.ssga.com/library-content/products/fund-data/etfs/us/spdr-etf-historical-distributions.xlsx",
+      "sha256": "4add18439e505ba6c114bea5d352ac68b1ea5420bc99abdf2e21500dd6f1faa2",
+      "locator": "sheet dividend; B11831=XLF, D11831=09/19/2016, E11831=09/21/2016, F11831=09/22/2016, G11831=0.139146; G1 generic DIVIDEND ($), known noncash event"
+    },
+    {
+      "path": "ssga_xlf_form8937.pdf",
+      "source_uri": "https://www.ssga.com/library-content/products/fund-docs/etfs/us/tax-documents/US-Form-8937-XLF-Signed-New.pdf",
+      "sha256": "7533175812afe7d5924513b3cd6144bc6d5216aae76c01fe6070bd7db22ad551",
+      "locator": "All 3 pages visually reviewed; dates/tax classification only, not cash-delivery proof"
+    }
+  ],
+  "supersedes_id": 4
+}

@@ -1,0 +1,36 @@
+{
+  "kind": "PRICE_BASIS",
+  "event_id": "ssga:xlf:2016:real-estate-distribution:secondary:yahoo",
+  "published_at": null,
+  "terms": {
+    "event_id": "ssga:xlf:2016:real-estate-distribution",
+    "ticker": "XLF",
+    "role": "secondary",
+    "provider": "yahoo",
+    "action_mapping": "security_distribution",
+    "source_snapshot_id": 7,
+    "raw_data_hash": "467328025f75f055b74f3efebf2e506367fa3a4a79a61b714fae6524495b9024",
+    "source_action_keys": [
+      "XLF|2016-09-19|split"
+    ],
+    "fields": [],
+    "operation": null,
+    "factor": null,
+    "start_date": null,
+    "end_date": null,
+    "target_basis": "as_traded",
+    "review_notes": "PENDING_HUMAN_REVIEW. Source snapshot 7 and exact original action revisions are bound; operation, factor, affected fields and bounded dates remain unconfirmed. Generic documentation does not authorize an event-specific transformation. No price ratio was fitted.",
+    "source_action_revisions": {
+      "XLF|2016-09-19|split": "fea18102b72d58c5fae2e9d0637856e87a860e4b45feac57f2ef553cd0f9b25d"
+    }
+  },
+  "documents": [
+    {
+      "path": "yahoo_adjusted_close_help.html",
+      "source_uri": "https://help.yahoo.com/kb/finance-for-web/adjusted-close-sln28256.html",
+      "sha256": "12bf014bb03c97e5442e1b5d92ae31dcbb8e15998c33e35953ed39a6e33e5583",
+      "locator": "Generic field definitions; not event-specific conversion authority"
+    }
+  ],
+  "supersedes_id": 6
+}

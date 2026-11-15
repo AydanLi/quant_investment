@@ -1,0 +1,140 @@
+{
+  "budget": 50,
+  "reservations": [
+    {
+      "sequence": 1,
+      "reserved_at": "2026-11-13T22:09:22.138810+00:00",
+      "phase": "PAYMENT_CAPABILITY_PROBE"
+    },
+    {
+      "sequence": 2,
+      "reserved_at": "2026-11-13T22:09:22.587448+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 3,
+      "reserved_at": "2026-11-13T22:09:22.795321+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 4,
+      "reserved_at": "2026-11-13T22:09:23.051270+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 5,
+      "reserved_at": "2026-11-13T22:09:23.372696+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 6,
+      "reserved_at": "2026-11-13T22:09:23.646120+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 7,
+      "reserved_at": "2026-11-13T22:09:23.907347+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 8,
+      "reserved_at": "2026-11-13T22:09:24.172667+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 9,
+      "reserved_at": "2026-11-13T22:09:24.443843+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 10,
+      "reserved_at": "2026-11-13T22:09:24.767256+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 11,
+      "reserved_at": "2026-11-13T22:09:25.115379+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 12,
+      "reserved_at": "2026-11-13T22:09:25.421725+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 13,
+      "reserved_at": "2026-11-13T22:09:25.729375+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 14,
+      "reserved_at": "2026-11-13T22:09:26.040583+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 15,
+      "reserved_at": "2026-11-13T22:09:26.388046+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 16,
+      "reserved_at": "2026-11-13T22:09:26.690399+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 17,
+      "reserved_at": "2026-11-13T22:09:26.997236+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 18,
+      "reserved_at": "2026-11-13T22:09:27.321078+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 19,
+      "reserved_at": "2026-11-13T22:09:27.628438+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 20,
+      "reserved_at": "2026-11-13T22:09:27.914540+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 21,
+      "reserved_at": "2026-11-13T22:09:28.222939+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 22,
+      "reserved_at": "2026-11-13T22:09:28.524340+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 23,
+      "reserved_at": "2026-11-13T22:09:28.852040+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 24,
+      "reserved_at": "2026-11-13T22:09:29.110541+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 25,
+      "reserved_at": "2026-11-13T22:09:29.288103+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 26,
+      "reserved_at": "2026-11-13T22:09:29.584700+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    },
+    {
+      "sequence": 27,
+      "reserved_at": "2026-11-13T22:09:29.876507+00:00",
+      "phase": "FULL_HISTORY_REFRESH"
+    }
+  ]
+}

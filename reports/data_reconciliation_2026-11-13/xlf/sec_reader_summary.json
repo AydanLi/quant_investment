@@ -1,0 +1,17 @@
+{
+  "observed_at": "2026-11-13T22:10:24.943397+00:00",
+  "source_uri": "https://www.sec.gov/Archives/edgar/data/1064641/000119312516786454/d235287dncsr.htm",
+  "capture_type": "WEB_READER_SUMMARY_NOT_ORIGINAL_HTML",
+  "original_html_http_status": 403,
+  "locator": "Annual Report September 30, 2016; Notes to Financial Statements, Organization, printed page 94",
+  "paraphrased_terms": {
+    "declaration_date": "2016-09-16",
+    "record_date": "2016-09-21",
+    "paid_date": "2016-09-22",
+    "source_security": "XLF",
+    "recipient_security": "XLRE",
+    "recipient_shares_per_source_share": 0.139146
+  },
+  "review_status": "PENDING_HUMAN_REVIEW",
+  "limitation": "Reader summary is not a downloaded issuer original or proof of individual cash-account delivery."
+}

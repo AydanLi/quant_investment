@@ -1,0 +1,48 @@
+{
+  "manifest_version": "open_price_case_package_v1",
+  "recorded_at": "2026-11-13T22:14:12.871980+00:00",
+  "baseline_snapshot_id": 7,
+  "baseline_ingestion_attempt_id": 1,
+  "current_snapshot_id": 8,
+  "current_ingestion_attempt_id": 2,
+  "case_count": 32,
+  "additional_provider_requests_by_this_subtask": 0,
+  "all_cases_unreviewed": true,
+  "files": [
+    {
+      "path": "baseline_cases.csv",
+      "bytes": 17029,
+      "sha256": "96de6fc2efe34385af7a85bce0b71bb925c03a854ba3df6c25fe370e649855ca"
+    },
+    {
+      "path": "baseline_cases.json",
+      "bytes": 93272,
+      "sha256": "8a4746d85fc929f12d0f1dd289fb6c49d47b0dbd13a0512d1fe49bbcc361c47c"
+    },
+    {
+      "path": "collect_baseline.py",
+      "bytes": 14789,
+      "sha256": "4c66b3a22cfdc8f4a1b332d48028c4d4e77e4faf92e5be444b4dc57a3bf8cae6"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3802,
+      "sha256": "588c26a9037adaebfc0c626afd6b71dd69457923ec400e5abb7a28f8a5bb3bb8"
+    },
+    {
+      "path": "README_EN.md",
+      "bytes": 4245,
+      "sha256": "e27930daeef49e307e00c91f61c33c068a07f9c27be8194061dc888ace3ad9da"
+    },
+    {
+      "path": "refresh_comparison.csv",
+      "bytes": 9009,
+      "sha256": "4cb38f284e1ce57f819921c317386f4a8fd0bec38c43cacc4bab2d0f9d3aaf5a"
+    },
+    {
+      "path": "refresh_comparison.json",
+      "bytes": 98227,
+      "sha256": "54f78c62bfa6c64022d8c2d89445ed3d8207296e2fd9f30ee28f210405d1eda8"
+    }
+  ]
+}

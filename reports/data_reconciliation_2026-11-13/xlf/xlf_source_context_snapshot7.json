@@ -1,0 +1,66 @@
+{
+  "source_snapshot_id": 7,
+  "snapshot_as_of": "2026-09-30T21:37:57.228178+00:00",
+  "raw_data_hash": "467328025f75f055b74f3efebf2e506367fa3a4a79a61b714fae6524495b9024",
+  "raw_hash_model": "canonical_daily_v2",
+  "sampling_note": "Immutable raw publications; no conversion or independent price adjudication.",
+  "raw_actions": [
+    {
+      "id": 35453,
+      "snapshot_id": 7,
+      "ticker": "XLF",
+      "ex_date": "2016-09-16",
+      "action_type": "dividend",
+      "role": "primary",
+      "cash_amount": 0.114386,
+      "split_factor": 1.0,
+      "status": "active",
+      "source": "tiingo",
+      "payment_date": null,
+      "payment_source": null
+    },
+    {
+      "id": 38289,
+      "snapshot_id": 7,
+      "ticker": "XLF",
+      "ex_date": "2016-09-16",
+      "action_type": "dividend",
+      "role": "secondary",
+      "cash_amount": 0.092608,
+      "split_factor": 1.0,
+      "status": "active",
+      "source": "yahoo",
+      "payment_date": null,
+      "payment_source": null
+    },
+    {
+      "id": 35454,
+      "snapshot_id": 7,
+      "ticker": "XLF",
+      "ex_date": "2016-09-19",
+      "action_type": "dividend",
+      "role": "primary",
+      "cash_amount": 4.44014886,
+      "split_factor": 1.0,
+      "status": "active",
+      "source": "tiingo",
+      "payment_date": null,
+      "payment_source": null
+    },
+    {
+      "id": 38330,
+      "snapshot_id": 7,
+      "ticker": "XLF",
+      "ex_date": "2016-09-19",
+      "action_type": "split",
+      "role": "secondary",
+      "cash_amount": 0.0,
+      "split_factor": 1.231,
+      "status": "active",
+      "source": "yahoo",
+      "payment_date": null,
+      "payment_source": null
+    }
+  ],
+  "review_status": "PENDING_HUMAN_REVIEW"
+}

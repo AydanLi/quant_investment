@@ -1,0 +1,496 @@
+{
+  "snapshot_id": 8,
+  "ingestion_attempt_id": 2,
+  "counts": {
+    "raw": 7457,
+    "explained": 0,
+    "remaining": 7459
+  },
+  "by_code": {
+    "CROSS_SOURCE_OPEN_MISMATCH": 4131,
+    "CROSS_SOURCE_CLOSE_MISMATCH": 3204,
+    "UNCONFIRMED_EXTREME_RETURN": 26,
+    "CORPORATE_ACTION_VALUE_MISMATCH": 85,
+    "CORPORATE_ACTION_MISMATCH": 11,
+    "SECURITY_DISTRIBUTION_EVIDENCE_PENDING": 1,
+    "KNOWN_NON_CASH_DISTRIBUTION_UNVERIFIED": 1
+  },
+  "groups": {
+    "SUPPLIER_PRICE_RECONCILIATION_REQUIRED": 1942,
+    "RETURN_AND_ACTION_RECONCILIATION_REQUIRED": 26,
+    "XLF_PRICE_BASIS_REVIEW_REQUIRED": 5393,
+    "ACTION_EVENT_DOCUMENTS_REQUIRED": 96,
+    "ISSUER_AND_SUPPLIER_EVIDENCE_REQUIRED": 2
+  },
+  "freshness": {
+    "evaluated_at": "2026-11-13T22:12:02.247859+00:00",
+    "expected_session": "2026-11-13",
+    "latest_session": "2026-11-12",
+    "current": false
+  },
+  "per_ticker_source_coverage": [
+    {
+      "role": "primary",
+      "ticker": "BIL",
+      "source": "tiingo",
+      "first_session": "2007-05-30",
+      "latest_session": "2026-11-13",
+      "sessions": 4898
+    },
+    {
+      "role": "primary",
+      "ticker": "DBC",
+      "source": "tiingo",
+      "first_session": "2006-02-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5228
+    },
+    {
+      "role": "primary",
+      "ticker": "EEM",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "EFA",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "GLD",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "HYG",
+      "source": "tiingo",
+      "first_session": "2007-04-11",
+      "latest_session": "2026-11-13",
+      "sessions": 4932
+    },
+    {
+      "role": "primary",
+      "ticker": "IEF",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "IWM",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "LQD",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "MDY",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "QQQ",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "SHY",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "SPY",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "TIP",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "TLT",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "VNQ",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLB",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLE",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLF",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLI",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLK",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLP",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLRE",
+      "source": "tiingo",
+      "first_session": "2015-10-08",
+      "latest_session": "2026-11-13",
+      "sessions": 2792
+    },
+    {
+      "role": "primary",
+      "ticker": "XLU",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLV",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "XLY",
+      "source": "tiingo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "primary",
+      "ticker": "^VIX",
+      "source": "cboe",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-12",
+      "sessions": 5282
+    },
+    {
+      "role": "secondary",
+      "ticker": "BIL",
+      "source": "yahoo",
+      "first_session": "2007-05-30",
+      "latest_session": "2026-11-13",
+      "sessions": 4898
+    },
+    {
+      "role": "secondary",
+      "ticker": "DBC",
+      "source": "yahoo",
+      "first_session": "2006-02-06",
+      "latest_session": "2026-11-13",
+      "sessions": 5227
+    },
+    {
+      "role": "secondary",
+      "ticker": "EEM",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "EFA",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "GLD",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "HYG",
+      "source": "yahoo",
+      "first_session": "2007-04-11",
+      "latest_session": "2026-11-13",
+      "sessions": 4932
+    },
+    {
+      "role": "secondary",
+      "ticker": "IEF",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "IWM",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "LQD",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "MDY",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "QQQ",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "SHY",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "SPY",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "TIP",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "TLT",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "VNQ",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLB",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLE",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLF",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLI",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLK",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLP",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLRE",
+      "source": "yahoo",
+      "first_session": "2015-10-08",
+      "latest_session": "2026-11-13",
+      "sessions": 2792
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLU",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLV",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "XLY",
+      "source": "yahoo",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-13",
+      "sessions": 5250
+    },
+    {
+      "role": "secondary",
+      "ticker": "^VIX",
+      "source": "fred_vixcls",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-12",
+      "sessions": 5282
+    }
+  ],
+  "limiting_coverage": [
+    {
+      "role": "primary",
+      "ticker": "^VIX",
+      "source": "cboe",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-12",
+      "sessions": 5282
+    },
+    {
+      "role": "secondary",
+      "ticker": "^VIX",
+      "source": "fred_vixcls",
+      "first_session": "2006-01-03",
+      "latest_session": "2026-11-12",
+      "sessions": 5282
+    }
+  ],
+  "raw_dividend_counts": {
+    "primary": 2845,
+    "secondary": 2841
+  },
+  "actual_db_evidence": {
+    "payment_evidence_rows": 0,
+    "economic_evidence_by_status": {
+      "DRAFT": 6
+    },
+    "admission_runs": 0,
+    "execution_fills": 0
+  },
+  "all_review_fields_empty": true
+}

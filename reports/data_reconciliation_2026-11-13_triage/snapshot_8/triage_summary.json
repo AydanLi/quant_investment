@@ -1,0 +1,71 @@
+{
+  "generated_at": "2026-11-14T03:38:07.754090+00:00",
+  "status": "PROPOSAL_ONLY_NO_ADJUDICATION",
+  "snapshot_id": 8,
+  "raw_data_hash": "1e6d0d86e7896c4ddaa2d5f335cf58aa3e0429edf2049b3a8dca9540f47ac130",
+  "quality_model_version": "raw_ohlcv_actions_v5",
+  "inputs": {
+    "issues": {
+      "path": "/sessions/rcw-013jjaqsucuxlqk5bkw33rsj/mnt/quant_investment/reports/data_reconciliation_2026-11-13/acquisition/snapshot_8_issues.json",
+      "sha256": "b9367802c56e8b2a9191a30b7e9654f8d5dfec174cf808246bbed1f2b19fea9e"
+    },
+    "issuer_candidates": {
+      "path": "/sessions/rcw-013jjaqsucuxlqk5bkw33rsj/mnt/quant_investment/reports/data_reconciliation_2026-11-13/payments/snapshot_8/issuer_payment_candidates.csv",
+      "sha256": "d35cff99776e419ea2db2674cfeac621003183e9d64dcdb844164e2058298cee"
+    },
+    "database_opened_read_only": "/sessions/rcw-013jjaqsucuxlqk5bkw33rsj/mnt/quant_investment/quant_research.db"
+  },
+  "gates": {
+    "block_bps": 20.0,
+    "warn_bps": 5.0,
+    "dividend_half_unit": 0.0005,
+    "extreme_return_floor": 0.05,
+    "arca_transfer_marker": "2008-11-06"
+  },
+  "issue_count": 7459,
+  "by_review_unit": {
+    "ROW": 2100,
+    "RULE": 5354,
+    "EVENT": 5
+  },
+  "by_root_cause": {
+    "VENDOR_BASIS_ONLY": 5244,
+    "PRICE_DEFINITION_PRE_ARCA_TRANSFER": 1754,
+    "PRICE_DEFINITION_POST_ARCA_TRANSFER": 215,
+    "SECONDARY_DEGENERATE_OPEN": 122,
+    "DIVIDEND_ROUNDED_BEFORE_ADJUSTMENT": 61,
+    "EXTREME_RETURN_BOTH_SOURCES_SAME_DIRECTION": 25,
+    "DIVIDEND_AMOUNT_CONFLICT": 13,
+    "DIVIDEND_ROUNDING_BOUNDARY": 11,
+    "DIVIDEND_PRESENT_IN_ONE_SOURCE": 9,
+    "VENDOR_BASIS_EVENT_DAY": 5
+  },
+  "by_root_cause_and_handling": {
+    "VENDOR_BASIS_ONLY -> AUTO_RESOLVE_BY_BASIS_RULE [RULE]": 5244,
+    "PRICE_DEFINITION_PRE_ARCA_TRANSFER -> THIRD_SOURCE_VOTE_ELSE_ADVERSE_FILL [ROW]": 1754,
+    "PRICE_DEFINITION_POST_ARCA_TRANSFER -> THIRD_SOURCE_VOTE_ELSE_ADVERSE_FILL [ROW]": 215,
+    "SECONDARY_DEGENERATE_OPEN -> THIRD_SOURCE_VOTE_ELSE_ADVERSE_FILL [ROW]": 122,
+    "DIVIDEND_ROUNDED_BEFORE_ADJUSTMENT -> ISSUER_ARBITRATION_KEEP_PRIMARY [RULE]": 61,
+    "EXTREME_RETURN_BOTH_SOURCES_SAME_DIRECTION -> RULE_CHANGE_DIRECTIONAL_CONFIRMATION [RULE]": 25,
+    "DIVIDEND_AMOUNT_CONFLICT -> ISSUER_ARBITRATION_KEEP_PRIMARY [RULE]": 12,
+    "DIVIDEND_PRESENT_IN_ONE_SOURCE -> FETCH_ISSUER_DOCUMENT_ROW_REVIEW [ROW]": 8,
+    "DIVIDEND_ROUNDING_BOUNDARY -> ISSUER_ARBITRATION_KEEP_PRIMARY [RULE]": 7,
+    "VENDOR_BASIS_EVENT_DAY -> COVERED_BY_EVENT_EVIDENCE [EVENT]": 5,
+    "DIVIDEND_ROUNDING_BOUNDARY -> ROUNDING_RULE_THEN_ISSUER_DOCUMENT [RULE]": 4,
+    "DIVIDEND_PRESENT_IN_ONE_SOURCE -> ISSUER_ARBITRATION_KEEP_PRIMARY [RULE]": 1,
+    "DIVIDEND_AMOUNT_CONFLICT -> FETCH_ISSUER_DOCUMENT_ROW_REVIEW [ROW]": 1
+  },
+  "row_review": {
+    "total": 2100,
+    "price_rows": 2091,
+    "price_rows_decision_relevant": 145,
+    "price_rows_decision_relevant_from_2009": 12,
+    "price_rows_within_other_range": 2017,
+    "non_price_rows": 9
+  },
+  "self_checks": {
+    "all_issues_classified_once": true,
+    "qa_value_reproduction_failures": 0,
+    "unclassified": 0
+  }
+}

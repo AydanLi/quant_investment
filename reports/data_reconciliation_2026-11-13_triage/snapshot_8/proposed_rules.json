@@ -1,0 +1,190 @@
+[
+  {
+    "rule_id": "BASIS:XLF|2016-09-19|secondary_split_1.231",
+    "title": "Vendor price-basis action",
+    "predicate": "Divide primary OHLC and cash by the secondary's own split-like action before comparing; accept only rows whose residual is within the unchanged block gate.",
+    "status": "PROPOSED_NOT_APPLIED",
+    "issue_count": 5244,
+    "by_code": {
+      "CROSS_SOURCE_OPEN_MISMATCH": 2605,
+      "CROSS_SOURCE_CLOSE_MISMATCH": 2639
+    },
+    "tickers": [
+      "XLF"
+    ],
+    "first_session": "2006-01-03",
+    "last_session": "2016-09-16"
+  },
+  {
+    "rule_id": "THIRD_SOURCE_VOTE",
+    "title": "Open/close definition difference",
+    "predicate": "Fetch a third source with a documented open/close definition; resolve where two of three agree within the warning gate; otherwise fill at the adverse price in research replays.",
+    "status": "PROPOSED_NOT_APPLIED",
+    "issue_count": 1969,
+    "by_code": {
+      "CROSS_SOURCE_OPEN_MISMATCH": 1404,
+      "CROSS_SOURCE_CLOSE_MISMATCH": 565
+    },
+    "tickers": [
+      "DBC",
+      "EEM",
+      "EFA",
+      "GLD",
+      "HYG",
+      "IEF",
+      "IWM",
+      "LQD",
+      "MDY",
+      "QQQ",
+      "SHY",
+      "SPY",
+      "TIP",
+      "TLT",
+      "VNQ",
+      "XLB",
+      "XLE",
+      "XLF",
+      "XLI",
+      "XLK",
+      "XLP",
+      "XLRE",
+      "XLU",
+      "XLV",
+      "XLY"
+    ],
+    "first_session": "2006-01-18",
+    "last_session": "2017-12-07"
+  },
+  {
+    "rule_id": "SECONDARY_BAR_DEFECT",
+    "title": "Secondary open equals its close or previous close",
+    "predicate": "Treat the secondary bar as unusable for the open cross-check; confirm the primary open against a third source.",
+    "status": "PROPOSED_NOT_APPLIED",
+    "issue_count": 122,
+    "by_code": {
+      "CROSS_SOURCE_OPEN_MISMATCH": 122
+    },
+    "tickers": [
+      "DBC",
+      "EEM",
+      "EFA",
+      "GLD",
+      "HYG",
+      "IEF",
+      "IWM",
+      "LQD",
+      "MDY",
+      "QQQ",
+      "SHY",
+      "SPY",
+      "TLT",
+      "VNQ",
+      "XLB",
+      "XLE",
+      "XLF",
+      "XLI",
+      "XLK",
+      "XLP",
+      "XLU",
+      "XLV",
+      "XLY"
+    ],
+    "first_session": "2006-02-09",
+    "last_session": "2017-12-07"
+  },
+  {
+    "rule_id": "DIVIDEND_ROUNDING_AS_TRADED",
+    "title": "Secondary dividend rounded before split adjustment",
+    "predicate": "Compare on the as-traded basis with half of the secondary's last published decimal (boundary rows: one full unit).",
+    "status": "PROPOSED_NOT_APPLIED",
+    "issue_count": 72,
+    "by_code": {
+      "CORPORATE_ACTION_VALUE_MISMATCH": 72
+    },
+    "tickers": [
+      "BIL",
+      "HYG",
+      "MDY",
+      "SHY",
+      "TIP",
+      "XLF",
+      "XLI",
+      "XLP",
+      "XLV"
+    ],
+    "first_session": "2006-03-17",
+    "last_session": "2023-12-14"
+  },
+  {
+    "rule_id": "DIRECTIONAL_CONFIRMATION",
+    "title": "Extreme return seen in both sources",
+    "predicate": "Confirm when the secondary return has the same sign and exceeds the floor; the 0.2% return gap gate inherits close-definition noise.",
+    "status": "PROPOSED_NOT_APPLIED",
+    "issue_count": 25,
+    "by_code": {
+      "UNCONFIRMED_EXTREME_RETURN": 25
+    },
+    "tickers": [
+      "MDY",
+      "XLE",
+      "XLF",
+      "XLI",
+      "XLK",
+      "XLU",
+      "XLV",
+      "XLY"
+    ],
+    "first_session": "2008-09-19",
+    "last_session": "2008-10-28"
+  },
+  {
+    "rule_id": "ISSUER_ARBITRATION",
+    "title": "Issuer document decides corporate-action conflicts",
+    "predicate": "Use the issuer distribution table as the authority for amount and existence.",
+    "status": "PROPOSED_NOT_APPLIED",
+    "issue_count": 22,
+    "by_code": {
+      "CORPORATE_ACTION_MISMATCH": 9,
+      "CORPORATE_ACTION_VALUE_MISMATCH": 13
+    },
+    "tickers": [
+      "HYG",
+      "LQD",
+      "MDY",
+      "QQQ",
+      "SHY",
+      "SPY",
+      "TIP",
+      "TLT",
+      "XLB",
+      "XLE",
+      "XLF",
+      "XLI",
+      "XLK",
+      "XLP",
+      "XLU",
+      "XLV",
+      "XLY"
+    ],
+    "first_session": "2006-09-15",
+    "last_session": "2021-12-17"
+  },
+  {
+    "rule_id": "EVENT:XLF|2016-09-19",
+    "title": "Single documented event",
+    "predicate": "One human review of the event evidence covers every row on that day.",
+    "status": "PROPOSED_NOT_APPLIED",
+    "issue_count": 5,
+    "by_code": {
+      "UNCONFIRMED_EXTREME_RETURN": 1,
+      "CORPORATE_ACTION_MISMATCH": 2,
+      "SECURITY_DISTRIBUTION_EVIDENCE_PENDING": 1,
+      "KNOWN_NON_CASH_DISTRIBUTION_UNVERIFIED": 1
+    },
+    "tickers": [
+      "XLF"
+    ],
+    "first_session": "2016-09-19",
+    "last_session": "2016-09-19"
+  }
+]

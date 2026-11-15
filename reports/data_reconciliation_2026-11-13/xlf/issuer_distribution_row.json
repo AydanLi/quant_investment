@@ -1,0 +1,40 @@
+{
+  "recorded_at": "2026-11-13T22:10:24.941440+00:00",
+  "review_status": "PENDING_HUMAN_REVIEW",
+  "source_uri": "https://www.ssga.com/library-content/products/fund-data/etfs/us/spdr-etf-historical-distributions.xlsx",
+  "source_path": "../payments/spdr-etf-historical-distributions.xlsx",
+  "sha256": "4add18439e505ba6c114bea5d352ac68b1ea5420bc99abdf2e21500dd6f1faa2",
+  "sheet": "dividend",
+  "row": 11831,
+  "cells": {
+    "A1": "FUND NAME",
+    "B1": "TICKER",
+    "C1": "CUSIP",
+    "D1": "EX-DATE",
+    "E1": "RECORD DATE",
+    "F1": "PAYABLE DATE",
+    "G1": "DIVIDEND ($)",
+    "H1": "SHORT TERM CAPITAL GAIN ($)",
+    "I1": "LONG TERM CAPITAL GAIN ($)",
+    "J1": "FREQUENCY",
+    "A11831": "State Street® Financial Select Sector SPDR® ETF",
+    "B11831": "XLF",
+    "C11831": "81369Y605",
+    "D11831": "09/19/2016",
+    "E11831": "09/21/2016",
+    "F11831": "09/22/2016",
+    "G11831": "0.139146",
+    "H11831": "",
+    "I11831": "",
+    "J11831": "Quarterly"
+  },
+  "interpretation": "G11831 is a numeric field under a generic dividend-dollar column. This known noncash event must not become a cash payment claim. Ratio/date corroboration requires human review together with issuer event materials.",
+  "not_proven": [
+    "fractional_delivery",
+    "cash_in_lieu",
+    "account_receipt",
+    "supplier_price_basis",
+    "generic_cost_allocation",
+    "publication_time"
+  ]
+}

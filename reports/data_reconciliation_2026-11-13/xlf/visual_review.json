@@ -1,0 +1,63 @@
+{
+  "reviewed_at": "2026-11-13T22:13:22.959529+00:00",
+  "review_status": "PENDING_HUMAN_REVIEW",
+  "method": "Poppler pdftoppm render; pages viewed with view_image; originals unchanged",
+  "font_render_messages": [
+    "No display font for Symbol",
+    "No display font for ArialUnicode"
+  ],
+  "legibility": "Relevant labels, dates and numeric entries were legible in rendered pages.",
+  "documents": [
+    {
+      "path": "ssga_xlf_form8937.pdf",
+      "rendered_pages": [
+        1,
+        2,
+        3
+      ],
+      "viewed_pages": [
+        1,
+        2,
+        3
+      ],
+      "observations": "Dates in attachment, tax characterization and signed date only; original September 31 typo retained.",
+      "not_proven": [
+        "security_ratio_in_this_form",
+        "cash_account_delivery",
+        "economic_cost_allocation",
+        "publication_time"
+      ]
+    },
+    {
+      "path": "box_2016_xlf_adjustment.pdf",
+      "rendered_pages": [
+        1
+      ],
+      "viewed_pages": [
+        1
+      ],
+      "observations": "Relevant first-page options notice says ratio undetermined and lists event dates.",
+      "not_proven": [
+        "final_ratio_in_reviewed_page",
+        "ordinary_cash_account_fractional_handling",
+        "individual_receipt"
+      ]
+    },
+    {
+      "path": "daiwa_20160923_notice.pdf",
+      "rendered_pages": [
+        1
+      ],
+      "viewed_pages": [
+        1
+      ],
+      "observations": "One-page general customer notice lists 0.139146 XLRE per XLF and September 19/22 dates.",
+      "not_proven": [
+        "ETF_issuer_original",
+        "US_cash_account_receipt",
+        "fractional_delivery",
+        "vendor_price_conversion"
+      ]
+    }
+  ]
+}
