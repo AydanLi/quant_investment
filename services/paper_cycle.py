@@ -11,6 +11,7 @@ from sqlalchemy import Engine
 
 from config.settings import Config
 from data.calendar import NyseCalendar
+from execution.accounting import CorporateActionState
 from execution.adapters import InMemoryPaperBroker
 from execution.models import (
     AccountSnapshot,
@@ -43,6 +44,11 @@ def _aware(value: datetime) -> datetime:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("Paper execution timestamp must include a UTC offset.")
     return value
+
+
+def _valuation_tickers(account: AccountSnapshot) -> set[str]:
+    state = CorporateActionState.from_dict(account.accounting_state)
+    return set(account.positions) | {item.recipient_ticker for item in state.security_receivables}
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,11 @@ class PaperCycle:
         assert_runtime_matches(self.config, manifest)
         if decision.runtime_hash != manifest.runtime_hash:
             raise ValueError("Decision runtime identity does not match the frozen execution policy.")
+        if (decision.signal_cutoff_time_et != self.config.signal_cutoff_time_et
+                or decision.approval_deadline_time_et != self.config.approval_deadline_time_et):
+            raise ValueError("Signal timing differs from the frozen execution policy.")
+        if set(decision.target_weights) - set(self.config.universe) - {self.config.synthetic_cash_asset}:
+            raise ValueError("Signal targets are outside the frozen universe.")
         # A current execution snapshot cannot replace the signal's information set.
         self.execution.verify_known_snapshot(
             decision.dataset_snapshot_id,
@@ -117,7 +128,7 @@ class PaperCycle:
                 planned = price_order(self.config, ticker=intent.ticker, side=intent.side.value,
                                       quantity=intent.remaining_quantity, reference_price=prices[intent.ticker],
                                       risk_off=stored.decision.regime == "risk_off",
-                                      adv=intent.quantity * intent.limit_price / intent.adv_fraction if intent.adv_fraction > 0 else 0)
+                                      adv=stored.median_daily_dollar_volume.get(intent.ticker, 0.))
             except ExecutionBlocked:
                 self.execution.terminate_batch(self.account_ref, target="MISSED", reason="OPEN_LIQUIDITY_BLOCKED",
                     actor="execution_policy", at=at, paper_cycle_id=stored.paper_cycle_id)
@@ -141,42 +152,74 @@ class PaperCycle:
         initial_cash: float | None = None,
         at: datetime | None = None,
         observation_mode: str = "HISTORICAL_REPLAY",
+        execution_snapshot_id: int | None = None,
     ) -> AccountSnapshot:
+        from sqlalchemy import select
+        from data.economic_view import load_economic_view
+        from data.usage import require_execution_scope
+        from storage.schema import dataset_snapshots
+
         governance = GovernanceRepository(engine=self.execution.engine)
         manifest = governance.load_frozen_runtime(strategy_version)
         assert_runtime_matches(self.config, manifest)
-        # Starting the account is the explicit operational action that starts
-        # observation; research admission and human freezing do not start it.
-        governance.start_local_sim_clock(strategy_version)
-        self.signals.assert_local_sim_ready(strategy_version)
-        account = self.execution.initialize_account(
-            account_ref=self.account_ref,
-            strategy_version=strategy_version,
-            initial_cash=float(
-                self.config.initial_capital if initial_cash is None else initial_cash
-            ),
-            at=at,
+        current_id = manifest.dataset_snapshot_id if execution_snapshot_id is None else execution_snapshot_id
+        prospective = observation_mode == "PROSPECTIVE"
+        now = datetime.now(timezone.utc)
+        # Verify the publication before starting either clock. The historical
+        # baseline can be restated, but it cannot serve as execution evidence.
+        with self.execution.engine.connect() as conn:
+            snapshot = conn.execute(select(dataset_snapshots).where(
+                dataset_snapshots.c.id == current_id)).mappings().one_or_none()
+        if snapshot is None:
+            raise ValueError("Unknown initialization snapshot.")
+        require_execution_scope(snapshot)
+        if prospective:
+            expected = str(self.calendar.latest_completed_session(pd.Timestamp(now)).date())
+            if (snapshot["quality_json"] or {}).get("latest_session") != expected:
+                raise ValueError("Prospective observation requires a current session snapshot.")
+            self.execution.verify_known_snapshot(current_id, known_at=now)
+        view = load_economic_view(
+            TrustedMarketDataRepository(engine=self.execution.engine), current_id,
+            use="PROSPECTIVE" if prospective else "LOCAL_REPLAY",
+            known_at=now if prospective else None, account_ref=self.account_ref,
         )
-        governance.start_validation_run(
-            strategy_version, account_ref=self.account_ref,
-            environment="PAPER", execution_model="REPLAY_OPEN", observation_mode=observation_mode,
-        )
-        return account
+        require_execution_scope(view.binding)
+        require_execution_scope(view.primary.metadata)
+        # Readiness requires the clock. Its update is provisional until funding,
+        # inception close and validation have succeeded on this same connection.
+        with self.execution.engine.begin() as conn:
+            governance.start_local_sim_clock(strategy_version, connection=conn)
+            self.signals._require_local_sim_ready(
+                conn, strategy_version=strategy_version, dataset_snapshot_id=current_id,
+            )
+            account = self.execution.initialize_account(
+                account_ref=self.account_ref, strategy_version=strategy_version,
+                initial_cash=float(self.config.initial_capital if initial_cash is None else initial_cash),
+                at=at, connection=conn,
+            )
+            governance.start_validation_run(
+                strategy_version, account_ref=self.account_ref, environment="PAPER",
+                execution_model="REPLAY_OPEN", observation_mode=observation_mode, connection=conn,
+            )
+            return account
+
+    def _action_view(self, source_snapshot_id: int, at: datetime):
+        from data.economic_view import load_economic_view
+        economic_use = self._economic_use()
+        # Replay uses the bound evidence clock; its simulated execution time
+        # does not claim that later-collected evidence was known prospectively.
+        return load_economic_view(TrustedMarketDataRepository(engine=self.execution.engine),
+            source_snapshot_id, known_at=None if economic_use == "LOCAL_REPLAY" else at,
+            use=economic_use, account_ref=self.account_ref)
 
     def process_actions(self, *, session: str, at: datetime, source_snapshot_id: int,
                         require_current_coverage: bool = True, phase: str = "OPEN") -> AccountSnapshot:
         if require_current_coverage:
             self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
-                tickers=self.execution.get_account(self.account_ref).positions)
+                tickers=_valuation_tickers(self.execution.get_account(self.account_ref)))
         else:
             self.execution.verify_known_snapshot(source_snapshot_id, known_at=at)
-        from data.economic_view import load_economic_view
-        economic_use = self._economic_use()
-        # Replay uses the bound evidence clock; its simulated execution time
-        # does not claim that later-collected evidence was known prospectively.
-        view = load_economic_view(TrustedMarketDataRepository(engine=self.execution.engine),
-            source_snapshot_id, known_at=None if economic_use == "LOCAL_REPLAY" else at,
-            use=economic_use, account_ref=self.account_ref)
+        view = self._action_view(source_snapshot_id, at)
         payload = view.primary
         field = 'Open' if phase == 'OPEN' else 'Close'
         marks = {ticker: float(frame.loc[pd.Timestamp(session), field]) for ticker, frame in payload.bars.items()
@@ -194,13 +237,8 @@ class PaperCycle:
         prices = {ticker: finite_number(value, f"{ticker} close", positive=True) for ticker, value in prices.items()}
         if source_snapshot_id is not None:
             self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
-                tickers=self.execution.get_account(self.account_ref).positions, closes=prices, known_at=now)
-        from data.economic_view import load_economic_view
-        economic_use = self._economic_use()
-        view = (load_economic_view(TrustedMarketDataRepository(engine=self.execution.engine),
-                   source_snapshot_id, known_at=None if economic_use == "LOCAL_REPLAY" else now,
-                   use=economic_use, account_ref=self.account_ref)
-                   if source_snapshot_id is not None else None)
+                tickers=_valuation_tickers(self.execution.get_account(self.account_ref)), closes=prices, known_at=now)
+        view = self._action_view(source_snapshot_id, now) if source_snapshot_id is not None else None
         with self.execution.engine.begin() as conn:
             if view is not None:
                 self.execution.process_corporate_actions(self.account_ref, actions=view.primary.actions,
@@ -216,15 +254,8 @@ class PaperCycle:
         recorded_at: datetime | None = None,
     ) -> StoredSignalDecision:
         self._assert_runtime(decision)
-        self.signals.assert_local_sim_ready(
-            decision.strategy_version,
-            universe_version=decision.universe_version,
-            dataset_snapshot_id=decision.dataset_snapshot_id,
-            decision=decision,
-        )
-        persisted = self.signals.save_decision(decision, environment="PAPER")
-        cycle_id = self.signals.ensure_paper_cycle(
-            int(persisted.decision_id), recorded_at=recorded_at
+        persisted = self.signals.save_decision(
+            decision, environment="PAPER", paper_recorded_at=recorded_at or datetime.now(timezone.utc),
         )
         stored = self.signals.get_stored_decision(int(persisted.decision_id))
         if stored.cycle_status == PaperCycleStatus.MISSED:
@@ -234,8 +265,6 @@ class PaperCycle:
                 severity="HIGH",
                 details={"reason": stored.missed_reason or "DECISION_AFTER_0925_ET"},
             )
-        if cycle_id != stored.paper_cycle_id:  # pragma: no cover - schema invariant
-            raise RuntimeError("Paper-cycle identity changed during persistence.")
         return stored
 
     def _record_incident(
@@ -367,10 +396,21 @@ class PaperCycle:
             raise ValueError("REPLAY_OPEN draft deadline is 09:25 ET.")
         if now.astimezone(NEW_YORK).date().isoformat() != stored.decision.next_rebalance_session:
             raise ValueError("Draft must be created on the T+1 execution session.")
+        if now < max(stored.cycle_updated_at, datetime.fromisoformat(stored.decision.generated_at)):
+            raise ValueError("Draft cannot precede signal generation or cycle recording.")
+        # A second pre-open snapshot may add action evidence but cannot change
+        # the signal's pricing basis. Reject mismatches before account writes.
+        stored.verify_references(reference_prices, median_daily_dollar_volume)
+        reference_prices = stored.reference_prices
+        median_daily_dollar_volume = stored.median_daily_dollar_volume
         source_snapshot_id = source_snapshot_id or stored.decision.dataset_snapshot_id
         self.execution.verify_known_snapshot(source_snapshot_id, known_at=now)
-        self.process_actions(session=stored.decision.next_rebalance_session, at=now,
-            source_snapshot_id=source_snapshot_id, require_current_coverage=False)
+        view = self._action_view(source_snapshot_id, now)
+        self.execution.process_corporate_actions(
+            self.account_ref, actions=view.primary.actions, session=stored.decision.next_rebalance_session,
+            at=now, source_snapshot_id=source_snapshot_id, config=self.config,
+            preopen_receivable_prices=reference_prices, cash_substitutions=view.cash_substitutions,
+        )
         account = self.execution.settle_due(
             self.account_ref,
             session=stored.decision.next_rebalance_session,
@@ -531,8 +571,9 @@ class PaperCycle:
         if batch["status"] not in {"APPROVED", "COMPLETED"}:
             raise ValueError("Liquidation batch must be approved before replay.")
         intents = self.execution.list_intents(liquidation_batch_id=batch_id)
+        required = _valuation_tickers(self.execution.get_account(self.account_ref))
         self.execution.verify_execution_snapshot(source_snapshot_id, session=session,
-            tickers={order.ticker for order in intents}, opens=open_prices)
+            tickers=required | {order.ticker for order in intents}, opens=open_prices)
         self.execution.freeze_liquidation_inputs(self.account_ref, batch_id=batch_id,
             prices=open_prices, source_snapshot_id=source_snapshot_id, at=now)
         self.process_actions(session=session, at=now, source_snapshot_id=source_snapshot_id)
@@ -544,7 +585,6 @@ class PaperCycle:
             raise ValueError("An independent account lock prevents liquidation execution.")
         remaining = {order.ticker: order.remaining_quantity for order in intents if order.state != OrderState.FILLED}
         from dataclasses import replace
-        from execution.accounting import CorporateActionState
         sellable = replace(CorporateActionState.from_dict(account.accounting_state),
             quantities={k: v.quantity for k, v in account.positions.items()}).sellable_quantities(session)
         if any(qty > sellable.get(ticker, 0.) + 1e-8 for ticker, qty in remaining.items()):
@@ -619,7 +659,7 @@ class PaperCycle:
             raise ValueError("Open prices belong to the wrong execution session.")
         if local.time().replace(tzinfo=None) < time(9, 30):
             raise ValueError("Open prices cannot be materialized before 09:30 ET.")
-        required = set(self.execution.get_account(self.account_ref).positions) - {self.config.synthetic_cash_asset}
+        required = _valuation_tickers(self.execution.get_account(self.account_ref)) - {self.config.synthetic_cash_asset}
         if stored.cycle_status == PaperCycleStatus.COMPLETED:
             required |= set(stored.decision.target_weights) - {self.config.synthetic_cash_asset}
         self.execution.verify_execution_snapshot(source_snapshot_id, session=stored.decision.next_rebalance_session,

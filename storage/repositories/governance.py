@@ -92,6 +92,7 @@ class GovernanceRepository(BaseRepository):
         self, version: str, *, account_ref: str,
         environment: str = "PAPER", execution_model: str = "REPLAY_OPEN",
         observation_mode: str = "HISTORICAL_REPLAY",
+        connection=None,
     ) -> int:
         """Start a prospective observation clock, never backdate to research freeze."""
         if not account_ref.strip():
@@ -100,7 +101,7 @@ class GovernanceRepository(BaseRepository):
             raise ValueError("Validation observation mode must be explicit.")
         if environment != "PAPER" or execution_model != "REPLAY_OPEN":
             raise ValueError("Only the implemented PAPER/REPLAY_OPEN validation is supported.")
-        manifest = self.load_frozen_runtime(version)
+        manifest = self.load_frozen_runtime(version, connection=connection)
         active = select(validation_runs).where(
             validation_runs.c.strategy_version == version,
             validation_runs.c.account_ref == account_ref,
@@ -108,7 +109,7 @@ class GovernanceRepository(BaseRepository):
             validation_runs.c.execution_model == execution_model,
             validation_runs.c.status == "active",
         )
-        with self.engine.begin() as conn:
+        with self.transaction(connection) as conn:
             row = conn.execute(active).mappings().one_or_none()
             if row is not None:
                 if row["runtime_hash"] != manifest.runtime_hash:
@@ -474,16 +475,15 @@ class GovernanceRepository(BaseRepository):
             )
 
     def load_frozen_runtime(
-        self, version: str, *, verify_code: bool = True,
+        self, version: str, *, verify_code: bool = True, connection=None,
     ) -> FrozenRuntimeManifest:
         """Load complete admitted policy; old name-only freezes fail closed."""
-        with self.engine.connect() as conn:
+        with self.transaction(connection) as conn:
             row = self._strategy(conn, version)
-        if row["status"] != "frozen" or not row["runtime_manifest_json"]:
-            raise ValueError("Strategy has no verified frozen runtime manifest.")
-        if not str(row["approved_by"] or "").strip() or row["approved_at"] is None:
-            raise ValueError("Frozen runtime requires explicit human strategy-version approval.")
-        with self.engine.connect() as conn:
+            if row["status"] != "frozen" or not row["runtime_manifest_json"]:
+                raise ValueError("Strategy has no verified frozen runtime manifest.")
+            if not str(row["approved_by"] or "").strip() or row["approved_at"] is None:
+                raise ValueError("Frozen runtime requires explicit human strategy-version approval.")
             self._require_research_policy(conn, row["protocol_json"])
         manifest = FrozenRuntimeManifest.from_dict(row["runtime_manifest_json"])
         if manifest.runtime_hash != row["runtime_hash"]:
@@ -512,10 +512,10 @@ class GovernanceRepository(BaseRepository):
             ).scalar_one_or_none()
         return status == "frozen"
 
-    def start_local_sim_clock(self, version: str) -> None:
-        self.load_frozen_runtime(version)
+    def start_local_sim_clock(self, version: str, *, connection=None) -> None:
+        self.load_frozen_runtime(version, connection=connection)
         started_at = datetime.now(timezone.utc)
-        with self.engine.begin() as conn:
+        with self.transaction(connection) as conn:
             strategy = self._strategy(conn, version)
             if strategy["status"] != "frozen":
                 raise ValueError(
@@ -897,7 +897,7 @@ class GovernanceRepository(BaseRepository):
         if quality.get("quality_model_version") != DATA_QUALITY_MODEL_VERSION:
             return False
         status = str(snapshot["status"])
-        if status not in {"TRUSTED", "WARNING", "TRUSTED_WITH_EXCEPTIONS"}:
+        if status not in {"TRUSTED", "TRUSTED_WITH_EXCEPTIONS"}:
             return False
         content_hash = str(snapshot.get("content_hash") or "")
         raw_data_hash = str(quality.get("raw_data_hash") or "")

@@ -123,11 +123,14 @@ def test_materialization_creates_derived_snapshot_without_refetch_or_mutation(ec
     assert derived.decision_set_hash
     if economic_input:
         from data.economic_view import load_economic_view
+        from research.snapshot import load_research_frames
         from scripts.check_readiness import snapshot_decision_statistics
         assert repository.load_economic_view_binding(derived_id) == binding
         assert load_economic_view(repository, derived_id, require_actionable=True).evidence_hash == binding["evidence_hash"]
         assert derived.economic_issue_summary["remaining_block_count"] == 0
         assert snapshot_decision_statistics(repository, derived_id, derived)["unresolved"] == 0
+        data = load_research_frames(repository, derived_id, require_actionable=True)
+        assert data["SPY"].attrs["quality_status"] == "TRUSTED_WITH_EXCEPTIONS"
     with engine.connect() as connection:
         rows = connection.execute(
             select(dataset_snapshots).order_by(dataset_snapshots.c.id)

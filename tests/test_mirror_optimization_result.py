@@ -16,6 +16,13 @@ def _valid_result():
     gates = {
         "same_interval_same_costs": True,
         "holdout_sharpe": False,
+        "maximum_drawdown": False,
+        "rolling_windows": False,
+        "after_costs": False,
+        "parameter_robustness": False,
+        "start_date_robustness": False,
+        "independent_information": False,
+        "historical_universe_integrity": False,
     }
     return {
         "schema_version": 2,
@@ -109,6 +116,29 @@ def test_invalid_metrics_and_weights_are_blocked():
     assert "do not sum to 1" in _error(invalid_weights)
 
 
+def test_mirror_rejects_future_signal_and_incomplete_or_authorized_claims():
+    future = _valid_result()
+    future["latest_signal_date"] = "2099-12-31"
+    assert "future" in _error(future)
+    incomplete = _valid_result()
+    incomplete["admission"]["gates"] = {"same_interval_same_costs": True}
+    for document in (incomplete, incomplete["admission"]):
+        document.update(admitted=True, position_changes_authorized=True)
+    assert "gates" in _error(incomplete)
+    authorized = _valid_result()
+    for document in (authorized, authorized["admission"]):
+        document.update(admitted=True, position_changes_authorized=True)
+    authorized["admission"]["gates"] = dict.fromkeys(authorized["admission"]["gates"], True)
+    assert "read-only" in _error(authorized)
+
+
+def test_mirror_preserves_cash_without_rescaling_or_dropping_small_weights():
+    from scripts.optimize_mirrored_portfolio import portfolio_weights
+    weights = portfolio_weights({"w_SPY": 0.97489, "w_BIL": 0.0000001,
+                                 "w_CASH_USD": 0.0251099, "cash": 251.099})
+    assert weights == {"SPY": 0.97489, "BIL": 0.0000001, "CASH_USD": 0.0251099}
+
+
 def test_inconsistent_admission_or_holdout_use_is_blocked():
     inconsistent = _valid_result()
     inconsistent["admitted"] = True
@@ -122,6 +152,7 @@ def test_inconsistent_admission_or_holdout_use_is_blocked():
 def test_result_age_boundary_is_accepted():
     result = _valid_result()
     result["generated_at"] = (NOW - timedelta(days=7)).isoformat()
+    result["latest_signal_date"] = "2026-07-08"
 
     assert _error(
         result,

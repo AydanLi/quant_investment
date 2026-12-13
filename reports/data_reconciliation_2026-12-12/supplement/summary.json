@@ -1,0 +1,52 @@
+{
+  "snapshot_id": 8,
+  "raw_data_hash": "1e6d0d86e7896c4ddaa2d5f335cf58aa3e0429edf2049b3a8dca9540f47ac130",
+  "review": "PENDING_HUMAN_REVIEW",
+  "imported": 0,
+  "confirmed": 0,
+  "broker_receipts": 0,
+  "manifest_sha256": {
+    "invesco": "ebbe294be50234c014744dce272ee8d3744c65d74d203c1ab522ed202d7c453b",
+    "vanguard": "4a84d5102b973e5b6b73e3983b7f9355efe34bbbdbd4b0093ba967460cbef3ce"
+  },
+  "invesco_rows": 25,
+  "vnq_manual_clues": 4,
+  "corrected_qqq": [
+    "QQQ|2023-09-18|dividend"
+  ],
+  "note": "Tables overlap. Do not sum their counts. Original review and block fields stand.",
+  "tables": {
+    "priority": {
+      "rows": 8,
+      "counts": {
+        "NO_SUPPLEMENT": 7,
+        "QQQ_EX_DATE_AND_PRIMARY_AMOUNT_MATCH": 1
+      },
+      "input_sha256": "fa3ee4144fcbb6e72049061de07b1757939a0cc99ca3592613737ea6779d0701",
+      "output_sha256": "3231c5a085341dfa9df695444cd4da842e6886549364bbce21148cf9c1eec38e",
+      "imported": 0
+    },
+    "first_fold": {
+      "rows": 12,
+      "counts": {
+        "QQQ_EX_DATE_AND_PRIMARY_AMOUNT_MATCH": 4,
+        "VNQ_RECORD_AND_AMOUNT_ONLY": 4,
+        "NO_SUPPLEMENT": 4
+      },
+      "input_sha256": "e4cac5e3faa95e6c9da672369dc765a3d2450c40a698437140db4d4710e3fb61",
+      "output_sha256": "57a9c71da5a1402ecdcfc4ef9ad57d6cf686c5b24f44f026bf47a9b2f04e4d37",
+      "imported": 0
+    },
+    "validation_gaps": {
+      "rows": 66,
+      "counts": {
+        "QQQ_EX_DATE_AND_PRIMARY_AMOUNT_MATCH": 20,
+        "VNQ_RECORD_AND_AMOUNT_ONLY": 4,
+        "NO_SUPPLEMENT": 42
+      },
+      "input_sha256": "fb76a1e7d90c72a4f6c86049a4cf2849014653f1d99fd7131dfe7a80697fb22d",
+      "output_sha256": "c9c8466b8d5e5fc5174581664b82d87aa2a720bd5ab9ef89c126723466df3323",
+      "imported": 0
+    }
+  }
+}

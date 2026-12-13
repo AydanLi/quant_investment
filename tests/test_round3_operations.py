@@ -1,7 +1,9 @@
 import json
+import os
 import shutil
 import sqlite3
 import subprocess
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -165,6 +167,27 @@ def test_local_document_check_reports_a_broken_target_and_ignores_urls(tmp_path)
     errors = check_document_links(tmp_path)
     assert len(errors) == 1
     assert "docs/missing.md" in errors[0]
+
+
+@pytest.mark.skipif(os.name != "nt" or shutil.which("git") is None, reason="Windows process environment")
+def test_validation_preserves_inherited_empty_git_setting(tmp_path):
+    # On Windows a fresh child can inherit an empty value, but assigning it through
+    # os.environ deletes it from the native environment seen by Git.
+    program = """
+import subprocess
+from pathlib import Path
+from unittest.mock import patch
+from scripts import validate_project as validation
+run = subprocess.run
+def check_git(*args):
+    return run(['git', 'config', '--get', 'roundfive.empty']).returncode
+with patch.object(validation, '_run_tests', check_git), patch.object(validation.subprocess, 'run'):
+    validation.validate_project(Path(__import__('sys').argv[1]))
+assert check_git() == 0
+"""
+    env = dict(os.environ, GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="roundfive.empty", GIT_CONFIG_VALUE_0="")
+    subprocess.run([sys.executable, "-B", "-c", program, str(tmp_path)], env=env,
+                   cwd=Path(__file__).resolve().parents[1], check=True)
 
 
 def test_validation_forces_new_database_and_isolated_test_directory(tmp_path, monkeypatch):

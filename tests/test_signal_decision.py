@@ -192,6 +192,22 @@ def test_one_stale_session_is_diagnostic_but_not_orderable():
     assert decision.actionable is False
 
 
+@pytest.mark.parametrize("restriction", ["WARNING", "RESTATED_RESEARCH", "DIAGNOSTIC_WARNING"])
+def test_account_bound_signal_rejects_diagnostic_or_restated_information(restriction):
+    config, data = _signal_fixture()
+    status = DataQualityStatus.TRUSTED
+    if restriction == "WARNING":
+        status = DataQualityStatus.WARNING
+    else:
+        data["SPY"].attrs["evidence_role"] = restriction
+    decision = SignalService(config, loader=_TrustedLoader(data, status=status)).generate_decision(
+        as_of=pd.Timestamp("2024-12-31 20:31", tz="America/New_York"),
+        account=_account("2024-12-31 20:30"),
+    )
+    assert decision.status == SignalStatus.BLOCKED
+    assert decision.block_reasons
+
+
 def test_blocked_data_with_missing_regime_input_returns_no_liquidation_draft():
     config, data = _signal_fixture()
     data_without_vix = {ticker: frame for ticker, frame in data.items() if ticker != "^VIX"}

@@ -420,6 +420,9 @@ class TrustedMarketDataLoader:
             if report.status == DataQualityStatus.BLOCKED
             else self.economic_view.adjusted_frames(self.config)
         )
+        if report.status == DataQualityStatus.WARNING:
+            for frame in self._loaded_data.values():
+                frame.attrs["quality_status"] = report.status.value
         self._raise_if_not_actionable(require_actionable)
         return {
             ticker: frame.copy(deep=True)

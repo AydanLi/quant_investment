@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+from copy import deepcopy
+from dataclasses import asdict
 import json
 import pandas as pd
 import pytest
 from sqlalchemy import create_engine
 
+from data.calendar import NyseCalendar
 from data.models import RAW_DATA_HASH_MODEL_VERSION, DATA_QUALITY_MODEL_VERSION, DataQualityReport, DataQualityStatus, ProviderPayload
 from data.quality import raw_market_data_hash
 from config.universe import EligibilityRules, INITIAL_ETF_UNIVERSE, UniverseVersion
+from research.admission_service import build_nested_admission_payload
+from research.nested_walk_forward import build_nested_folds
 from research.protocol import build_protocol
 from research.runtime import capture_code_identity
 from scripts import run_core_admission as cli
@@ -51,6 +56,7 @@ def _metric(
 def _result(
     protocol,
     *,
+    research_cutoff=None,
     degenerate=False,
     baseline_sharpe=0.10,
     baseline_drawdown=-0.10,
@@ -65,12 +71,18 @@ def _result(
         }
         for candidate in protocol.candidates
     ]
-    fold = {
-        "training_start": pd.Timestamp("2010-01-04"),
-        "training_end": pd.Timestamp("2014-12-31"),
-        "validation_start": pd.Timestamp("2015-01-02"),
-        "validation_end": pd.Timestamp("2015-12-31"),
-    }
+    start = pd.Timestamp(protocol.make_base_config().start_date)
+    if research_cutoff is None:
+        research_cutoff = (
+            start + pd.DateOffset(years=protocol.minimum_outer_training_years)
+            + pd.DateOffset(months=protocol.outer_test_months) - pd.Timedelta(days=1)
+        )
+    folds = build_nested_folds(
+        NyseCalendar().sessions(start, research_cutoff),
+        research_start=start,
+        minimum_outer_training_years=protocol.minimum_outer_training_years,
+        outer_test_months=protocol.outer_test_months,
+    )
     baseline = cli.fixed_current_baseline_candidate(protocol)
     return {
         "protocol_hash": protocol.content_hash,
@@ -84,20 +96,20 @@ def _result(
         "selection_uses_future_holdout": False,
         "outer_folds": [
             {
-                "outer_fold": 1,
-                "fold": fold,
+                "outer_fold": number,
+                "fold": asdict(fold.outer),
                 "selected_label": final_trials[0]["label"],
                 "cost_scenarios": {
                     "2.0": _metric(),
                     "7.0": _metric(degenerate=degenerate),
                     "20.0": _metric(0.08, 0.03, degenerate=degenerate),
                 },
-            }
+            } for number, fold in enumerate(folds, start=1)
         ],
         "replacement_baseline_folds": [
             {
-                "outer_fold": 1,
-                "fold": fold,
+                "outer_fold": number,
+                "fold": asdict(fold.outer),
                 "baseline_label": baseline.label,
                 "cost_scenarios": {
                     str(cost): _metric(
@@ -106,7 +118,7 @@ def _result(
                     )
                     for cost in protocol.cost_scenarios_bps
                 },
-            }
+            } for number, fold in enumerate(folds, start=1)
         ],
         "replacement_baseline_label": baseline.label,
         "trials": [],
@@ -118,6 +130,61 @@ def _result(
             "start_date_results": [],
         },
     }
+
+
+def test_one_year_repeated_five_times_cannot_earn_a_stop_allowance():
+    protocol = _protocol()
+    result = _result(protocol)
+    for key in ("outer_folds", "replacement_baseline_folds"):
+        result[key] = [deepcopy(result[key][0]) for _ in range(5)]
+    result["outer_folds"][0]["cost_scenarios"]["7.0"]["stop_count"] = 1
+    with pytest.raises(ValueError, match="outer window"):
+        build_nested_admission_payload(result=result, protocol=protocol)
+
+
+@pytest.mark.parametrize("damage", [
+    "duplicate_number", "duplicate_period", "reversed", "missing_first", "missing_middle",
+    "missing_last", "late_training_start", "early_training_end", "gap", "overlap", "partial_end",
+])
+def test_paired_outer_windows_must_match_all_complete_protocol_periods(damage):
+    protocol = _protocol()
+    cutoff = "2016-06-30"  # five complete years after training, followed by a partial year
+    result = _result(protocol, research_cutoff=cutoff)
+    result["runtime_manifest"] = {"research_cutoff": cutoff}
+    for key in ("outer_folds", "replacement_baseline_folds"):
+        windows = result[key]
+        if damage == "duplicate_number":
+            windows[1]["outer_fold"] = 1
+        elif damage == "duplicate_period":
+            windows[1]["fold"] = windows[0]["fold"].copy()
+        elif damage == "reversed":
+            windows.reverse()
+        elif damage.startswith("missing_"):
+            windows.pop({"missing_first": 0, "missing_middle": 2, "missing_last": -1}[damage])
+        elif damage == "late_training_start":
+            windows[0]["fold"]["training_start"] += pd.Timedelta(days=1)
+        elif damage == "early_training_end":
+            windows[0]["fold"]["training_end"] -= pd.Timedelta(days=1)
+        elif damage == "gap":
+            windows[1]["fold"]["validation_start"] += pd.Timedelta(days=1)
+        elif damage == "overlap":
+            windows[1]["fold"]["validation_start"] = windows[0]["fold"]["validation_end"]
+        elif damage == "partial_end":
+            windows[-1]["fold"]["validation_end"] -= pd.Timedelta(days=1)
+    with pytest.raises(ValueError, match="outer window"):
+        build_nested_admission_payload(result=result, protocol=protocol)
+
+
+def test_json_replay_counts_only_completed_protocol_years_for_stop_allowance():
+    protocol = _protocol()
+    result = _result(protocol, research_cutoff="2016-06-30")
+    result["runtime_manifest"] = {"research_cutoff": "2016-06-30"}
+    result["outer_folds"][0]["cost_scenarios"]["7.0"]["stop_count"] = 1
+    payload, _, admitted = build_nested_admission_payload(
+        result=cli._jsonable(result), protocol=protocol,
+    )
+    assert admitted and payload["gates"]["stop_frequency"]
+    assert payload["replacement_comparison"]["paired_outer_windows"] == 5
 
 
 class FakeGovernance:
@@ -415,16 +482,23 @@ def test_snapshot_loader_requires_fresh_decided_and_hash_verified_data(tmp_path)
     with pytest.raises(ValueError, match="decision_set_hash"):
         cli.load_immutable_snapshot(str(exception_path), exception_id)
 
+    from scripts.validate_dynamic_factor_model import load_snapshot_market_data
+
     valid_path, engine, valid_id = _snapshot(tmp_path)
-    assert "SPY" in cli.load_immutable_snapshot(str(valid_path), valid_id)
+    with pytest.raises(ValueError, match="bound economic input contract"):
+        cli.load_immutable_snapshot(str(valid_path), valid_id)
+    _, frames = load_snapshot_market_data(database=str(valid_path), snapshot_id=valid_id,
+                                           require_actionable=False)
+    assert cli.dataset_evidence_role(frames) == "LEGACY_UNBOUND_REASSESSMENT"
     with engine.begin() as connection:
         connection.execute(
             dataset_snapshot_bars.update()
             .where(dataset_snapshot_bars.c.snapshot_id == valid_id)
             .values(open=999.0)
         )
-    with pytest.raises(ValueError, match="raw_data_hash"):
-        cli.load_immutable_snapshot(str(valid_path), valid_id)
+    with pytest.raises(ValueError, match="raw content hash"):
+        load_snapshot_market_data(database=str(valid_path), snapshot_id=valid_id,
+                                  require_actionable=False)
 
 
 def test_legacy_snapshot_quality_is_not_silently_upgraded_for_admission(tmp_path):

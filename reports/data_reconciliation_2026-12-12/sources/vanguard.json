@@ -1,0 +1,42 @@
+[
+  {
+    "name": "form8937-real-estate-index-fund-etf-shares-012022.pdf",
+    "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012022.pdf",
+    "final_url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012022.pdf",
+    "received": "2026-12-13T00:38:37.288123+00:00",
+    "http_status": 200,
+    "size": 1360476,
+    "sha256": "2f58bcffb0f96899d36056b572e9ba34ee98599d2f1e5fffafc69fcff83ed5ab",
+    "review": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "form8937-real-estate-index-fund-etf-shares-012023.pdf",
+    "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012023.pdf",
+    "final_url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012023.pdf",
+    "received": "2026-12-13T00:38:37.787302+00:00",
+    "http_status": 200,
+    "size": 85739,
+    "sha256": "ff9c21e4e2947f503263843a5f044e2a0d449772c1163872e5dd2c9d9424dc07",
+    "review": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "form8937-real-estate-index-fund-etf-shares-012024.pdf",
+    "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012024.pdf",
+    "final_url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012024.pdf",
+    "received": "2026-12-13T00:38:38.262626+00:00",
+    "http_status": 200,
+    "size": 722999,
+    "sha256": "2b3bdbbe329d51157b06fa524169ee54308a79c302350cc50be90c09159d0ca3",
+    "review": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "form8937-real-estate-index-fund-etf-shares-012025.pdf",
+    "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012025.pdf",
+    "final_url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012025.pdf",
+    "received": "2026-12-13T00:38:38.656642+00:00",
+    "http_status": 200,
+    "size": 48745,
+    "sha256": "397af167dd08cbebdf4e14ec62071d074c17ef7a68a1b7314231e00d754ee52b",
+    "review": "PENDING_HUMAN_REVIEW"
+  }
+]

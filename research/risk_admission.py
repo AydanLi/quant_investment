@@ -7,6 +7,7 @@ from typing import Callable, Mapping
 import numpy as np
 import pandas as pd
 
+from data.usage import ORIGINAL_ROLE
 from research.core_evaluator import evaluate_config_path, path_metrics, METRIC_POLICY, dataset_evidence_role
 from research.model_admission import AdmissionThresholds
 from research.nested_walk_forward import ExpandingFold, build_nested_folds, evaluation_status, _trial_status
@@ -65,13 +66,10 @@ def run_risk_admission(
     if protocol_hash(bound) != protocol_hash(expected_protocol):
         raise ValueError("Risk protocol differs from the complete preregistered candidate/gate definition.")
     base = parent.to_config()
-    dates = pd.DatetimeIndex(data[base.benchmark].index).sort_values()
     holdout_start = pd.Timestamp(protocol["holdout_start"])
     cutoff = pd.Timestamp(parent.research_cutoff)
     if holdout_start <= cutoff:
         raise ValueError("Risk holdout overlaps the core discovery period.")
-    development_dates = dates[dates < holdout_start]
-    holdout_dates = dates[dates >= holdout_start]
     candidates = dynamic_factor_candidate_grid()
     configs = {candidate.label: replace(
         base, risk_model="dynamic_factor", ewma_half_life_days=candidate.half_life_days,
@@ -121,10 +119,13 @@ def run_risk_admission(
     result["metric_policy"] = METRIC_POLICY
     result["code_identity"] = dict(parent.code_identity)
     result["data_evidence_role"] = dataset_evidence_role(data)
-    if result["data_evidence_role"] == "RESTATED_RESEARCH":
+    if result["data_evidence_role"] != ORIGINAL_ROLE:
         return {**result, "status": "RESEARCH_ONLY",
                 "gates": {"independent_data_evidence": False},
-                "reason": "Restated issuer evidence supports historical research, not independent prospective admission."}
+                "reason": "Independent risk admission requires original, non-diagnostic provider history."}
+    dates = pd.DatetimeIndex(data[base.benchmark].index).sort_values()
+    development_dates = dates[dates < holdout_start]
+    holdout_dates = dates[dates >= holdout_start]
     try:
         folds = build_nested_folds(
             development_dates,

@@ -12,10 +12,9 @@ from sqlalchemy import select
 
 from backtest.engine import Backtester
 from config.settings import Config
-from data.adjustments import locally_adjust_ohlcv
 from data.calendar import NyseCalendar
 from data.features import FeatureEngineer
-from data.models import DATA_QUALITY_MODEL_VERSION
+from research.snapshot import load_research_frames
 from research.model_admission import evaluate_admission
 from research.risk_model_protocol import (
     dynamic_factor_candidate_grid,
@@ -43,44 +42,20 @@ def load_snapshot_market_data(
 ) -> tuple[int, dict[str, pd.DataFrame]]:
     """Load only immutable trusted snapshot rows; never read legacy market_data."""
     engine = create_db_engine(_database_url(database))
-    with engine.connect() as connection:
-        if snapshot_id is None:
-            row = connection.execute(
-                select(
-                    dataset_snapshots.c.id,
-                    dataset_snapshots.c.status,
-                    dataset_snapshots.c.quality_json,
-                )
-                .where(dataset_snapshots.c.status.in_(["TRUSTED", "WARNING"]))
+    if snapshot_id is None:
+        with engine.connect() as connection:
+            snapshot_id = connection.execute(
+                select(dataset_snapshots.c.id)
+                .where(dataset_snapshots.c.status.in_(["TRUSTED", "WARNING", "TRUSTED_WITH_EXCEPTIONS"]))
                 .order_by(dataset_snapshots.c.id.desc())
                 .limit(1)
-            ).one_or_none()
-        else:
-            row = connection.execute(
-                select(
-                    dataset_snapshots.c.id,
-                    dataset_snapshots.c.status,
-                    dataset_snapshots.c.quality_json,
-                ).where(dataset_snapshots.c.id == int(snapshot_id))
-            ).one_or_none()
-    if row is None:
-        raise ValueError("No matching trusted dataset snapshot is available.")
-    if str(row.status) == "BLOCKED":
-        raise ValueError("A blocked dataset snapshot cannot enter model admission.")
-    stale_sessions = (row.quality_json or {}).get("stale_sessions")
-    if require_actionable and (row.quality_json or {}).get("quality_model_version") != DATA_QUALITY_MODEL_VERSION:
-        raise ValueError("Model admission requires a newly audited current-quality snapshot.")
-    if require_actionable and stale_sessions != 0:
-        raise ValueError("Model admission requires a zero-staleness dataset snapshot.")
-
-    resolved_id = int(row.id)
-    from data.economic_view import load_economic_view
-    repository = TrustedMarketDataRepository(engine=engine)
-    view = load_economic_view(repository, resolved_id, require_actionable=require_actionable)
-    from data.quality import config_from_input_contract
-    contract = repository.snapshot_contract(resolved_id)
-    config = Config() if contract is None else config_from_input_contract(contract)
-    frames = view.adjusted_frames(config)
+            ).scalar_one_or_none()
+        if snapshot_id is None:
+            raise ValueError("No matching trusted dataset snapshot is available.")
+    resolved_id = int(snapshot_id)
+    frames = load_research_frames(
+        TrustedMarketDataRepository(engine=engine), resolved_id, require_actionable=require_actionable,
+    )
     return resolved_id, frames
 
 

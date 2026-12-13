@@ -206,6 +206,8 @@ def test_build_cli_reads_actual_draft_universe_members(monkeypatch):
     monkeypatch.setattr(command, "GovernanceRepository", Governance, raising=False)
     monkeypatch.setattr(command, "TrustedMarketDataRepository", Mock())
     monkeypatch.setattr(command, "require_migrated_schema", lambda engine: None)
+    monkeypatch.setattr(command, "probe_vix", Mock(return_value=Mock(
+        feeds={"cboe": Mock(), "fred_vixcls": Mock()}, report={"status": "HISTORY_ONLY"})))
     monkeypatch.setattr(command, "TrustedMarketDataLoader", Loader)
     monkeypatch.setattr(sys, "argv", ["build_trusted_snapshot", "--universe-version", "UV-NEW",
                                       "--start", "2024-01-04", "--end", "2024-01-05"])

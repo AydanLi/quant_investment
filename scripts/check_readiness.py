@@ -18,7 +18,22 @@ from sqlalchemy import create_engine
 
 from data.models import DATA_QUALITY_MODEL_VERSION, DataQualityReport
 from data.calendar import NyseCalendar
+from data.usage import EXPLORATORY_ROLE, LEGACY_ROLE, ORIGINAL_ROLE, evidence_role
 from storage.repositories.governance import GovernanceRepository
+
+
+def quality_breakdown(summary, before_adjudication: int) -> dict:
+    """Economic QA adds blocking issues independently of supplier disagreements."""
+    if summary is None:
+        return {"raw_blocking_issues": before_adjudication, "economically_explained": None,
+                "additional_economic_blocks": None, "before_adjudication": before_adjudication}
+    raw = int(summary["raw_block_count"])
+    explained = int(summary["explained_block_count"])
+    added = before_adjudication - (raw - explained)
+    if not 0 <= explained <= raw or added < 0:
+        raise ValueError("Inconsistent economic block counts.")
+    return {"raw_blocking_issues": raw, "economically_explained": explained,
+            "additional_economic_blocks": added, "before_adjudication": before_adjudication}
 
 
 def snapshot_decision_statistics(repository, snapshot_id: int, quality: DataQualityReport) -> dict:
@@ -46,8 +61,48 @@ def snapshot_decision_statistics(repository, snapshot_id: int, quality: DataQual
             primary=sources.get("primary"), secondary=sources.get("secondary"), config=config)
         if derived.decision_set_hash != quality.decision_set_hash:
             raise ValueError("Derived snapshot decision-set hash differs from its source decisions.")
-    return summarize_quality_decisions(source_report, decisions, source_snapshot_id=source_id,
+    stats = summarize_quality_decisions(source_report, decisions, source_snapshot_id=source_id,
         primary=sources.get("primary"), secondary=sources.get("secondary"), config=config)
+    # A derived publication also needs its own binding and raw identity verified.
+    if source_id != snapshot_id:
+        view = load_economic_view(repository, snapshot_id)
+        contract = repository.snapshot_contract(snapshot_id)
+    role = evidence_role((contract, view.binding, view.primary.metadata,
+                          [source.metadata for source in view.raw_sources.values()]))
+    stats.update(quality_breakdown(source_report.economic_issue_summary, stats["blocked"]))
+    stats.update(evidence_role=role, research_only=role != ORIGINAL_ROLE,
+                 contract_version=(contract or {}).get("version"))
+    return stats
+
+
+def stage_readiness(facts: dict, blockers: list[str]) -> dict:
+    """Report prerequisites for the latest publication, never an authorization."""
+    latest = facts["snapshots"][-1] if facts["snapshots"] else {}
+    common = [reason for reason in blockers if reason in {
+        "SCHEMA_MIGRATION_REQUIRED", "CURRENT_QUALITY_MODEL_REQUALIFICATION_REQUIRED",
+    }]
+    if latest.get("statistics_state") != "VERIFIED":
+        common.append("VERIFIED_SNAPSHOT_EVIDENCE_REQUIRED")
+    if latest.get("status") == "BLOCKED" or latest.get("unresolved") or not latest:
+        common.append("UNRESOLVED_DATA_QUALITY")
+    if latest.get("evidence_role") == EXPLORATORY_ROLE:
+        common.append("VERIFIED_UNIVERSE_DATA_REQUIRED")
+    formal = common + [reason for reason in blockers if reason in {
+        "ACTIONABLE_REQUALIFIED_SNAPSHOT_REQUIRED", "APPROVED_UNIVERSE_REQUIRED",
+        "APPROVED_RESEARCH_POLICY_REQUIRED", "VERIFIED_PAYMENT_EVIDENCE_REQUIRED",
+    }]
+    if (latest.get("contract_version") != "snapshot_input_contract_v2"
+            or latest.get("evidence_role") == LEGACY_ROLE):
+        formal.append("BOUND_ECONOMIC_CONTRACT_REQUIRED")
+    paper = formal + [reason for reason in blockers if reason in {
+        "CURRENT_SESSION_DATA_RECHECK_REQUIRED", "NEW_RESEARCH_AND_FROZEN_RUNTIME_REQUIRED",
+        "HISTORICAL_ADMISSION_REQUIRED",
+    }]
+    if latest.get("research_only"):
+        paper.append("EXECUTION_SCOPE_REQUIRED")
+    return {name: {"ready": not reasons, "blockers": reasons}
+            for name, reasons in (("historical_research", common), ("formal_admission", formal),
+                                  ("paper_execution", paper))}
 
 
 def build_readiness_report(database: Path) -> dict[str, object]:
@@ -67,7 +122,7 @@ def build_readiness_report(database: Path) -> dict[str, object]:
         facts["schema_revision"] = None if revision is None else revision[0]
         if facts["schema_revision"] != head:
             blockers.append("SCHEMA_MIGRATION_REQUIRED")
-        snapshots = (connection.execute("SELECT id,status,quality_json FROM dataset_snapshots ORDER BY id").fetchall()
+        snapshots = (connection.execute("SELECT * FROM dataset_snapshots ORDER BY id").fetchall()
                      if "dataset_snapshots" in tables else [])
         snapshot_facts = []
         stats_engine = (create_engine("sqlite://", creator=lambda: sqlite3.connect(database.as_uri() + "?mode=ro", uri=True))
@@ -77,9 +132,10 @@ def build_readiness_report(database: Path) -> dict[str, object]:
             repository = None if stats_engine is None else TrustedMarketDataRepository(engine=stats_engine)
             for snapshot in snapshots:
                 quality = DataQualityReport.from_dict(json.loads(snapshot["quality_json"]))
+                observed_blocks = sum(issue.severity.value == "BLOCK" for issue in quality.issues)
                 fact = {"id": snapshot["id"], "status": snapshot["status"],
                     "quality_model_version": quality.quality_model_version, "latest_session": quality.latest_session,
-                    "raw_blocking_issues": sum(issue.severity.value == "BLOCK" for issue in quality.issues)}
+                    "stale_sessions": quality.stale_sessions}
                 try:
                     if repository is None:
                         raise ValueError("SCHEMA_MIGRATION_REQUIRED")
@@ -87,17 +143,21 @@ def build_readiness_report(database: Path) -> dict[str, object]:
                     fact.update(stats, statistics_state="VERIFIED", unadjudicated_blocking_issues=stats["unreviewed"])
                 except (ValueError, KeyError, TypeError) as error:
                     # Keep an upper bound visible; failed verification is never zero issues.
+                    fact.update(quality_breakdown(None, observed_blocks))
+                    if quality.economic_issue_summary is not None:
+                        fact["raw_blocking_issues"] = quality.economic_issue_summary.get("raw_block_count")
                     fact.update(statistics_state="REQUALIFICATION_REQUIRED", statistics_error=str(error),
                         accepted_exception=None, rejected=None, unreviewed=None,
-                        unresolved=fact["raw_blocking_issues"],
-                        unadjudicated_blocking_issues=fact["raw_blocking_issues"])
+                        unresolved=observed_blocks, unadjudicated_blocking_issues=observed_blocks)
                 snapshot_facts.append(fact)
         finally:
             if stats_engine is not None:
                 stats_engine.dispose()
         facts["snapshots"] = snapshot_facts
         latest = snapshots[-1] if snapshots else None
-        if latest is None or latest["status"] not in {"TRUSTED", "WARNING", "TRUSTED_WITH_EXCEPTIONS"}:
+        if (latest is None or snapshot_facts[-1]["statistics_state"] != "VERIFIED"
+                or not GovernanceRepository._snapshot_is_actionable({
+                    **dict(latest), "quality_json": json.loads(latest["quality_json"])})):
             blockers.append("ACTIONABLE_REQUALIFIED_SNAPSHOT_REQUIRED")
         if not snapshot_facts or snapshot_facts[-1]["quality_model_version"] != DATA_QUALITY_MODEL_VERSION:
             blockers.append("CURRENT_QUALITY_MODEL_REQUALIFICATION_REQUIRED")
@@ -120,7 +180,11 @@ def build_readiness_report(database: Path) -> dict[str, object]:
             blockers.append("APPROVED_RESEARCH_POLICY_REQUIRED")
         facts["payment_evidence_count"] = (connection.execute("SELECT COUNT(*) FROM payment_evidence").fetchone()[0]
                                             if "payment_evidence" in tables else 0)
-        if not facts["payment_evidence_count"]:
+        facts["confirmed_payment_events"] = (connection.execute(
+            "SELECT COUNT(*) FROM payment_evidence WHERE status='CONFIRMED' AND id IN "
+            "(SELECT MAX(id) FROM payment_evidence GROUP BY event_key)").fetchone()[0]
+            if "payment_evidence" in tables and facts["schema_revision"] == head else 0)
+        if not facts["confirmed_payment_events"]:
             blockers.append("VERIFIED_PAYMENT_EVIDENCE_REQUIRED")
         facts["payment_evidence_interpretation"] = "Record count is not payment coverage; replay must confirm all held entitlements."
         strategies = (connection.execute("SELECT * FROM strategy_versions WHERE status='frozen'").fetchall()
@@ -162,6 +226,7 @@ def build_readiness_report(database: Path) -> dict[str, object]:
             engine.dispose()
     return {"as_of": now.isoformat(), "database": str(database),
             "ready_for_live": False, "blockers": blockers, "facts": facts,
+            "stages": stage_readiness(facts, blockers),
             "interpretation": "A read-only prerequisite report, not an admission decision. Local replay is not broker evidence."}
 
 

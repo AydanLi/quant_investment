@@ -12,6 +12,7 @@ import pandas as pd
 from sqlalchemy import create_engine, select
 
 from data.economic_view import load_economic_view
+from data.models import DATA_QUALITY_MODEL_VERSION, DataQualityReport, DataQualityStatus, QualitySeverity
 from research.account_replay import replay_recorded_fills
 from research.runtime import canonical_hash
 from execution.validation import finite_number
@@ -63,8 +64,26 @@ def _verify_original_journal(account, inception, fills, action_events, movements
 
 def build_shadow_report(engine, *, account_ref: str, snapshot_id: int, end_session: str) -> dict:
     repository = TrustedMarketDataRepository(engine=engine)
+    with engine.connect() as conn:
+        snapshot = conn.execute(select(dataset_snapshots).where(
+            dataset_snapshots.c.id == snapshot_id)).mappings().one()
+    quality = snapshot["quality_json"]
+    assessment = DataQualityReport.from_dict(quality)
+    # Reconciled supplier encodings can carry warnings. Only the historical
+    # shadow calculation may inspect them. Preserve all other quality gates.
+    warning = assessment.status == DataQualityStatus.WARNING
+    accepted = (set(assessment.adjudicated_issue_fingerprints)
+                if assessment.status == DataQualityStatus.TRUSTED_WITH_EXCEPTIONS else set())
+    if (snapshot["status"] != assessment.status.value
+            or snapshot["content_hash"] != assessment.content_hash
+            or assessment.quality_model_version != DATA_QUALITY_MODEL_VERSION
+            or assessment.stale_sessions != 0
+            or not (assessment.actionable or warning)
+            or any(issue.severity == QualitySeverity.BLOCK and issue.fingerprint not in accepted
+                   for issue in assessment.issues)):
+        raise ValueError("Shadow replay requires current, zero-staleness quality without unresolved blocks.")
     view = load_economic_view(repository, snapshot_id, use="HISTORICAL_RESEARCH",
-                              require_actionable=True, account_ref=account_ref)
+                              require_actionable=not warning, account_ref=account_ref)
     if view.issues:
         raise ValueError("Shadow replay requires resolved economic evidence.")
     source = view.primary
@@ -103,8 +122,6 @@ def build_shadow_report(engine, *, account_ref: str, snapshot_id: int, end_sessi
         movements = conn.execute(select(paper_cash_movements).where(
             paper_cash_movements.c.account_id == account["id"])).mappings().all()
         _verify_original_journal(account, inception, rows, action_events, movements)
-        quality = conn.execute(select(dataset_snapshots.c.quality_json).where(
-            dataset_snapshots.c.id == snapshot_id)).scalar_one()
     fills = []
     for row in rows:
         at = pd.Timestamp(row["filled_at"].replace(tzinfo=timezone.utc))
@@ -121,6 +138,9 @@ def build_shadow_report(engine, *, account_ref: str, snapshot_id: int, end_sessi
                                   actions=source.actions, fills=fills, account_ref=account_ref,
                                   security_cash_substitutions=view.cash_substitutions)
     report.update(source_account_ref=account_ref, source_account_version=account["version"],
+                  diagnostic_only=True, actionable=False, quality_status=assessment.status.value,
+                  warning_codes=sorted({issue.code for issue in assessment.issues
+                                        if issue.severity == QualitySeverity.WARNING}),
                   dataset_snapshot_id=snapshot_id, dataset_content_hash=quality["content_hash"],
                   raw_data_hash=quality["raw_data_hash"], source_metadata=dict(source.metadata),
                   economic_view_version=view.binding["version"], economic_evidence_hash=view.evidence_hash,

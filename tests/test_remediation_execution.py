@@ -10,7 +10,7 @@ from execution.oms import reconcile_account
 from services.paper_cycle import PaperCycle
 from storage.repositories.execution import ExecutionRepository
 from storage.schema import paper_accounts
-from tests.test_paper_cycle import ET, _decision, _engine, _draft_orders, _materialize_open, _prepare_cycle, _execution_snapshot
+from tests.test_paper_cycle import ET, _signal_for, _engine, _draft_orders, _materialize_open, _prepare_cycle, _execution_snapshot
 
 
 def test_explicit_empty_positions_reject_unknown_fractional_holding():
@@ -28,7 +28,8 @@ def test_full_investment_budget_completes_without_partial_cash_failure():
     cycle.initialize_account(strategy_version="SV-001", at=datetime(2026, 7, 31, 15, tzinfo=ET))
     cycle.execution.record_session_close("local-paper", session="2026-07-31", prices={},
         recorded_at=datetime(2026, 7, 31, 20, tzinfo=ET), source_snapshot_id=1)
-    decision = replace(_decision(), target_weights={"SPY": .35, "BIL": .65})
+    decision = _signal_for(engine)
+    assert decision.target_weights == {"SPY": .35, "BIL": .65}
     stored = cycle.persist_decision(decision, recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET))
     decision_id = stored.decision.decision_id
     _draft_orders(cycle,decision_id, reference_prices={"SPY": 100, "BIL": 100},
@@ -285,7 +286,7 @@ def test_no_order_baseline_does_not_reapply_prior_company_actions():
     engine, repo = _risk_repo(diversified=True)
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit",
                        notifier=lambda *_: "test")
-    stored = cycle.persist_decision(_decision(repo.get_account("audit")), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET))
+    stored = cycle.persist_decision(_signal_for(engine, "audit"), recorded_at=datetime(2026, 7, 31, 21, 32, tzinfo=ET))
     actions = [
         CorporateAction("BIL", pd.Timestamp("2026-08-03"), "split", split_factor=2),
         CorporateAction("SPY", pd.Timestamp("2026-08-03"), "dividend", cash_amount=1,

@@ -13,7 +13,7 @@ from execution.models import AccountSnapshot, BrokerPosition, ExecutionFill, Quo
 from execution.oms import OrderManagementSystem
 from execution.pretrade import PreTradeVerification, verify_replay_pre_open
 from risk.controls import evaluate_account_risk
-from tests.test_paper_cycle import ET, _decision
+from tests.test_paper_cycle import ET, _decision, _signal_for
 
 
 AT = datetime(2026, 8, 3, 9, 20, tzinfo=ET)
@@ -146,7 +146,7 @@ def test_paper_safe_exit_needs_no_buy_only_etf_quote_or_adv():
     engine, repo = _risk_repo()
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit")
     stored = cycle.persist_decision(
-        replace(_decision(repo.get_account("audit")), target_weights={"BIL": 1}),
+        _signal_for(engine, "audit", rising=False),
         recorded_at=datetime(2026, 7, 31, 22, tzinfo=ET),
     )
     cycle.draft_orders(stored.decision.decision_id, reference_prices={"SPY": 100},
@@ -169,7 +169,7 @@ def test_valuation_before_replay_preserves_approved_sell_and_cancels_buy(price):
     engine, repo = _risk_repo(diversified=True)
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit")
     stored = cycle.persist_decision(
-        replace(_decision(repo.get_account("audit")), target_weights={"BIL": 1}),
+        _signal_for(engine, "audit", rising=False),
         recorded_at=datetime(2026, 7, 31, 22, tzinfo=ET),
     )
     cycle.draft_orders(stored.decision.decision_id, reference_prices={"SPY": 100, "BIL": 100},

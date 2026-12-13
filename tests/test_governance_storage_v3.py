@@ -104,7 +104,7 @@ def _admit_and_freeze(repository):
     with repository.engine.connect() as connection:
         strategy = connection.execute(select(strategy_versions).where(strategy_versions.c.version == "SV-001")).mappings().one()
     protocol = ResearchProtocol.from_dict(strategy["protocol_json"])
-    result = _result(protocol)
+    result = _result(protocol, research_cutoff="2026-07-17")
     selected = next(item for item in protocol.candidates if item.label == result["final_selected_label"])
     manifest = build_runtime_manifest(apply_candidate(protocol.make_base_config(), selected),
         code_identity=capture_code_identity(), research_cutoff="2026-07-17",

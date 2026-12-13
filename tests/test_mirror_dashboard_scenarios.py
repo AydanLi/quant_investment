@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -84,7 +85,7 @@ def _valid_result(
         },
         "admitted": False,
         "position_changes_authorized": False,
-        "latest_signal_date": generated_at.date().isoformat(),
+        "latest_signal_date": generated_at.astimezone(ZoneInfo("America/New_York")).date().isoformat(),
         "latest_weights": {"BIL": 0.75, "SPY": 0.25},
     }
 

@@ -74,7 +74,7 @@ def test_split_adjustment_removes_mechanical_price_drop():
     assert adjusted["Adjusted Close"].pct_change().iloc[-1] == 0.0
 
 
-def test_dual_source_warning_is_actionable_but_block_threshold_is_not():
+def test_dual_source_warning_and_block_are_distinct_but_neither_is_actionable():
     config = Config(universe=["SPY"], source_warning_bps=5.0, source_block_bps=20.0)
     as_of = pd.Timestamp("2024-01-03 21:00", tz="America/New_York")
     primary = _payload(100.0, source="primary")
@@ -97,7 +97,7 @@ def test_dual_source_warning_is_actionable_but_block_threshold_is_not():
     )
 
     assert warning.status == DataQualityStatus.WARNING
-    assert warning.actionable is True
+    assert warning.actionable is False
     assert blocked.status == DataQualityStatus.BLOCKED
     assert blocked.actionable is False
     assert warning.content_hash != blocked.content_hash

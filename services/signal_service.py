@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import asdict, replace
+from dataclasses import dataclass, replace
 from inspect import signature
 from datetime import datetime, time
 from math import isfinite
+from statistics import median
 from typing import Mapping
 
 import pandas as pd
@@ -11,7 +12,8 @@ import pandas as pd
 from config.settings import Config
 from data.calendar import NEW_YORK, NyseCalendar
 from data.features import FeatureEngineer
-from data.models import DATA_QUALITY_MODEL_VERSION
+from data.models import DATA_QUALITY_MODEL_VERSION, DataQualityReport
+from data.economic_view import load_economic_view
 from data.trusted_loader import TrustedMarketDataLoader
 from risk.engine import RiskEngine
 from services.models import SignalDecision, SignalStatus
@@ -19,9 +21,92 @@ from strategy.momentum_rotation import MomentumRotationStrategy
 from strategy.regime import RegimeDetector
 from storage.repositories import GovernanceRepository
 from storage.repositories.signals import SignalRepository
-from research.runtime import assert_runtime_matches
+from storage.repositories.trusted_data import TrustedMarketDataRepository
+from research.runtime import assert_runtime_matches, canonical_hash
+from execution.accounting import CorporateActionState, apply_corporate_actions
 from execution.models import AccountSnapshot
 from execution.budget import plan_rebalance
+from execution.validation import finite_number
+
+
+@dataclass(frozen=True)
+class _SnapshotLoader:
+    """Signal replay is limited to one verified publication, with no provider fallback."""
+
+    repository: TrustedMarketDataRepository
+    dataset_snapshot_id: int
+    quality_report: DataQualityReport
+    frames: Mapping[str, pd.DataFrame]
+
+    def load(self) -> Mapping[str, pd.DataFrame]:
+        return self.frames
+
+
+def _opening_holdings(account: AccountSnapshot, session: str) -> dict[str, float]:
+    """Project only deliveries already evidenced by the signal account."""
+    holdings = {ticker: position.quantity for ticker, position in account.positions.items()}
+    state = CorporateActionState.from_dict(account.accounting_state)
+    if not state.security_receivables:
+        return holdings
+    # Use the ledger's delivery calendar and whole-share rules. No future
+    # market data or newly discovered actions belong in a T-close estimate.
+    projected = apply_corporate_actions(replace(state, quantities=holdings), (), session, phase="OPEN")
+    return projected.sellable_quantities(session)
+
+
+def verify_signal_inputs(*, config: Config, decision: SignalDecision, account: AccountSnapshot,
+                         snapshot: Mapping[str, object], repository: TrustedMarketDataRepository,
+                         use: str) -> dict:
+    """Reproduce an executable decision and bind its T-close references for T+1."""
+    generated = pd.Timestamp(decision.generated_at)
+    published = pd.Timestamp(snapshot["as_of"])
+    if published.tzinfo is None or published > generated:
+        raise ValueError("Signal refers to a future or timezone-ambiguous snapshot.")
+    snapshot_id = int(snapshot["id"])
+    quality = DataQualityReport.from_dict(snapshot["quality_json"])
+    view = load_economic_view(repository, snapshot_id, use=use, known_at=generated,
+                              account_ref=account.account_ref)
+    frames = view.adjusted_frames(config)
+    required = set(config.universe) | {config.benchmark, config.fear_gauge}
+    if not required.issubset(frames):
+        raise ValueError("Signal snapshot does not cover the frozen universe and benchmark.")
+    loader = _SnapshotLoader(repository, snapshot_id, quality, frames)
+    rebuilt = SignalService(config, loader=loader).generate_decision(as_of=generated, account=account)
+    # The repository independently checks successor revisions and the compatibility
+    # of a later approved universe version. Neither changes strategy economics.
+    expected = replace(rebuilt, universe_version=decision.universe_version,
+                       revision=decision.revision, supersedes_decision_id=decision.supersedes_decision_id)
+    if not expected.actionable or expected.decision_key != decision.decision_key:
+        raise ValueError("Signal does not reproduce the frozen strategy, snapshot and account decision.")
+
+    session = pd.Timestamp(decision.signal_session)
+    sessions = NyseCalendar().sessions(session - pd.Timedelta(days=120), session)[-60:]
+    closes = {}
+    liquidity = {}
+    holdings = _opening_holdings(account, expected.next_rebalance_session)
+    tradable = (set(holdings) | set(expected.target_weights)) - {config.synthetic_cash_asset}
+    # Pending entitlements require valuation even without an executable sale.
+    # A support symbol alone never creates a trading or liquidity requirement.
+    receivables = CorporateActionState.from_dict(account.accounting_state).security_receivables
+    for ticker in sorted({item.recipient_ticker for item in receivables} - tradable):
+        frame = frames.get(ticker)
+        if frame is None or session not in frame.index:
+            raise ValueError(f"Missing {ticker} security receivable close on the signal session.")
+        closes[ticker] = finite_number(frame.at[session, "Close"], f"{ticker} receivable close", positive=True)
+    for ticker in sorted(tradable):
+        frame = frames.get(ticker)
+        if frame is None or len(sessions) != 60 or not frame.index[-60:].equals(sessions):
+            raise ValueError(f"{ticker} ADV needs 60 complete NYSE sessions ending at the signal close.")
+        history = frame.loc[sessions]
+        prices = [finite_number(x, f"{ticker} ADV close", positive=True) for x in history["Close"]]
+        volumes = [finite_number(x, f"{ticker} ADV volume", nonnegative=True) for x in history["Volume"]]
+        closes[ticker] = prices[-1]
+        liquidity[ticker] = finite_number(median(p * v for p, v in zip(prices, volumes)),
+                                          f"{ticker} ADV", positive=True)
+    inputs = {"decision_key": expected.decision_key, "snapshot_id": snapshot_id,
+              "raw_data_hash": quality.raw_data_hash, "economic_evidence_hash": view.evidence_hash,
+              "signal_session": decision.signal_session, "closes": closes, "adv": liquidity}
+    return {**inputs, "input_hash": canonical_hash(inputs)}
 
 
 class SignalService:
@@ -29,7 +114,7 @@ class SignalService:
         self,
         config: Config,
         *,
-        loader: TrustedMarketDataLoader | None = None,
+        loader: TrustedMarketDataLoader | _SnapshotLoader | None = None,
         calendar: NyseCalendar | None = None,
         signal_repository: SignalRepository | None = None,
     ) -> None:
@@ -62,14 +147,11 @@ class SignalService:
             else loader.load()
         )
         quality = loader.quality_report
-        issues = tuple(
-            {**asdict(issue), "severity": issue.severity.value}
-            for issue in (() if quality is None else quality.issues)
-        )
+        issues = () if quality is None else tuple(quality.to_dict()["issues"])
         block_reasons: list[str] = []
         from data.usage import is_research_only
         for frame in data.values():
-            if is_research_only(frame.attrs.get("security_metadata", {})):
+            if is_research_only(frame.attrs):
                 block_reasons.append("EXPLORATORY_UNVERIFIED / RESTATED_RESEARCH data is research-only and cannot generate an executable signal.")
                 break
         if account is not None:
@@ -82,7 +164,6 @@ class SignalService:
             nav = account.nav
             current_weights = {ticker: position.market_value / account.nav
                                for ticker, position in account.positions.items()}
-            from execution.accounting import CorporateActionState
             economic_state = CorporateActionState.from_dict(account.accounting_state)
             for item in economic_state.security_receivables:
                 mark = float(economic_state.valuation_prices.get(item.recipient_ticker, float('nan')))
@@ -92,6 +173,8 @@ class SignalService:
             risk_state = account.risk_state
         if quality is not None and quality.quality_model_version != DATA_QUALITY_MODEL_VERSION:
             block_reasons.append("Dataset requires a new audit under the current raw OHLCV/action quality model.")
+        if quality is not None and quality.status.value == "WARNING" and quality.stale_sessions == 0:
+            block_reasons.append("WARNING data must pass the trusted-data gate before execution.")
         runtime_hash = None
         repository = getattr(loader, "repository", None)
         if self.config.strategy_version != "UNFROZEN":
@@ -225,7 +308,7 @@ class SignalService:
             try:
                 plan = plan_rebalance(
                     self.config, account.nav, account.available_cash,
-                    {ticker: position.quantity for ticker, position in account.positions.items()},
+                    _opening_holdings(account, str(next_session.date())),
                     target, raw_close_prices.loc[date].to_dict(), median_dollar_volume.loc[date].to_dict(),
                     risk_off=regime == "risk_off",
                 )

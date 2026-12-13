@@ -1,0 +1,9 @@
+﻿ticker,session,code,fingerprint,message
+BIL,2022-09-01,CORPORATE_ACTION_VALUE_MISMATCH,c8eac9dfaf890acf78a653e4369a89326b3615ac42a908a3e11eb71f5ed1754f,"Corporate action values disagree for ('BIL', '2022-09-01', 'dividend')."
+HYG,2023-12-14,CORPORATE_ACTION_VALUE_MISMATCH,a5b4495eb9a5568f62a52a018182fddc952f2a0eec77819f138f4996691695c5,"Corporate action values disagree for ('HYG', '2023-12-14', 'dividend')."
+MDY,2021-06-18,CORPORATE_ACTION_MISMATCH,d8a8558d9f55903993f72214bddc9b4ca1eb178c9132f0b8811b94b86452ad66,"Corporate action ('MDY', '2021-06-18', 'dividend') exists in only one provider."
+MDY,2021-12-17,CORPORATE_ACTION_VALUE_MISMATCH,d3fc35523401b06cca36bd21926fdcc9525884ce845a91f577e29c2ac7c7aaa4,"Corporate action values disagree for ('MDY', '2021-12-17', 'dividend')."
+QQQ,2020-09-21,CORPORATE_ACTION_MISMATCH,a6220fe30c0a0106e4426f04c342b9c6f1ebd291b91afc9befd5b9a77ae26b76,"Corporate action ('QQQ', '2020-09-21', 'dividend') exists in only one provider."
+SPY,2021-12-17,CORPORATE_ACTION_VALUE_MISMATCH,3991982ef9188edc8f87f3b6fe3e660aa2969d296b8c2fc56df784c304de796e,"Corporate action values disagree for ('SPY', '2021-12-17', 'dividend')."
+XLV,2021-03-22,CORPORATE_ACTION_VALUE_MISMATCH,c36fb036871c0c1e4a4e0c8492f0e769a1300ffa4d6aa8f937ef63948ea158d6,"Corporate action values disagree for ('XLV', '2021-03-22', 'dividend')."
+BIL,2022-03-01,BIL_ENTITLEMENT_CONFLICT,,Resolve positive vendor amount against issuer zero.

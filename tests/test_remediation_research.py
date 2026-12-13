@@ -45,7 +45,8 @@ def test_research_drawdown_includes_first_loss_from_initial_capital():
     from research.core_evaluator import path_metrics
     from research.model_admission import performance_metrics
     portfolio = pd.DataFrame({"daily_return": [-0.20, 0.10], "benchmark_return": [0.0, 0.0],
-        "w_SPY": [1.0, 1.0], "drawdown": [-0.2, -0.12], "stop_triggered": [False, False],
+        "w_SPY": [1.0, 1.0], "open_drawdown": [0., -.2], "drawdown": [-0.2, -0.12],
+        "stop_triggered": [True, False],
         "turnover": [0.0, 0.0], "est_cost": [0.0, 0.0]})
     assert path_metrics(portfolio, Config()).max_drawdown == pytest.approx(-0.20)
     assert performance_metrics(portfolio).max_drawdown == pytest.approx(-0.20)
@@ -56,10 +57,11 @@ def test_research_drawdown_includes_first_loss_from_initial_capital():
 
 
 def _risk_fixture():
+    from data.calendar import NyseCalendar
     from research.risk_admission import build_risk_protocol
     parent = build_runtime_manifest(Config(strategy_version="PARENT", start_date="2000-01-01"),
         code_identity=capture_code_identity(), research_cutoff="2004-12-31", dataset_snapshot_id=1)
-    dates = pd.bdate_range("2000-01-03", "2010-12-31")
+    dates = NyseCalendar().sessions("2000-01-03", "2010-12-31")
     data = {"SPY": pd.DataFrame({"Close": 100.0}, index=dates)}
     return parent, data, build_risk_protocol(parent, dataset_snapshot_id=2, holdout_start="2009-01-01")
 
@@ -84,7 +86,7 @@ def test_risk_holdout_mutation_cannot_choose_final_parameters_and_outer_state_is
             max_drawdown=-0.2 if shock else -0.05 if dynamic else -0.1)
         portfolio = pd.DataFrame({"daily_return": 0.001 if dynamic else 0.0001,
             "benchmark_return": 0.0, "w_SPY": 1.0, "stop_triggered": False,
-            "drawdown": 0.0}, index=dates)
+            "open_drawdown": 0.0, "drawdown": 0.0}, index=dates)
         return {"metrics": metric, "portfolio": portfolio, "final_state": dates.max()}
 
     kwargs = {"strategy_version": "CHILD", "evaluator": evaluator,

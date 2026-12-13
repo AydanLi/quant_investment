@@ -12,7 +12,7 @@ from data.calendar import NEW_YORK, NyseCalendar
 from services.models import PaperCycleStatus, SignalDecision, StoredSignalDecision
 from storage.repositories.base import BaseRepository
 from storage.repositories.governance import GovernanceRepository
-from research.runtime import FrozenRuntimeManifest, assert_code_identity
+from research.runtime import FrozenRuntimeManifest, assert_code_identity, canonical_hash
 from storage.schema import (
     dataset_snapshots,
     order_intents,
@@ -75,7 +75,10 @@ class SignalRepository(BaseRepository):
             raise ValueError("SignalDecision snapshot decision hash is invalid.")
 
     @staticmethod
-    def _validate_actionable_timing(decision: SignalDecision) -> None:
+    def _validate_actionable_timing(decision: SignalDecision, manifest: FrozenRuntimeManifest) -> None:
+        if (decision.signal_cutoff_time_et != manifest.config["signal_cutoff_time_et"]
+                or decision.approval_deadline_time_et != manifest.config["approval_deadline_time_et"]):
+            raise ValueError("Signal timing differs from the frozen execution policy.")
         calendar = NyseCalendar()
         try:
             signal_session = pd.Timestamp(decision.signal_session).normalize()
@@ -95,9 +98,10 @@ class SignalRepository(BaseRepository):
             raise ValueError("ACTIONABLE data_as_of must equal signal_session.")
         generated_et = generated.tz_convert(NEW_YORK)
         window_start = pd.Timestamp(
-            datetime.combine(signal_session.date(), time.fromisoformat(decision.signal_cutoff_time_et), tzinfo=NEW_YORK)
+            datetime.combine(signal_session.date(), time.fromisoformat(manifest.config["signal_cutoff_time_et"]), tzinfo=NEW_YORK)
         )
-        window_end = pd.Timestamp(decision.approval_deadline)
+        window_end = pd.Timestamp(datetime.combine(
+            next_session.date(), time.fromisoformat(manifest.config["approval_deadline_time_et"]), tzinfo=NEW_YORK))
         if not window_start <= generated_et < window_end:
             raise ValueError(
                 "ACTIONABLE generated_at must be between T 20:30 ET and T+1 09:25 ET."
@@ -111,7 +115,8 @@ class SignalRepository(BaseRepository):
         universe_version: str | None = None,
         dataset_snapshot_id: int | None = None,
         decision: SignalDecision | None = None,
-    ) -> None:
+        verify_inputs: bool = False,
+    ) -> dict | None:
         governance = GovernanceRepository(engine=self.engine)
         strategy = conn.execute(
             select(strategy_versions).where(
@@ -248,7 +253,7 @@ class SignalRepository(BaseRepository):
                 raise ValueError("Signal account is not initialized for this strategy.")
             # Publication binds the account it described. Execution performs a
             # fresh budget/holdings check and may legitimately have newer marks.
-            if decision.decision_id is None and (
+            if (verify_inputs or decision.decision_id is None) and (
                 account["version"] != decision.account_version
                 or abs(float(account["nav"]) - decision.account_nav) > 1e-6
             ):
@@ -262,7 +267,21 @@ class SignalRepository(BaseRepository):
                 ).order_by(signal_decisions.c.revision.desc()).limit(1))
                 if latest != decision.decision_id:
                     raise ValueError("A superseded signal decision cannot execute.")
-            self._validate_actionable_timing(decision)
+            self._validate_actionable_timing(decision, manifest)
+            if verify_inputs:
+                from services.signal_service import verify_signal_inputs
+                from storage.repositories.execution import ExecutionRepository
+                from storage.repositories.trusted_data import TrustedMarketDataRepository
+
+                execution = ExecutionRepository(engine=self.engine)
+                mode = execution._observation_mode(conn, account)
+                return verify_signal_inputs(
+                    config=manifest.to_config(), decision=decision, snapshot=current_snapshot,
+                    account=execution.get_account(decision.account_ref, connection=conn),
+                    repository=TrustedMarketDataRepository(engine=self.engine),
+                    use="PROSPECTIVE" if mode == "PROSPECTIVE" else "LOCAL_REPLAY",
+                )
+        return None
 
     def assert_local_sim_ready(
         self,
@@ -315,11 +334,14 @@ class SignalRepository(BaseRepository):
         decision: SignalDecision,
         *,
         environment: str = "PAPER",
+        paper_recorded_at: datetime | None = None,
     ) -> SignalDecision:
-        """Insert once; the same strategy/session may never be silently replaced."""
+        """Insert once, optionally binding a paper cycle in the same transaction."""
         environment = environment.upper()
         if environment not in {"RESEARCH", "PAPER", "LIVE"}:
             raise ValueError("Unknown signal-decision environment.")
+        if paper_recorded_at is not None and (environment != "PAPER" or not decision.actionable):
+            raise ValueError("Only ACTIONABLE paper decisions may create a paper cycle.")
         if decision.dataset_snapshot_id is None:
             raise ValueError("An executable SignalDecision requires a dataset snapshot.")
         generated_at = pd.Timestamp(decision.generated_at)
@@ -334,18 +356,26 @@ class SignalRepository(BaseRepository):
             signal_decisions.c.account_ref == decision.account_ref,
         )
         with self.engine.begin() as conn:
-            if decision.actionable:
-                self._require_local_sim_ready(
-                    conn, strategy_version=decision.strategy_version,
-                    universe_version=decision.universe_version,
-                    dataset_snapshot_id=decision.dataset_snapshot_id, decision=decision,
-                )
             existing = conn.execute(
                 select(signal_decisions).where(identity).order_by(signal_decisions.c.revision.desc()).limit(1)
             ).mappings().one_or_none()
+            identical = existing is not None and existing["decision_key"] == decision.decision_key
+            if decision.decision_id is not None and (not identical or decision.decision_id != existing["id"]):
+                raise ValueError("SignalDecision id must match its immutable published decision.")
+            if identical:
+                published = self._from_row(existing)
+                if paper_recorded_at is not None:
+                    self._ensure_paper_cycle(conn, published, paper_recorded_at)
+                return published
+            inputs = None
+            if decision.actionable:
+                inputs = self._require_local_sim_ready(
+                    conn, strategy_version=decision.strategy_version,
+                    universe_version=decision.universe_version,
+                    dataset_snapshot_id=decision.dataset_snapshot_id, decision=decision,
+                    verify_inputs=True,
+                )
             if existing is not None:
-                if existing["decision_key"] == decision.decision_key:
-                    return decision.with_id(int(existing["id"]))
                 if (decision.supersedes_decision_id != existing["id"]
                         or decision.revision != int(existing["revision"]) + 1):
                     raise ValueError(
@@ -381,7 +411,10 @@ class SignalRepository(BaseRepository):
                     supersedes_decision_id=decision.supersedes_decision_id,
                 )
             )
-            return decision.with_id(int(inserted.inserted_primary_key[0]))
+            published = decision.with_id(int(inserted.inserted_primary_key[0]))
+            if paper_recorded_at is not None:
+                self._insert_cycle(conn, published, inputs, paper_recorded_at)
+            return published
 
     def latest_decision(self, *, strategy_version: str, signal_session: str,
                         account_ref: str | None, environment: str = "PAPER") -> SignalDecision | None:
@@ -392,7 +425,19 @@ class SignalRepository(BaseRepository):
                 signal_decisions.c.signal_session == signal_session,
                 signal_decisions.c.account_ref == account_ref,
             ).order_by(signal_decisions.c.revision.desc()).limit(1)).mappings().one_or_none()
-        return None if row is None else SignalDecision.from_dict(row["decision_json"]).with_id(row["id"])
+        return None if row is None else self._from_row(row)
+
+    @staticmethod
+    def _from_row(row) -> SignalDecision:
+        decision = SignalDecision.from_dict(row["decision_json"]).with_id(int(row["id"]))
+        columns = ("strategy_version", "universe_version", "dataset_snapshot_id", "signal_session",
+                   "data_as_of", "next_rebalance_session", "status", "runtime_hash", "regime",
+                   "account_ref", "revision", "supersedes_decision_id")
+        if (decision.decision_key != row["decision_key"]
+                or any(getattr(decision, name) != row[name] for name in columns)
+                or _utc_naive(datetime.fromisoformat(decision.generated_at)) != row["generated_at"]):
+            raise ValueError("Persisted SignalDecision does not match its immutable content identity.")
+        return decision
 
     def get_decision(self, decision_id: int) -> SignalDecision:
         with self.engine.connect() as conn:
@@ -401,7 +446,7 @@ class SignalRepository(BaseRepository):
             ).mappings().one_or_none()
         if row is None:
             raise KeyError(f"Unknown SignalDecision {decision_id}.")
-        return SignalDecision.from_dict(row["decision_json"]).with_id(int(row["id"]))
+        return self._from_row(row)
 
     def ensure_paper_cycle(
         self,
@@ -409,59 +454,65 @@ class SignalRepository(BaseRepository):
         *,
         recorded_at: datetime | None = None,
     ) -> int:
-        decision = self.get_decision(decision_id)
+        with self.engine.begin() as conn:
+            row = conn.execute(select(signal_decisions).where(
+                signal_decisions.c.id == decision_id, signal_decisions.c.environment == "PAPER",
+            )).mappings().one_or_none()
+            if row is None:
+                raise KeyError(f"Unknown paper SignalDecision {decision_id}.")
+            return self._ensure_paper_cycle(conn, self._from_row(row), recorded_at or datetime.now(timezone.utc))
+
+    def _ensure_paper_cycle(self, conn, decision: SignalDecision, recorded_at: datetime) -> int:
         if not decision.actionable:
             raise ValueError("Only ACTIONABLE decisions may create a paper cycle.")
-        self.assert_local_sim_ready(
-            decision.strategy_version,
-            universe_version=decision.universe_version,
-            dataset_snapshot_id=decision.dataset_snapshot_id,
-            decision=decision,
+        existing = conn.execute(select(paper_cycles).where(
+            paper_cycles.c.signal_decision_id == decision.decision_id,
+        )).mappings().one_or_none()
+        # At creation the original account must still be available. A retry
+        # after fills uses the already-bound inputs, never today's account.
+        inputs = self._require_local_sim_ready(
+            conn, strategy_version=decision.strategy_version, universe_version=decision.universe_version,
+            dataset_snapshot_id=decision.dataset_snapshot_id, decision=decision, verify_inputs=existing is None,
         )
-        now = recorded_at or datetime.now(timezone.utc)
-        if now.tzinfo is None:
-            raise ValueError("Cycle event timestamps must be timezone-aware.")
-        now_utc = _as_aware_utc(now)
-        deadline = decision.approval_deadline
-        generated = pd.Timestamp(decision.generated_at)
-        if generated.tzinfo is None:
-            generated = generated.tz_localize("UTC")
-        else:
-            generated = generated.tz_convert("UTC")
-        initial_status = (
-            PaperCycleStatus.MISSED
-            if now_utc >= deadline.astimezone(timezone.utc)
-            or generated.to_pydatetime() >= deadline.astimezone(timezone.utc)
-            else PaperCycleStatus.PENDING
-        )
-        missed_reason = (
-            "DECISION_AFTER_0925_ET"
-            if initial_status == PaperCycleStatus.MISSED
-            else None
-        )
-        with self.engine.begin() as conn:
-            existing = conn.execute(
-                select(paper_cycles.c.id).where(
-                    paper_cycles.c.signal_decision_id == decision_id
-                )
-            ).scalar_one_or_none()
-            if existing is not None:
-                return int(existing)
-            inserted = conn.execute(
-                paper_cycles.insert().values(
-                    environment="PAPER",
-                    strategy_version=decision.strategy_version,
-                    account_ref=decision.account_ref,
-                    signal_decision_id=decision_id,
-                    signal_session=decision.signal_session,
-                    execution_session=decision.next_rebalance_session,
-                    approval_deadline=_utc_naive(deadline),
-                    status=initial_status.value,
-                    missed_reason=missed_reason,
-                    updated_at=_utc_naive(now_utc),
-                )
-            )
-            return int(inserted.inserted_primary_key[0])
+        if existing is not None:
+            self._bound_inputs(existing, decision)
+            return int(existing["id"])
+        return self._insert_cycle(conn, decision, inputs, recorded_at)
+
+    @staticmethod
+    def _insert_cycle(conn, decision: SignalDecision, inputs: dict | None, recorded_at: datetime) -> int:
+        if not inputs or inputs.get("decision_key") != decision.decision_key:
+            raise ValueError("A paper cycle requires verified signal inputs.")
+        event = _utc_naive(recorded_at)
+        if event < _utc_naive(datetime.fromisoformat(decision.generated_at)):
+            raise ValueError("A paper cycle cannot precede signal generation.")
+        deadline = _utc_naive(decision.approval_deadline)
+        missed = event >= deadline
+        inserted = conn.execute(paper_cycles.insert().values(
+            environment="PAPER", strategy_version=decision.strategy_version,
+            account_ref=decision.account_ref, signal_decision_id=decision.decision_id,
+            signal_session=decision.signal_session, execution_session=decision.next_rebalance_session,
+            approval_deadline=deadline, execution_payload_json={"SIGNAL": inputs},
+            status=PaperCycleStatus.MISSED.value if missed else PaperCycleStatus.PENDING.value,
+            missed_reason="DECISION_AFTER_0925_ET" if missed else None,
+            updated_at=event,
+        ))
+        return int(inserted.inserted_primary_key[0])
+
+    @staticmethod
+    def _bound_inputs(cycle, decision: SignalDecision) -> dict:
+        inputs = dict((cycle["execution_payload_json"] or {}).get("SIGNAL") or {})
+        digest = inputs.pop("input_hash", None)
+        if (digest != canonical_hash(inputs) or inputs.get("decision_key") != decision.decision_key
+                or inputs.get("snapshot_id") != decision.dataset_snapshot_id
+                or inputs.get("signal_session") != decision.signal_session
+                or cycle["execution_session"] != decision.next_rebalance_session
+                or cycle["signal_session"] != decision.signal_session
+                or cycle["account_ref"] != decision.account_ref
+                or cycle["strategy_version"] != decision.strategy_version
+                or cycle["approval_deadline"] != _utc_naive(decision.approval_deadline)):
+            raise ValueError("Paper cycle lacks verified signal inputs or its decision identity changed.")
+        return inputs
 
     def get_stored_decision(self, decision_id: int) -> StoredSignalDecision:
         decision = self.get_decision(decision_id)
@@ -473,6 +524,7 @@ class SignalRepository(BaseRepository):
             ).mappings().one_or_none()
             if cycle is None:
                 raise KeyError(f"SignalDecision {decision_id} has no paper cycle.")
+            inputs = self._bound_inputs(cycle, decision)
             approval = conn.execute(
                 select(order_intents.c.approved_at, order_intents.c.approved_by)
                 .where(
@@ -493,9 +545,12 @@ class SignalRepository(BaseRepository):
             paper_cycle_id=int(cycle["id"]),
             cycle_status=PaperCycleStatus(cycle["status"]),
             approval_deadline=deadline,
+            cycle_updated_at=_as_aware_utc(cycle["updated_at"]),
             approved_at=approved_at,
             approved_by=approved_by,
             missed_reason=cycle["missed_reason"],
+            reference_prices=inputs["closes"],
+            median_daily_dollar_volume=inputs["adv"],
         )
 
     def transition_cycle(

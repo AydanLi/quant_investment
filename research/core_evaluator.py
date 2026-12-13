@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from typing import Mapping
 
+import numpy as np
 import pandas as pd
 
 from backtest.engine import Backtester
 from config.settings import Config
 from data.features import FeatureEngineer
-from data.usage import EXPLORATORY_ROLE, is_exploratory
+from data.usage import EXPLORATORY_ROLE, evidence_role
 from research.nested_walk_forward import EvaluationMetrics
 from research.protocol import CandidateParameters, apply_candidate
 from risk.engine import RiskEngine
@@ -24,18 +25,12 @@ METRIC_POLICY = {
     "weight_policy": "raw risky normalization -> 10% filter -> defensive cash -> 35% cap -> volatility scale; no re-expansion",
     "sample_covariance": "last 60 sessions, at least 20 common observations, finite symmetric PSD covariance",
     "high_water": "initial capital and official closes only; drawdown checked at every open and close valuation",
+    "stop_overshoot": "worst open or close loss beyond the stop, including carried halts before reentry",
 }
 
 
-def dataset_evidence_role(data: Mapping[str, pd.DataFrame]) -> str:
-    if any(is_exploratory(frame.attrs) for frame in data.values()):
-        return EXPLORATORY_ROLE
-    for frame in data.values():
-        metadata = frame.attrs.get("security_metadata", {})
-        restatement = metadata.get("research_restatement", {})
-        if restatement.get("use_scope") == "research_only" or restatement.get("role") == "RESTATED_RESEARCH":
-            return "RESTATED_RESEARCH"
-    return "IMMUTABLE_PROVIDER_HISTORY"
+def dataset_evidence_role(data: Mapping[str, pd.DataFrame], *additional: Mapping[str, pd.DataFrame]) -> str:
+    return evidence_role([frame.attrs for source in (data, *additional) for frame in source.values()])
 
 
 class CoreStrategyEvaluator:
@@ -73,8 +68,8 @@ def evaluate_config_path(
     """Warm features on history, but trade only validation from explicit state."""
     # Validate both sources before concatenation: pandas can discard mismatched
     # attrs, and a validation frame must not overwrite training evidence scope.
-    if any(is_exploratory(frame.attrs)
-           for source in (training, validation) for frame in source.values()):
+    role = dataset_evidence_role(training, validation)
+    if role == EXPLORATORY_ROLE:
         raise ValueError("Exploratory universe data cannot enter formal admission.")
     data: dict[str, pd.DataFrame] = {}
     actions = {}
@@ -134,7 +129,7 @@ def evaluate_config_path(
         )
     portfolio = portfolio.copy()
     portfolio["benchmark_return"] = bil_returns
-    portfolio.attrs["evidence_role"] = dataset_evidence_role(data)
+    portfolio.attrs["evidence_role"] = role
     return {**result, "portfolio": portfolio,
             "metrics": path_metrics(portfolio, config)}
 
@@ -151,12 +146,20 @@ def path_metrics(portfolio: pd.DataFrame, config: Config) -> EvaluationMetrics:
     degenerate_all_cash = not risky_weight_columns or bool(
         portfolio[risky_weight_columns].abs().sum(axis=1).le(1e-12).all()
     )
-    stop_rows = portfolio[portfolio["stop_triggered"].astype(bool)]
-    minimum_drawdown = float(portfolio["drawdown"].min())
-    overshoot = max(
-        abs(minimum_drawdown) - config.portfolio_drawdown_stop,
-        0.0,
-    ) if not stop_rows.empty else 0.0
+    # Only the transition into a halt increments the count. A carried halt can
+    # still produce its worst loss in a later window, even with no new trigger.
+    columns = ["open_drawdown", "drawdown"]
+    if "close_drawdown" in portfolio:
+        columns.append("close_drawdown")
+    if portfolio.empty or any(column not in portfolio for column in columns):
+        raise ValueError("Stop evaluation requires both open and close drawdown valuations.")
+    valuations = portfolio[columns].to_numpy(dtype=float, na_value=np.nan)
+    if not np.isfinite(valuations).all() or (valuations <= -1.).any():
+        raise ValueError("Stop evaluation requires finite drawdown valuations and positive NAV.")
+    if "stop_triggered" not in portfolio or portfolio["stop_triggered"].isna().any():
+        raise ValueError("Stop evaluation requires a trigger flag at each valuation.")
+    stop_count = int(portfolio["stop_triggered"].sum())
+    overshoot = max(-float(valuations.min()) - config.portfolio_drawdown_stop, 0.)
     return EvaluationMetrics(
         excess_sharpe=sharpe_ratio(excess_returns),
         net_return=float((1.0 + portfolio["daily_return"]).prod() - 1.0),
@@ -165,7 +168,7 @@ def path_metrics(portfolio: pd.DataFrame, config: Config) -> EvaluationMetrics:
             pd.Series([1.0]),
             (1.0 + portfolio["daily_return"]).cumprod().reset_index(drop=True),
         ], ignore_index=True)),
-        stop_count=len(stop_rows),
+        stop_count=stop_count,
         maximum_stop_overshoot=overshoot,
         degenerate_all_cash=degenerate_all_cash,
         confirmed_cash_flows=not bool(portfolio.get(

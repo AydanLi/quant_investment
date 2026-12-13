@@ -22,7 +22,7 @@ from execution.models import (
 from execution.pretrade import PreTradeVerification
 from execution.budget import plan_rebalance
 from execution.validation import finite_number, validate_account, validate_fill
-from services.models import SignalDecision, SignalStatus
+from services.models import SignalDecision, SignalStatus, StoredSignalDecision
 from risk.controls import requires_sell_only
 
 if TYPE_CHECKING:
@@ -77,16 +77,22 @@ class OrderManagementSystem:
             return intent
         return self._intents[client_order_id]
 
-    def _verify_persisted_signal_source(self, decision_id: int) -> None:
+    def _verify_persisted_signal_source(self, decision_id: int, paper_cycle_id: int | None) -> StoredSignalDecision:
         from storage.repositories.signals import SignalRepository
 
         if self.repository is None:
             raise RuntimeError("Signal provenance requires a persistent execution repository.")
-        decision = SignalRepository(engine=self.repository.engine).get_decision(decision_id)
+        stored = SignalRepository(engine=self.repository.engine).get_stored_decision(decision_id)
+        decision = stored.decision
         self.repository.verify_known_snapshot(
             decision.dataset_snapshot_id,
             known_at=datetime.fromisoformat(decision.generated_at),
         )
+        if (stored.paper_cycle_id != paper_cycle_id or decision.strategy_version != self.config.strategy_version
+                or decision.approval_deadline_time_et != self.config.approval_deadline_time_et
+                or decision.signal_cutoff_time_et != self.config.signal_cutoff_time_et):
+            raise ValueError("Order does not match the frozen paper cycle and execution policy.")
+        return stored
 
     def create_drafts(
         self,
@@ -115,7 +121,13 @@ class OrderManagementSystem:
             assert_runtime_matches(self.config, manifest)
             if decision.runtime_hash != manifest.runtime_hash:
                 raise ValueError("Persistent orders require the frozen decision runtime identity.")
-            self._verify_persisted_signal_source(int(decision.decision_id))
+            stored = self._verify_persisted_signal_source(int(decision.decision_id), paper_cycle_id)
+            if decision.decision_key != stored.decision.decision_key or account.account_ref != decision.account_ref:
+                raise ValueError("Order input differs from the verified paper decision or account.")
+            if execution_model == "REPLAY_OPEN":
+                stored.verify_references({ticker: quote.mid for ticker, quote in quotes.items()},
+                                         median_daily_dollar_volume)
+                median_daily_dollar_volume = stored.median_daily_dollar_volume
         verified_at = verification.verified_at
         if verified_at.tzinfo is None:
             raise ValueError("Verification timestamp must include a UTC offset.")
@@ -305,7 +317,9 @@ class OrderManagementSystem:
             manifest = GovernanceRepository(engine=self.repository.engine).load_frozen_runtime(intent.strategy_version)
             assert_runtime_matches(self.config, manifest)
             if intent.signal_decision_id is not None:
-                self._verify_persisted_signal_source(intent.signal_decision_id)
+                stored = self._verify_persisted_signal_source(intent.signal_decision_id, intent.paper_cycle_id)
+                if intent.side == Side.BUY and intent.ticker not in stored.decision.target_weights:
+                    raise ValueError("Order buy is not authorized by the frozen paper decision.")
         if intent.environment == BrokerEnvironment.LIVE and self.config.strategy_version == "UNFROZEN":
             raise ValueError("An unfrozen strategy cannot submit a live order.")
         if intent.order_type != "REPLAY_OPEN":

@@ -5,6 +5,7 @@ from datetime import datetime, time
 from enum import StrEnum
 from hashlib import sha256
 import json
+from math import isclose, isfinite
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
@@ -125,6 +126,20 @@ class StoredSignalDecision:
     paper_cycle_id: int
     cycle_status: PaperCycleStatus
     approval_deadline: datetime
+    cycle_updated_at: datetime
     approved_at: datetime | None = None
     approved_by: str | None = None
     missed_reason: str | None = None
+    reference_prices: Mapping[str, float] = field(default_factory=dict)
+    median_daily_dollar_volume: Mapping[str, float] = field(default_factory=dict)
+
+    def verify_references(self, prices: Mapping[str, float], adv: Mapping[str, float]) -> None:
+        """Caller data may corroborate, but never substitute for, the T-close inputs."""
+        for supplied, bound, label in (
+            (prices, self.reference_prices, "reference price"),
+            (adv, self.median_daily_dollar_volume, "ADV"),
+        ):
+            for ticker in supplied.keys() & bound.keys():
+                value = float(supplied[ticker])
+                if not isfinite(value) or not isclose(value, bound[ticker], rel_tol=1e-10, abs_tol=1e-8):
+                    raise ValueError(f"{ticker} {label} differs from the verified signal snapshot.")

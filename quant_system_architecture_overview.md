@@ -2,12 +2,24 @@
 
 语言：中文 | [English](quant_system_architecture_overview_en.md)
 
-更新日期：2026-09-30
+更新日期：2026-12-12
 
 第二轮接口、迁移与全部问题对应见[修复记录](docs/remediation_round2.md)。
 
 第三轮安全执行、数据证据和维护边界见[修复记录](docs/remediation_round3.md)。
-第四轮证券分配、经济视图及证据验证进度见[本轮记录](docs/remediation_round4.md)。
+第四轮证券分配、经济视图及证据验证进度见[第四轮记录](docs/remediation_round4.md)。
+
+### 第五轮数据与执行边界
+
+- `research.snapshot` 按原契约及数据库地址重建经济视图。`data.usage` 汇总来源身份，历史重述仅供历史研究。
+  两路 VIX 预检发生在整池采集之前。付款预检只写外部待审文件。
+- `scripts.diagnose_research_window` 从只读父快照取双源原始数据，在内存重建区间、绑定证据并重新质检。
+  前置行情供特征预热，NYSE 完整月份决定计分窗口。WARNING 仅可用于诊断。开盘和收盘均检测超限，
+  高水位只取正式收盘估值。诊断输出不流入准入或账户表。
+- `services.paper_cycle` 将初始化、观察时钟与验证记录纳入同一事务。
+  决策发布依据原账户版本、冻结策略、受信快照重算。周期的 `SIGNAL` 记录绑定决策和价格、成交额证据，
+  草案与开盘重放复用同一依据。证券分配与安全清算保留独立路径。
+- `scripts.check_readiness` 逐阶段报告前置条件，运行时仍独立验签。详见[第五轮记录](docs/remediation_round5.md)。
 
 ## 1. 架构目标
 

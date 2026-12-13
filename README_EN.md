@@ -11,7 +11,7 @@ records. If any critical evidence is missing, the system fails closed.
 > The fourth remediation starts from `f97eb8d` / database `9e5c7b3d1a20`. Snapshot 6's
 > 7,491 unresolved baseline issues have been exported read-only; this is not a count
 > after fresh collection. Work adds security-distribution evidence, an economic view
-> and security receivables. See the [current record](docs/remediation_round4_en.md)
+> and security receivables. See the [fourth record](docs/remediation_round4_en.md)
 > for collection, migration and validation progress. `DRAFT` files cannot resolve blocks,
 > and restated history cannot become prospective evidence. Engineering fixes grant no
 > strategy admission, broker-paper verification or live eligibility.
@@ -21,6 +21,10 @@ records. If any critical evidence is missing, the system fails closed.
 > November 13 evidence collection created snapshot 8: 7,457 raw, 0 explained and 7,459 remaining
 > blocks. ETFs reach November 13; both VIX sources end November 12. All 1,084 issuer payment
 > candidates remain unconfirmed and unimported. See the [reconciliation package](reports/data_reconciliation_2026-11-13/README_EN.md).
+>
+> On December 12, 2026 the isolated window reproduced seven two-source conflicts
+> and one BIL entitlement dispute. Scoring stopped. Historical research, formal
+> admission and paper execution remain blocked. See the [fifth record](docs/remediation_round5_en.md).
 
 ## Documentation
 
@@ -33,6 +37,7 @@ records. If any critical evidence is missing, the system fails closed.
 | [Second remediation](docs/remediation_round2_en.md) | 48 dispositions, payment evidence, policy versions, account liquidation and regressions |
 | [Third remediation](docs/remediation_round3_en.md) | Safe reductions, input evidence, shared experiments and migration regressions |
 | [Fourth snapshot and security-distribution remediation](docs/remediation_round4_en.md) | XLF evidence, economic views, security receivables, migrations and review gates |
+| [Fifth engineering and acceptance record](docs/remediation_round5_en.md) | Risk, paper execution, isolated windows, evidence queues and resumption criteria |
 | `docs/personal_research_operating_profile.md` (local only, Git-ignored) | Account, tax, data-source, alerting, and historical-universe constraints |
 | [ETF Universe Lab delivery](docs/universe_lab_delivery_en.md) | Exploration features, migration, validation, and limitations |
 
@@ -133,6 +138,29 @@ and diagnostics instead of fake snapshots. Output includes ingestion_attempt_id 
 dataset_snapshot_id (possibly null); verify those actual records. Universe members must
 come from the selected stored version; draft collection does not authorize research.
 See the [operations runbook](docs/upgrade_v3_runbook.md) for adjudication and derivation.
+
+### Read-only window, payment evidence and collection preflight
+
+Run from the repository root. Use fresh output directories for the first two commands.
+They only write reports. Payment preflight also needs local original issuer files and
+manifests as described in the [fifth record](docs/remediation_round5_en.md).
+
+```powershell
+.\.venv\Scripts\python.exe -B -m scripts.diagnose_research_window --output-dir .runtime\my_window
+.\.venv\Scripts\python.exe -B -m scripts.preflight_payment_evidence --snapshot-id 8 --review-dir .runtime\review_20261212 --ssga-dir reports\data_reconciliation_2026-11-13\payments --output-dir .runtime\my_review
+.\.venv\Scripts\python.exe -B -m scripts.probe_vix --log .runtime\vix.jsonl
+```
+
+Diagnostics default to snapshot 8, retaining Q1 2018 for warm-up and studying April 1, 2018
+through November 12, 2026. Inspect `report.json`, `issues.csv` and `parent_daily.csv`.
+Exit 2 indicates blockers and 1 an input or runtime error. Diagnostics can disclose WARNING.
+Admission and execution keep strict QA. Payment preflight exit 0 means a review queue was produced.
+
+The VIX probe contacts two public sources. Exit 0 permits further collection, 2 skips the cycle
+and 3 indicates a provider error. `build_trusted_snapshot` checks joint coverage before credentials
+and rechecks the deadline before ETF collection. A failed preflight creates no snapshot.
+The command rejects `--as-of` overrides of actual observation time. Use `--end` for earlier
+historical coverage. All existing downstream quality checks still apply.
 
 ### Security-Distribution Evidence and Issue Export
 
@@ -262,8 +290,14 @@ Inspect the commands, then initialize when prerequisites are satisfied:
   --strategy-version <strategy-version> --help
 
 .\.venv\Scripts\python.exe -m scripts.paper_cycle `
-  --strategy-version <strategy-version> --account-ref <account> init-account --cash 10000
+  --strategy-version <strategy-version> --account-ref <account> init-account --cash 10000 --execution-snapshot-id <snapshot-id>
 ```
+
+A restated admission snapshot requires a separate eligible execution snapshot. Omitting the
+option still checks the original snapshot for execution eligibility. Decisions are regenerated
+from the frozen strategy, account revision and trusted prices. Draft `--prices` and `--adv`
+are cross-checks. Dollar volume is rebuilt over 60 complete sessions through the signal.
+External files cannot extend the approval deadline.
 
 This initialization defaults to `HISTORICAL_REPLAY`; retrospective fills do not
 count as forward-observation evidence. To start forward observation, explicitly
@@ -299,9 +333,10 @@ Individual diagnostics:
 ```
 
 Historical test results apply to their respective versions; see the
-[third remediation record](docs/remediation_round3_en.md) for that round. Relevant baseline tests
-were rerun for this round. New regressions and final acceptance are separately recorded in the
-[fourth record](docs/remediation_round4_en.md). The new migration chain is
+[third remediation record](docs/remediation_round3_en.md) for that round. See the
+[fifth record](docs/remediation_round5_en.md) for current tests. Readiness `stages` distinguishes
+historical research, formal admission and paper execution. Success grants no permissions.
+The migration chain is
 `9e5c7b3d1a20 → af6d8c4e2b31 → b18e7c9f3a42`; use `alembic current` for the actual database
 revision. Persistent application startup checks migrations without create_all.
 See [operations](docs/round3_recovery_en.md) for daily 03:00 ET backups, health checks and

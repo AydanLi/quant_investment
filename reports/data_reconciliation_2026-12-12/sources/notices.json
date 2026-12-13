@@ -1,0 +1,68 @@
+{
+  "DBC_2022.pdf": {
+    "name": "DBC_2022.pdf",
+    "url": "https://www.invesco.com/us-rest/contentdetail?contentId=d80df7ad-d488-415b-9d1b-5400a558b976&dnsName=us",
+    "final_url": "https://www.invesco.com/us-rest/contentdetail?contentId=d80df7ad-d488-415b-9d1b-5400a558b976&dnsName=us",
+    "received_utc": "2026-12-13T00:50:50.043674+00:00",
+    "http_status": 200,
+    "size": 124596,
+    "sha256": "0c8f3a7b048877e4e74eaddbd2bc0bef837bad06f58c659e5021c42c7d8f5e15",
+    "review": "PENDING_HUMAN_REVIEW",
+    "coverage": "Qualified Notice page 1, DBC 46138B103. Manual transcription. Verify announcement and any revisions."
+  },
+  "DBC_2023.pdf": {
+    "name": "DBC_2023.pdf",
+    "url": "https://www.invesco.com/us-rest/contentdetail?contentId=5cf5cf18-89ef-4343-94e2-2e6d926ca93c&dnsName=us",
+    "final_url": "https://www.invesco.com/us-rest/contentdetail?contentId=5cf5cf18-89ef-4343-94e2-2e6d926ca93c&dnsName=us",
+    "received_utc": "2026-12-13T00:50:51.376569+00:00",
+    "http_status": 200,
+    "size": 457625,
+    "sha256": "09ec8ae917c4491b0de16e3883d92f9e192d55bdb58d6dcdd195298835c9dfc9",
+    "review": "PENDING_HUMAN_REVIEW",
+    "coverage": "Qualified Notice page 1, DBC 46138B103. Manual transcription. Verify announcement and any revisions."
+  },
+  "DBC_2024.pdf": {
+    "name": "DBC_2024.pdf",
+    "url": "https://www.invesco.com/us-rest/contentdetail?contentId=083ba7fa-a1de-4f70-9b8e-e77ff1228dac&dnsName=us",
+    "final_url": "https://www.invesco.com/us-rest/contentdetail?contentId=083ba7fa-a1de-4f70-9b8e-e77ff1228dac&dnsName=us",
+    "received_utc": "2026-12-13T00:51:00.405802+00:00",
+    "http_status": 200,
+    "size": 138647,
+    "sha256": "18dc213472a948c18fb367a2a17713dea52d5960006582de794ef1207628c1c9",
+    "review": "PENDING_HUMAN_REVIEW",
+    "coverage": "Qualified Notice page 1, DBC 46138B103. Manual transcription. Verify announcement and any revisions."
+  },
+  "DBC_2025.pdf": {
+    "name": "DBC_2025.pdf",
+    "url": "https://www.invesco.com/content/dam/invesco/us/en/documents/tax-centre/Distribution-Qualified-Notices-25.12.09.pdf",
+    "final_url": "https://www.invesco.com/content/dam/invesco/us/en/documents/tax-centre/Distribution-Qualified-Notices-25.12.09.pdf",
+    "received_utc": "2026-12-13T00:51:00.829835+00:00",
+    "http_status": 200,
+    "size": 149745,
+    "sha256": "287217047ec36ba059e633560e1cb981de9c0fed41eb2404ceca5dc0d61cd349",
+    "review": "PENDING_HUMAN_REVIEW",
+    "coverage": "Qualified Notice page 1, DBC 46138B103. Manual transcription. Verify announcement and any revisions."
+  },
+  "QQQ_HK.pdf": {
+    "name": "QQQ_HK.pdf",
+    "url": "https://www.invesco.com/content/dam/invesco/hk/en/pdf/INV-Composition-of-dividend-payments-Invesco-QQQ-ETF.pdf",
+    "final_url": "https://www.invesco.com/content/dam/invesco/hk/en/pdf/INV-Composition-of-dividend-payments-Invesco-QQQ-ETF.pdf",
+    "received_utc": "2026-12-13T00:51:01.712777+00:00",
+    "http_status": 200,
+    "size": 367065,
+    "sha256": "e676fe2b016d33cacba0c9e7e0d6fc4a5014c47b68b1d749940accd061d5c8f1",
+    "review": "PENDING_HUMAN_REVIEW",
+    "coverage": "Composition report page 2. Quarterly USD amounts only. No US entitlement dates inferred from this market."
+  },
+  "QQQ_US.html": {
+    "name": "QQQ_US.html",
+    "url": "https://www.invesco.com/us/en/financial-products/etfs/invesco-qqq-trust-series-1.html",
+    "final_url": "https://www.invesco.com/us/en/financial-products/etfs/invesco-qqq-trust-series-1.html",
+    "received_utc": "2026-12-13T00:51:01.261764+00:00",
+    "http_status": 200,
+    "size": 637104,
+    "sha256": "7f9b2bc4d92dd148fa796b23c15b3fefeda8582d916e3111d039f65dcedc8c3c",
+    "review": "PENDING_HUMAN_REVIEW",
+    "coverage": "Public product page is dynamic. Local HTML omits distribution rows. US dates below are search-index leads pending archival confirmation."
+  }
+}

@@ -1,0 +1,123 @@
+[
+  {
+    "name": "HYG.html",
+    "url": "https://www.ishares.com/us/products/239565/HYG",
+    "final_url": "https://www.ishares.com/us/products/239565/HYG",
+    "received": "2026-12-12T21:55:31.057612+00:00",
+    "http_status": 200,
+    "title": "iShares iBoxx $ High Yield Corporate Bond ETF | HYG",
+    "size": 2062692,
+    "sha256": "be573aa23544cd761c35b8cb1f5689462ad5f31eacaab4d8305f77ac08389b9f",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "TLT.html",
+    "url": "https://www.ishares.com/us/products/239454/TLT",
+    "final_url": "https://www.ishares.com/us/products/239454/TLT",
+    "received": "2026-12-12T21:55:32.217657+00:00",
+    "http_status": 200,
+    "title": "iShares 20+ Year Treasury Bond ETF | TLT",
+    "size": 2124359,
+    "sha256": "64973a9dd1c3ba6a3653e8a9900769c406d5b92058e4becf0922d16d2aac8613",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "IEF.html",
+    "url": "https://www.ishares.com/us/products/239456/IEF",
+    "final_url": "https://www.ishares.com/us/products/239456/IEF",
+    "received": "2026-12-12T21:55:33.227812+00:00",
+    "http_status": 200,
+    "title": "iShares 7-10 Year Treasury Bond ETF | IEF",
+    "size": 2123073,
+    "sha256": "4eb1d5462be222a0f230c8399c008535c9c721e990ef3ab4af4e99a4f4b144be",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "LQD.html",
+    "url": "https://www.ishares.com/us/products/239566/LQD",
+    "final_url": "https://www.ishares.com/us/products/239566/LQD",
+    "received": "2026-12-12T21:55:34.446414+00:00",
+    "http_status": 200,
+    "title": "iShares iBoxx $ Investment Grade Corporate Bond ETF | LQD",
+    "size": 2119090,
+    "sha256": "599c0ef84fc4a4d4c5b805e46c2ff6306266972519ee22119ce9ca82352e14ba",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "SHY.html",
+    "url": "https://www.ishares.com/us/products/239452/SHY",
+    "final_url": "https://www.ishares.com/us/products/239452/SHY",
+    "received": "2026-12-12T21:55:35.490453+00:00",
+    "http_status": 200,
+    "title": "iShares 1-3 Year Treasury Bond ETF | SHY",
+    "size": 2119833,
+    "sha256": "a262f27edec7ec34b8c53d56aaae00fa515fef28ad0d8e935923750cf30e79d8",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "TIP.html",
+    "url": "https://www.ishares.com/us/products/239467/TIP",
+    "final_url": "https://www.ishares.com/us/products/239467/TIP",
+    "received": "2026-12-12T21:55:36.578660+00:00",
+    "http_status": 200,
+    "title": "iShares TIPS Bond ETF | TIP",
+    "size": 2125043,
+    "sha256": "1a947d4f63a5ee79da8b2bdb497dd7d05a83c45d565fce4979b1e80a77203213",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "EEM.html",
+    "url": "https://www.ishares.com/us/products/239637/EEM",
+    "final_url": "https://www.ishares.com/us/products/239637/EEM",
+    "received": "2026-12-12T21:55:37.738248+00:00",
+    "http_status": 200,
+    "title": "iShares MSCI Emerging Markets ETF | EEM",
+    "size": 1934700,
+    "sha256": "7d5a60ea1b406d23c95f11f408d319b76f5bfef0d30bb592369a102bd64d40eb",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "EFA.html",
+    "url": "https://www.ishares.com/us/products/239623/EFA",
+    "final_url": "https://www.ishares.com/us/products/239623/EFA",
+    "received": "2026-12-12T21:55:38.895725+00:00",
+    "http_status": 200,
+    "title": "iShares MSCI EAFE ETF | EFA",
+    "size": 1929365,
+    "sha256": "32ec4574ff09ca4d293a8bc76481f313598ca781191a53bd883bbc8cf08260ff",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "IWM.html",
+    "url": "https://www.ishares.com/us/products/239710/IWM",
+    "final_url": "https://www.ishares.com/us/products/239710/IWM",
+    "received": "2026-12-12T21:55:40.104238+00:00",
+    "http_status": 200,
+    "title": "iShares Russell 2000 ETF | IWM | US Class",
+    "size": 1951980,
+    "sha256": "0cf88760f65a884d700274613aca8df96909c94cccf2d6a3fd12796db2548b17",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "QQQ.html",
+    "url": "https://www.invesco.com/us/en/financial-products/etfs/invesco-qqq-trust-series-1.html",
+    "final_url": "https://www.invesco.com/us/en/financial-products/etfs/invesco-qqq-trust-series-1.html",
+    "received": "2026-12-12T21:55:41.221732+00:00",
+    "http_status": 200,
+    "title": "Invesco QQQ Trust, Series 1 | Invesco US",
+    "size": 637104,
+    "sha256": "ff9d81e54b0987f7d6cb92875f499ae025afe05c673b294afcd25e1f0cc134fd",
+    "state": "PENDING_HUMAN_REVIEW"
+  },
+  {
+    "name": "iShares2023.pdf",
+    "url": "https://www.ishares.com/us/literature/tax-information/2023-ishares-distribution-summary-stamped.pdf",
+    "final_url": "https://www.ishares.com/us/literature/tax-information/2023-ishares-distribution-summary-stamped.pdf",
+    "received": "2026-12-12T21:55:42.989441+00:00",
+    "http_status": 200,
+    "title": null,
+    "size": 2742743,
+    "sha256": "983eeb374b5df42194533920bdb5cb31c27c88815e7d4c11b904997ab492b265",
+    "state": "PENDING_HUMAN_REVIEW"
+  }
+]

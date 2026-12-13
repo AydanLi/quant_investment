@@ -72,7 +72,8 @@ def shadow_distribution_database(tmp_path):
     view = build_economic_view(sources, repository.list_economic_evidence(), known_at=as_of)
     report = assess_economic_market_data_quality(view, required_tickers=["XLF", "XLRE"],
         config=Config(universe=["XLF"], benchmark="XLF"), as_of=as_of)
-    assert report.actionable
+    assert report.status.value == "WARNING" and not report.actionable
+    assert any(issue.code == "VERIFIED_ECONOMIC_ENCODING" for issue in report.issues)
     primary = sources["primary"]
     snapshot_id = repository.create_snapshot(report, as_of=as_of.isoformat(), start_date="2016-09-16",
         end_date="2016-09-27", bars=primary.bars, actions=primary.actions,
@@ -124,11 +125,33 @@ def shadow_distribution_output(shadow_distribution_database, tmp_path):
 
 def test_shadow_cli_uses_security_entitlements_instead_of_supplier_cash_alias(shadow_distribution_output):
     result = shadow_distribution_output
+    assert result["diagnostic_only"] and not result["actionable"]
+    assert result["quality_status"] == "WARNING"
+    assert "VERIFIED_ECONOMIC_ENCODING" in result["warning_codes"]
     daily = {row["session"]: row for row in result["daily"]}
     assert daily["2016-09-19"]["dividend_receivable"] == 0.
     assert daily["2016-09-19"]["security_receivable_value"] == pytest.approx(417.438)
     assert daily["2016-09-22"]["quantities"]["XLRE"] == 13.
     assert daily["2016-09-22"]["security_receivable_value"] == pytest.approx(27.438)
+
+
+@pytest.mark.parametrize("status,stale", [("BLOCKED", 0), ("WARNING", 1)])
+def test_shadow_cli_rejects_blocked_or_stale_data(shadow_distribution_database, status, stale):
+    from storage.schema import dataset_snapshots
+
+    database, snapshot_id = shadow_distribution_database
+    engine = create_db_engine("sqlite:///" + database.as_posix())
+    try:
+        with engine.begin() as conn:
+            stored = dataset_snapshots.c.id == snapshot_id
+            quality = conn.scalar(select(dataset_snapshots.c.quality_json).where(stored))
+            conn.execute(dataset_snapshots.update().where(stored).values(
+                status=status, quality_json={**quality, "status": status, "stale_sessions": stale}))
+        with pytest.raises(ValueError, match="quality"):
+            build_shadow_report(engine, account_ref="shadow-XLF", snapshot_id=snapshot_id,
+                                end_session="2016-09-27")
+    finally:
+        engine.dispose()
 
 
 def test_shadow_cli_binds_account_cash_substitution_without_replacing_original_fills(shadow_distribution_output):

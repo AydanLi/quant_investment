@@ -1,0 +1,34 @@
+{
+  "source_snapshot_id": 8,
+  "raw_data_hash": "1e6d0d86e7896c4ddaa2d5f335cf58aa3e0429edf2049b3a8dca9540f47ac130",
+  "generated_at": "2026-12-13T00:33:44.295491+00:00",
+  "review": "PENDING_HUMAN_REVIEW",
+  "imported": 0,
+  "admitted": false,
+  "broker_receipt": false,
+  "counts": {
+    "all_events": 2847,
+    "priority": 8,
+    "validation_gaps": 66,
+    "first_fold": 12
+  },
+  "comparison": {
+    "AMOUNT_OR_BASIS": 135,
+    "DATE_ORDER": 2,
+    "EXACT_AMOUNT_AND_DATE_ORDER": 2529,
+    "NO_MATCH": 181
+  },
+  "scope": "Priority starts 2018. Validation covers Apr 2021 to Sep 2026. First fold ends Mar 2022. Subsets overlap and omit support-only XLRE. XLF 2016-09-19 is not a cash event. No matches are approvals.",
+  "input_sha256": {
+    "windows.json": "5d099e2e4fee9d2c3d77e423b698cc6ff9aec75d603b9ea8d0ff6226111b48e0",
+    "candidate_comparison.csv": "24c6cac2bbc9362fe8bd3300b22678596d3e0d8e223c44ca9eb511f38e88714c",
+    "manifest.json": "38bcc744009d5f261ea23308921b279c23cae8a99c96f175125a8f188cfd8558",
+    "retrieval_manifest.json": "09c5595e238ab3519fc2f78e2c05ed622d241f9d438ce7c90096f00218e3997e"
+  },
+  "output_sha256": {
+    "all_events.csv": "b0a30a0e60bff1128984944bc0488bf58006d8a49599575651e1ecc42069fb46",
+    "priority.csv": "fa3ee4144fcbb6e72049061de07b1757939a0cc99ca3592613737ea6779d0701",
+    "validation_gaps.csv": "fb76a1e7d90c72a4f6c86049a4cf2849014653f1d99fd7131dfe7a80697fb22d",
+    "first_fold.csv": "e4cac5e3faa95e6c9da672369dc765a3d2450c40a698437140db4d4710e3fb61"
+  }
+}

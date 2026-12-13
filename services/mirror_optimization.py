@@ -5,6 +5,9 @@ import hashlib
 import math
 from pathlib import Path
 from typing import Iterable, Mapping
+from zoneinfo import ZoneInfo
+
+from services.mirror_dashboard import GATE_LABELS
 
 
 EXPECTED_METHODOLOGY = "expanding_walk_forward_with_untouched_holdout"
@@ -121,9 +124,12 @@ def optimization_result_error(
         )
 
     try:
-        date.fromisoformat(str(result.get("latest_signal_date")))
+        signal_date = date.fromisoformat(str(result.get("latest_signal_date")))
     except ValueError:
         return "Optimization signal date is invalid and the result is blocked."
+
+    if signal_date > min(generated_at, current_time).astimezone(ZoneInfo("America/New_York")).date():
+        return "Optimization signal date is in the future and is blocked."
 
     best = result.get("best")
     required_metrics = {
@@ -165,7 +171,7 @@ def optimization_result_error(
     gates = admission.get("gates")
     if (
         not isinstance(gates, Mapping)
-        or not gates
+        or set(gates) != set(GATE_LABELS)
         or any(not isinstance(value, bool) for value in gates.values())
     ):
         return "Optimization admission gates are invalid and the result is blocked."
@@ -179,10 +185,10 @@ def optimization_result_error(
         "position_changes_authorized"
     ) is not position_authorized:
         return "Optimization admission flags are inconsistent and are blocked."
-    if admitted is not all(gates.values()):
+    if position_authorized or admitted:
+        return "Mirror analysis is read-only and cannot grant admission or position changes."
+    if admission.get("diagnostic_gates_passed", all(gates.values())) is not all(gates.values()):
         return "Optimization gate decision is inconsistent and the result is blocked."
-    if position_authorized and not admitted:
-        return "Unauthorized optimization position changes are blocked."
     return ""
 
 

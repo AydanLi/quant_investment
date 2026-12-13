@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+from dataclasses import asdict
+from datetime import date
 from typing import Mapping
 
 import numpy as np
 import pandas as pd
-from research.protocol import ResearchProtocol
-from research.nested_walk_forward import historical_admission_gates, fixed_current_baseline_candidate
 
+from data.calendar import NyseCalendar
+from research.nested_walk_forward import (
+    build_nested_folds,
+    fixed_current_baseline_candidate,
+    historical_admission_gates,
+)
+from research.protocol import ResearchProtocol
 from storage.repositories.governance import GovernanceRepository
 
 
@@ -27,15 +34,16 @@ def build_nested_admission_payload(
     trials_valid = all(item.get("status") in terminal for item in final_trials)
     selected = next((item for item in final_trials if item.get("label") == result.get("final_selected_label")), None)
     selected_valid = selected is not None and selected.get("status") == "evaluated" and np.isfinite(float(selected.get("score", float("nan"))))
+    outer = list(result.get("outer_folds", []))
+    _validate_outer_windows(outer, protocol, result.get("runtime_manifest"))
     replacement = _replacement_hurdle_metrics(result, protocol)
-    outer = list(result["outer_folds"])
     robustness = result["robustness"]
     computed = historical_admission_gates(outer, protocol,
         aggregate_net_return=_compound_outer(outer, 7.0, "net_return"),
         aggregate_bil_return=_compound_outer(outer, 7.0, "benchmark_return"),
         neighbor_pass_rate=float(robustness["neighbor_pass_rate"]),
         start_date_pass_rate=float(robustness["start_date_pass_rate"]),
-        elapsed_years=_elapsed_outer_years(outer),
+        elapsed_years=_elapsed_outer_years(outer, outer_test_months=protocol.outer_test_months),
         replacement_excess_sharpe_improvement=float(replacement["excess_sharpe_improvement"]),
         replacement_drawdown_improvement=float(replacement["drawdown_improvement"]))
     computed["continuous_outer_account"] = result.get("continuous_outer_account") is True
@@ -108,16 +116,56 @@ def _compound_outer(
     return float(np.prod(np.asarray(values) + 1.0) - 1.0)
 
 
-def _elapsed_outer_years(outer_results: list[dict[str, object]]) -> float:
-    days = sum(
-        (
-            pd.Timestamp(item["fold"]["validation_end"])
-            - pd.Timestamp(item["fold"]["validation_start"])
-        ).days
-        + 1
-        for item in outer_results
+def _window_date(value: object) -> pd.Timestamp:
+    # Native evaluator results contain Timestamps. Sealed CLI results carry ISO dates.
+    if not isinstance(value, (date, str)):
+        raise ValueError("Missing or invalid outer window date.")
+    session = pd.Timestamp(value)
+    if pd.isna(session) or session.tzinfo is not None or session != session.normalize():
+        raise ValueError("Expected a timezone-free outer window session date.")
+    return session
+
+
+def _validate_outer_windows(
+    outer: list[dict[str, object]], protocol: ResearchProtocol, manifest: object,
+) -> None:
+    # Matching the candidate and baseline to one another is insufficient. The
+    # same duplicated or truncated periods could have been supplied for both.
+    if not outer:
+        raise ValueError("Admission requires at least one complete outer window.")
+    if not all(isinstance(item, Mapping) and isinstance(item.get("fold"), Mapping)
+               for item in outer):
+        raise ValueError("Every outer window requires fold metadata.")
+    if manifest is None:
+        # Before sealing, the last declared validation end bounds the available history.
+        cutoff = _window_date(outer[-1]["fold"].get("validation_end"))
+    elif isinstance(manifest, Mapping):
+        cutoff = _window_date(manifest.get("research_cutoff"))
+    else:
+        raise ValueError("Invalid runtime manifest for outer window validation.")
+    start = pd.Timestamp(protocol.make_base_config().start_date).normalize()
+    expected = build_nested_folds(
+        NyseCalendar().sessions(start, cutoff),
+        research_start=start,
+        outer_test_months=protocol.outer_test_months,
+        minimum_outer_training_years=protocol.minimum_outer_training_years,
     )
-    return days / 365.2425
+    if len(outer) != len(expected):
+        raise ValueError("Admission must cover every complete protocol outer window exactly once.")
+    for number, (actual, nested) in enumerate(zip(outer, expected), start=1):
+        if type(actual.get("outer_fold")) is not int or actual["outer_fold"] != number:
+            raise ValueError(f"Expected consecutive outer window number {number}.")
+        for field, session in asdict(nested.outer).items():
+            if _window_date(actual["fold"].get(field)) != session:
+                raise ValueError(f"Protocol outer window {number} requires {field}={session.date()}.")
+
+
+def _elapsed_outer_years(
+    outer_results: list[dict[str, object]], *, outer_test_months: int = 12,
+) -> float:
+    # build_nested_folds only emits complete protocol periods. Counting the
+    # days between traded endpoints would discard weekends at each boundary.
+    return len(outer_results) * outer_test_months / 12.0
 
 
 def _replacement_hurdle_metrics(

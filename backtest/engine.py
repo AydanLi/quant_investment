@@ -347,6 +347,9 @@ class Backtester:
                 is_official_close=True,
             )
 
+            # Re-entry resets the monitor for the next period. Preserve the
+            # actual closing valuation for the still-open incident first.
+            close_drawdown = drawdown
             stop_triggered = any(
                 event.code == "PORTFOLIO_DRAWDOWN_STOP" for event in [*open_events, *events]
             )
@@ -416,6 +419,7 @@ class Backtester:
                 "previous_nav": previous_equity,
                 "open_nav": open_nav,
                 "open_drawdown": open_drawdown,
+                "close_drawdown": close_drawdown,
                 "equity": equity,
                 "gross_return": gross_return,
                 "daily_return": daily_return,

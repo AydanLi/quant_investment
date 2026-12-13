@@ -9,7 +9,7 @@
 
 > 第四轮修复基线为 `f97eb8d` / 数据库 `9e5c7b3d1a20`。基线快照 6 的 7,491 个
 > 未解决项已只读导出；这不是新采集后的剩余项统计。当前工作加入证券分配证据、
-> 经济视图和证券应收账本；实际采集、迁移及验收进度见[本轮记录](docs/remediation_round4.md)。
+> 经济视图和证券应收账本。实际采集、迁移及验收进度见[第四轮记录](docs/remediation_round4.md)。
 > `DRAFT` 文件不解除阻断，历史重建不能成为前瞻证据。工程修复不授予策略准入、
 > broker paper 验证或实盘资格。
 > 2026-09-30 重采已生成快照 7：原始阻断 7,463、证据解释 0、剩余 7,465；
@@ -17,6 +17,9 @@
 > 2026-11-13 取证及重采新增快照 8：原始阻断 7,457、解释 0、剩余 7,459；ETF 到 11-13，
 > 两路 VIX 到 11-12。已整理 1,084 个发行人付款候选，均未确认或导入。
 > 本次结果及待审材料见[数据差异取证包](reports/data_reconciliation_2026-11-13/README.md)。
+>
+> 2026-12-12 第五轮已复现独立窗口。7 项双源冲突及 1 项 BIL 权益争议阻止真实评分。
+> 历史研究、正式准入和模拟执行均未就绪。见[第五轮工程与验收记录](docs/remediation_round5.md)。
 
 ## 文档入口
 
@@ -28,6 +31,7 @@
 | [第二轮修复与验收](docs/remediation_round2.md) | 48 项处置、付款证据、政策版本、账户清算与回归 |
 | [第三轮修复与验收](docs/remediation_round3.md) | 安全减仓、输入证据、统一实验与迁移回归 |
 | [第四轮快照与证券分配修复](docs/remediation_round4.md) | XLF 证据、经济视图、证券应收、迁移及待审关卡 |
+| [第五轮工程与验收记录](docs/remediation_round5.md) | 风险、模拟执行、独立窗口、证据清单和恢复条件 |
 | [运行手册](docs/upgrade_v3_runbook.md) | 数据事故、准入、本地模拟、停机和恢复流程 |
 | `docs/personal_research_operating_profile.md`（仅本地，不纳入 Git） | 账户、税务、数据源、告警和历史宇宙约束 |
 | [ETF 投资池实验室交付](docs/universe_lab_delivery.md) | 探索功能、迁移、验证与限制 |
@@ -112,6 +116,25 @@ NaT、非有限等无法无损存储的输入只保存不可变 ingestion 隔离
 输出同时包含 ingestion_attempt_id 与 dataset_snapshot_id（可能为空），应据此核对证据。
 真实 Universe 成员必须来自指定存储版本；draft 采集不能替代正式研究批准。
 裁决和派生快照流程见[运行手册](docs/upgrade_v3_runbook.md)。
+
+### 只读窗口、付款证据及采集预检
+
+在仓库根目录运行。前两条分别使用新的输出目录，只写报告。付款预检还需要本地保存的
+发行人原件及摘要清单，详见[第五轮记录](docs/remediation_round5.md)。
+
+```powershell
+.\.venv\Scripts\python.exe -B -m scripts.diagnose_research_window --output-dir .runtime\my_window
+.\.venv\Scripts\python.exe -B -m scripts.preflight_payment_evidence --snapshot-id 8 --review-dir .runtime\review_20261212 --ssga-dir reports\data_reconciliation_2026-11-13\payments --output-dir .runtime\my_review
+.\.venv\Scripts\python.exe -B -m scripts.probe_vix --log .runtime\vix.jsonl
+```
+
+诊断默认读取快照 8，保留 2018 年第一季度预热，研究期自 2018-04-01 至 2026-11-12。
+检查 `report.json`、`issues.csv` 和 `parent_daily.csv`。退出码 2 表示仍有阻断，1 表示输入或运行错误。
+诊断可显式记录 WARNING。正式准入和执行仍要求严格质检。付款预检退出 0 仅说明已生成待审清单。
+
+VIX 探测会访问两个公开数据源。退出码 0 表示允许继续采集，2 表示跳过，3 表示供应商错误。
+`build_trusted_snapshot` 在读取凭据前检查共同覆盖，再在采集 ETF 前复查时限。预检失败不生成快照。
+命令拒绝 `--as-of` 覆盖实测时间。用 `--end` 指定更早的历史截止日，仍须通过原有完整质检。
 
 ### 证券分配证据与问题导出
 
@@ -226,8 +249,12 @@ $commit = git rev-parse HEAD
   --strategy-version <strategy-version> --help
 
 .\.venv\Scripts\python.exe -m scripts.paper_cycle `
-  --strategy-version <strategy-version> --account-ref <account> init-account --cash 10000
+  --strategy-version <strategy-version> --account-ref <account> init-account --cash 10000 --execution-snapshot-id <snapshot-id>
 ```
+
+历史准入使用重述数据时，必须单独提供合格的执行快照。省略该参数时仍校验原快照的执行用途。
+信号按冻结策略、账户版本与受信行情重算。草案的 `--prices` 和 `--adv` 用于一致性检查，
+成交额依据截至信号日最近 60 个完整交易日的行情重建。外部文件不能延长批准期限。
 
 上述初始化默认使用 `HISTORICAL_REPLAY`，历史回放成交不计入前向观察证据。需要开始
 前向观察时，应在新账户初始化命令末尾显式添加 `--observation-mode PROSPECTIVE`；
@@ -258,7 +285,7 @@ $commit = git rev-parse HEAD
 ```
 
 历史各轮测试结果只证明当时版本；第三轮结果见[第三轮记录](docs/remediation_round3.md)。
-本轮已重新运行相关基线测试，新增回归与最终验收分开记录在[第四轮记录](docs/remediation_round4.md)。
+最新回归与验收结果见[第五轮记录](docs/remediation_round5.md)。就绪报告的 `stages` 分列历史研究、正式准入和模拟执行，运行成功不授予资格。
 迁移链新增 `9e5c7b3d1a20 → af6d8c4e2b31 → b18e7c9f3a42`；实际数据库版本以
 `alembic current` 为准。持久化应用入口只检查迁移，不运行 create_all。
 每日 03:00 ET 备份、健康检查和恢复演练见[运维说明](docs/round3_recovery.md)。

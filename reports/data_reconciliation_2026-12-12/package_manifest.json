@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-12-13T01:07:25.293268+00:00",
+  "snapshot_id": 8,
+  "identity": "344157b27f1745c43f32d3f8fc84ffc6bba738c3a25f8330002cb63fb06facb1",
+  "parent_content_hash": "a0d2ff846cb3990af5c9084d16ad32561727f3f4cd7f119b75ad7cb990a35ab1",
+  "scope": "Round five local diagnostic review. Packaged JSON, CSV, JSONL and validation transcript only.",
+  "review": "PENDING_HUMAN_REVIEW",
+  "admitted": false,
+  "imported": 0,
+  "database_modified": false,
+  "tests_passed": 954,
+  "original_validation_log_sha256": "7dd3fa51459d2a2fc8d6c3d20c672c6ed332c441f50e6351cb9b9db488d9e609",
+  "portable_log": "Checkout prefix removed and line endings normalized to LF.",
+  "review_ledger": {
+    "first_fold": {
+      "documented": 5,
+      "partial": 3,
+      "disputed": 4
+    },
+    "validation": {
+      "documented": 40,
+      "partial": 9,
+      "disputed": 17
+    }
+  },
+  "files": {
+    "additional_issuer_checks.csv": "213d0b3d71903fcbff6f2e740dd7c1520c93f71a7aa608a448807efe76c09328",
+    "full_history_gaps.csv": "f4588f5b1bf8c93d5dbe951a090a5851d24c92e3430b57185f46109504713914",
+    "readiness.json": "5ca49fe2797fcfe0e518eb6680e50a4522589b060d940696e767878d61db9bb3",
+    "review_ledger.csv": "58802b6a02156cb330eb91ae44979db2a7666a4439cea6b3033b151b22d4be55",
+    "sources/invesco.json": "ebbe294be50234c014744dce272ee8d3744c65d74d203c1ab522ed202d7c453b",
+    "sources/ishares.json": "38bcc744009d5f261ea23308921b279c23cae8a99c96f175125a8f188cfd8558",
+    "sources/issuer_preflight.json": "9eec26ce02ee84e56d9ad405587d6853a9af944322435a7ab5b09eddc3089dad",
+    "sources/notices.json": "68a7686e6adbbc400f961e0fbe1a0502c741ebfbeb2e9b395d4dd91a9410b8d4",
+    "sources/vanguard.json": "4a84d5102b973e5b6b73e3983b7f9355efe34bbbdbd4b0093ba967460cbef3ce",
+    "sources/vix.jsonl": "fb99028dad3b5d58b3a4426e16af93277bd89461e7c92da6e63e530e955053e5",
+    "sources/vnq_notices.json": "529ff05483c81ecc9dadcaf196636420683ff9878f977050af9021ab009d09c0",
+    "supplement/first_fold.csv": "57a9c71da5a1402ecdcfc4ef9ad57d6cf686c5b24f44f026bf47a9b2f04e4d37",
+    "supplement/priority.csv": "3231c5a085341dfa9df695444cd4da842e6886549364bbce21148cf9c1eec38e",
+    "supplement/summary.json": "452b7482e6c10bac59940976ff3fa817cc8ca4ce6144af0ed2f8062e4dddce0e",
+    "supplement/validation_gaps.csv": "c9c8466b8d5e5fc5174581664b82d87aa2a720bd5ab9ef89c126723466df3323",
+    "validation.txt": "6abaf3cca679af3c72b7a6521dd905db26cea8da2e177b24e37d0f6be2327b95",
+    "window/issues.csv": "9fb1a4831a3a8af0cab1e05e47bf6c5002007df47d71934a166728e95b7a75be",
+    "window/parent_daily.csv": "47aa6d247df46d9a9700ac2c11815cbaf6c5882873d550b176b4b8ea070c3c3e",
+    "window/report.json": "079e0a8eaf67966cbbc547906d2d222dc11b9361774c6d58280b56c1fb4771b8"
+  }
+}

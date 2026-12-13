@@ -8,8 +8,7 @@ from risk.controls import evaluate_account_risk
 from services.paper_cycle import PaperCycle
 from tests.test_paper_cycle import ET, _execution_snapshot, _prepare_cycle, _engine, _materialize_open
 from tests.test_remediation_execution import _risk_repo, _mark
-from tests.test_paper_cycle import _decision, _draft_orders
-from dataclasses import replace
+from tests.test_paper_cycle import _signal_for, _draft_orders
 
 
 def test_intraday_high_does_not_change_formal_close_high_water():
@@ -51,9 +50,8 @@ def test_budget_rejection_expires_entire_batch_and_preserves_approved_quantity()
 def test_halted_monthly_batch_sells_trusted_holdings_cancels_bil_buy_and_reserves_only_residual(open_price, drawdown):
     engine, repo = _risk_repo(diversified=True)
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit", notifier=lambda *_: "unused")
-    decision = replace(_decision(repo.get_account("audit")), target_weights={"BIL": 1.},
-        current_weights={"SPY": .35, "BIL": .65}, weight_deltas={"SPY": -.35, "BIL": .35},
-        dollar_deltas={"SPY": -3500, "BIL": 3500})
+    decision = _signal_for(engine, "audit", rising=False)
+    assert decision.target_weights == {"BIL": 1.}
     stored = cycle.persist_decision(decision, recorded_at=datetime(2026, 7, 31, 22, tzinfo=ET))
     _draft_orders(cycle, stored.decision.decision_id, reference_prices={"SPY": 100, "BIL": 100},
         median_daily_dollar_volume={"SPY": 1e8, "BIL": 1e8}, verified_at=datetime(2026, 8, 3, 9, 20, tzinfo=ET))
@@ -128,7 +126,10 @@ def test_prospective_approval_cannot_backdate_actual_received_time():
     from storage.schema import validation_runs
     engine, repo = _risk_repo(diversified=True)
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit")
-    cycle.initialize_account(strategy_version="SV-001", observation_mode="PROSPECTIVE")
+    # This fixture needs an already-running observation to test the receipt deadline.
+    from storage.repositories.governance import GovernanceRepository
+    GovernanceRepository(engine=engine).start_validation_run(
+        "SV-001", account_ref="audit", observation_mode="PROSPECTIVE")
     cycle.record_close(session="2026-08-03", prices={"SPY": 80, "BIL": 80}, at=datetime(2026, 8, 3, 21, tzinfo=ET),
         source_snapshot_id=_execution_snapshot(engine, "2026-08-03", {"SPY": 80, "BIL": 80}))
     batch_id = repo.list_liquidation_batches("audit")[0]["id"]
@@ -241,7 +242,7 @@ def test_restatement_signal_cannot_use_clean_execution_snapshot(operation):
     engine, repo = _risk_repo(diversified=True)
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit")
     stored = cycle.persist_decision(
-        _decision(repo.get_account("audit")),
+        _signal_for(engine, "audit", rising=False),
         recorded_at=datetime(2026, 7, 31, 22, tzinfo=ET),
     )
     decision_id = stored.decision.decision_id
@@ -406,9 +407,8 @@ def test_unknown_high_water_cancels_buys_but_keeps_trusted_sell_authorization():
     from storage.schema import paper_accounts
     engine, repo = _risk_repo(diversified=True)
     cycle = PaperCycle(Config(strategy_version="SV-001"), engine=engine, account_ref="audit")
-    decision = replace(_decision(repo.get_account("audit")), target_weights={"BIL": 1.},
-        current_weights={"SPY": .35, "BIL": .65}, weight_deltas={"SPY": -.35, "BIL": .35},
-        dollar_deltas={"SPY": -3500, "BIL": 3500})
+    decision = _signal_for(engine, "audit", rising=False)
+    assert decision.target_weights == {"BIL": 1.}
     stored = cycle.persist_decision(decision, recorded_at=datetime(2026, 7, 31, 22, tzinfo=ET))
     _draft_orders(cycle, stored.decision.decision_id, reference_prices={"SPY": 100, "BIL": 100},
         median_daily_dollar_volume={"SPY": 1e8, "BIL": 1e8}, verified_at=datetime(2026, 8, 3, 9, 20, tzinfo=ET))

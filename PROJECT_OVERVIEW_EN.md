@@ -2,15 +2,22 @@
 
 Language: [中文](PROJECT_OVERVIEW.md) | English
 
-Last updated: 2026-09-30
+Last updated: 2026-12-12
 
 See the [second remediation record](docs/remediation_round2_en.md) for economic and execution fixes,
-and the [ETF Universe Lab delivery record](docs/universe_lab_delivery_en.md) for the latest feature
+and the [ETF Universe Lab delivery record](docs/universe_lab_delivery_en.md) for universe features
 and validation results. Tests do not grant strategy admission.
 
 See the [third remediation record](docs/remediation_round3_en.md) for safe execution, input evidence and maintenance boundaries.
 The fourth round addresses XLF distributions, snapshot evidence and safe exits; see the
-[current record](docs/remediation_round4_en.md) for progress and external gates.
+[fourth record](docs/remediation_round4_en.md) for progress and external gates.
+
+[Round five](docs/remediation_round5_en.md) supports read-only historical diagnostics that
+rebuild windows and isolate blockers. Snapshot 8 retains 7,459 unresolved full-history issues.
+Seven two-source blocks and one BIL entitlement dispute stop real scoring from 2018 onward.
+Formal research still requires qualified data, payment evidence and human approval.
+Paper execution also needs a frozen version and qualifying current evidence.
+Independent forward observation remains outstanding.
 
 ## Project Positioning
 

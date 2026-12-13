@@ -35,7 +35,7 @@ def test_halted_decision_has_explicit_immutable_successor(tmp_path):
 
 
 def test_actionable_publication_rejects_restated_current_snapshot():
-    from tests.test_paper_cycle import _engine, _decision, _initialize_fixture_account, _insert_snapshot
+    from tests.test_paper_cycle import _engine, _decision, _initialize_fixture_account, _insert_snapshot, _signal_for
     engine = _engine()
     account = _initialize_fixture_account(engine)
     with engine.begin() as connection:
@@ -48,6 +48,6 @@ def test_actionable_publication_rejects_restated_current_snapshot():
     # set must be an ordinary current snapshot, independently of that baseline.
     with engine.begin() as connection:
         _insert_snapshot(connection, snapshot_id=2)
-    current = repo.save_decision(replace(_decision(account), dataset_snapshot_id=2))
+    current = repo.save_decision(_signal_for(engine, snapshot_id=2))
     assert current.actionable
     engine.dispose()

@@ -1,0 +1,5 @@
+# Preserve byte-level evidence digests independently of core.autocrlf.
+*.csv -text
+*.json -text
+*.jsonl -text
+validation.txt -text

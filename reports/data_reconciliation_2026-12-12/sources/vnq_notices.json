@@ -1,0 +1,283 @@
+{
+  "ticker": "VNQ",
+  "cusip": "922908553",
+  "review": "PENDING_HUMAN_REVIEW",
+  "imported": 0,
+  "method": "Form 8937 p.1 item 14 manually transcribed and paired by record date with ETF schedules. Schedule fields in PDF order are record, ex, payable. No ex or payable date inferred.",
+  "documents": {
+    "form8937-real-estate-index-fund-etf-shares-012022.pdf": {
+      "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012022.pdf",
+      "sha256": "2f58bcffb0f96899d36056b572e9ba34ee98599d2f1e5fffafc69fcff83ed5ab",
+      "received_utc": "2026-12-13T00:38:37.288123+00:00",
+      "size": 1360476
+    },
+    "form8937-real-estate-index-fund-etf-shares-012023.pdf": {
+      "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012023.pdf",
+      "sha256": "ff9c21e4e2947f503263843a5f044e2a0d449772c1163872e5dd2c9d9424dc07",
+      "received_utc": "2026-12-13T00:38:37.787302+00:00",
+      "size": 85739
+    },
+    "VNQ_2022.pdf": {
+      "url": "https://personal1.vanguard.com/pdf/RTDIVDAT-082022-RETAIL-8-31-22.pdf",
+      "sha256": "6e635a9a1fbe654db758f1fbf57d627d630cc836e9dce9cc24c7af81916c3660",
+      "received_utc": "2026-12-13T00:55:27.833524+00:00",
+      "size": 602307
+    },
+    "form8937-real-estate-index-fund-etf-shares-012024.pdf": {
+      "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012024.pdf",
+      "sha256": "2b3bdbbe329d51157b06fa524169ee54308a79c302350cc50be90c09159d0ca3",
+      "received_utc": "2026-12-13T00:38:38.262626+00:00",
+      "size": 722999
+    },
+    "VNQ_2023.pdf": {
+      "url": "https://personal1.vanguard.com/pdf/PIDIVDAT_2023.pdf",
+      "sha256": "c1b42ebab5e7969c89328607146ee3bb058450e7f49e051b453b56319b135b2c",
+      "received_utc": "2026-12-13T00:55:28.220859+00:00",
+      "size": 533048
+    },
+    "form8937-real-estate-index-fund-etf-shares-012025.pdf": {
+      "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012025.pdf",
+      "sha256": "397af167dd08cbebdf4e14ec62071d074c17ef7a68a1b7314231e00d754ee52b",
+      "received_utc": "2026-12-13T00:38:38.656642+00:00",
+      "size": 48745
+    },
+    "VNQ_2024.pdf": {
+      "url": "https://personal1.vanguard.com/pdf/PIDIVDAT_2024.pdf",
+      "sha256": "c039bf3afc5302686a8a1ead086c6149bc4b7c8fd52df00caa60b98cd1ecfa0a",
+      "received_utc": "2026-12-13T00:55:28.655781+00:00",
+      "size": 988882
+    },
+    "VNQ_form_2025.pdf": {
+      "url": "https://investor.vanguard.com/content/dam/retail/us/en/pdfs/taxes/form8937-real-estate-index-fund-etf-shares-012026.pdf",
+      "sha256": "d50b9769d39c48dbf45493459d782b1cf49d8f9cb52be6ef4b94564409256f06",
+      "received_utc": "2026-12-13T00:56:08.421635+00:00",
+      "size": 1289769
+    },
+    "VNQ_2025.pdf": {
+      "url": "https://investor.vanguard.com/content/dam/retail/publicsite/en/documents/taxes/DIVDAT_012025.pdf",
+      "sha256": "fd4979e6ec8f21f720ed21d9dfdf87e6c458811fa4bdb4d65764c217c0edb8e5",
+      "received_utc": "2026-12-13T00:55:29.037434+00:00",
+      "size": 603403
+    }
+  },
+  "records": {
+    "2021-06-25": {
+      "record": "2021-06-25",
+      "amount": "0.7291",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012022.pdf",
+      "schedule": null
+    },
+    "2021-09-27": {
+      "record": "2021-09-27",
+      "amount": "0.6570",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012022.pdf",
+      "schedule": null
+    },
+    "2021-12-28": {
+      "record": "2021-12-28",
+      "amount": "1.0531",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012022.pdf",
+      "schedule": null
+    },
+    "2022-03-24": {
+      "record": "2022-03-24",
+      "amount": "0.5767",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012023.pdf",
+      "schedule": {
+        "ex_date": "2022-03-23",
+        "payable": "2022-03-28",
+        "page": 27,
+        "document": "VNQ_2022.pdf"
+      }
+    },
+    "2022-06-24": {
+      "record": "2022-06-24",
+      "amount": "0.5695",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012023.pdf",
+      "schedule": {
+        "ex_date": "2022-06-23",
+        "payable": "2022-06-28",
+        "page": 27,
+        "document": "VNQ_2022.pdf"
+      }
+    },
+    "2022-09-26": {
+      "record": "2022-09-26",
+      "amount": "0.9164",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012023.pdf",
+      "schedule": {
+        "ex_date": "2022-09-23",
+        "payable": "2022-09-28",
+        "page": 27,
+        "document": "VNQ_2022.pdf"
+      }
+    },
+    "2022-12-23": {
+      "record": "2022-12-23",
+      "amount": "1.1635",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012023.pdf",
+      "schedule": {
+        "ex_date": "2022-12-22",
+        "payable": "2022-12-28",
+        "page": 27,
+        "document": "VNQ_2022.pdf"
+      }
+    },
+    "2023-03-27": {
+      "record": "2023-03-27",
+      "amount": "0.77",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012024.pdf",
+      "schedule": {
+        "ex_date": "2023-03-24",
+        "payable": "2023-03-29",
+        "page": 26,
+        "document": "VNQ_2023.pdf"
+      }
+    },
+    "2023-06-30": {
+      "record": "2023-06-30",
+      "amount": "0.9277",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012024.pdf",
+      "schedule": {
+        "ex_date": "2023-06-29",
+        "payable": "2023-07-05",
+        "page": 26,
+        "document": "VNQ_2023.pdf"
+      }
+    },
+    "2023-09-29": {
+      "record": "2023-09-29",
+      "amount": "0.7268",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012024.pdf",
+      "schedule": {
+        "ex_date": "2023-09-28",
+        "payable": "2023-10-03",
+        "page": 26,
+        "document": "VNQ_2023.pdf"
+      }
+    },
+    "2023-12-22": {
+      "record": "2023-12-22",
+      "amount": "1.0683",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012024.pdf",
+      "schedule": {
+        "ex_date": "2023-12-21",
+        "payable": "2023-12-27",
+        "page": 26,
+        "document": "VNQ_2023.pdf"
+      }
+    },
+    "2024-03-25": {
+      "record": "2024-03-25",
+      "amount": "0.7324",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012025.pdf",
+      "schedule": {
+        "ex_date": "2024-03-22",
+        "payable": "2024-03-27",
+        "page": 28,
+        "document": "VNQ_2024.pdf"
+      }
+    },
+    "2024-06-28": {
+      "record": "2024-06-28",
+      "amount": "1.0328",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012025.pdf",
+      "schedule": {
+        "ex_date": "2024-06-28",
+        "payable": "2024-07-02",
+        "page": 28,
+        "document": "VNQ_2024.pdf"
+      }
+    },
+    "2024-09-27": {
+      "record": "2024-09-27",
+      "amount": "0.8128",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012025.pdf",
+      "schedule": {
+        "ex_date": "2024-09-27",
+        "payable": "2024-10-01",
+        "page": 28,
+        "document": "VNQ_2024.pdf"
+      }
+    },
+    "2024-12-23": {
+      "record": "2024-12-23",
+      "amount": "0.8555",
+      "amount_document": "form8937-real-estate-index-fund-etf-shares-012025.pdf",
+      "schedule": {
+        "ex_date": "2024-12-23",
+        "payable": "2024-12-26",
+        "page": 28,
+        "document": "VNQ_2024.pdf"
+      }
+    },
+    "2025-03-25": {
+      "record": "2025-03-25",
+      "amount": "0.9319",
+      "amount_document": "VNQ_form_2025.pdf",
+      "schedule": {
+        "ex_date": "2025-03-25",
+        "payable": "2025-03-27",
+        "page": 30,
+        "document": "VNQ_2025.pdf"
+      }
+    },
+    "2025-06-26": {
+      "record": "2025-06-26",
+      "amount": "0.8678",
+      "amount_document": "VNQ_form_2025.pdf",
+      "schedule": {
+        "ex_date": "2025-06-26",
+        "payable": "2025-06-30",
+        "page": 30,
+        "document": "VNQ_2025.pdf"
+      }
+    },
+    "2025-09-24": {
+      "record": "2025-09-24",
+      "amount": "0.8716",
+      "amount_document": "VNQ_form_2025.pdf",
+      "schedule": {
+        "ex_date": "2025-09-24",
+        "payable": "2025-09-26",
+        "page": 30,
+        "document": "VNQ_2025.pdf"
+      }
+    },
+    "2025-12-22": {
+      "record": "2025-12-22",
+      "amount": "0.8005",
+      "amount_document": "VNQ_form_2025.pdf",
+      "schedule": {
+        "ex_date": "2025-12-22",
+        "payable": "2025-12-24",
+        "page": 30,
+        "document": "VNQ_2025.pdf"
+      }
+    }
+  },
+  "indexed_only_2026": {
+    "url": "https://advisors.vanguard.com/investments/products/vnq/vanguard-real-estate-etf?holding=true",
+    "note": "US product page indexed data. Original table rows not locally archived. No payment evidence granted.",
+    "observations": [
+      {
+        "ex_date": "2026-03-24",
+        "record": "2026-03-24",
+        "payable": "2026-03-26",
+        "amount": "0.945700"
+      },
+      {
+        "ex_date": "2026-06-24",
+        "record": "2026-06-24",
+        "payable": "2026-06-26",
+        "amount": "0.855400"
+      },
+      {
+        "ex_date": "2026-09-23",
+        "record": "2026-09-23",
+        "payable": "2026-09-25",
+        "amount": "0.804600"
+      }
+    ]
+  }
+}

@@ -20,8 +20,11 @@ use `.\.venv\Scripts\python.exe` so commands use the validated dependencies.
   non-persistent entitlement smoke test. It reads the token with a hidden prompt
   when the environment variable is absent.
 - Use `.\.venv\Scripts\python.exe -m scripts.build_trusted_snapshot` only after
-  the smoke test. A
-  blocked snapshot is retained for audit but cannot generate an order.
+  the smoke test. For VIX delivery checks run `python -m scripts.probe_vix --log .runtime/vix.jsonl`.
+  The builder checks coverage before credentials and checks the deadline again before ETF
+  collection. A failed preflight creates no snapshot. Use `--end` for historical coverage.
+  External acquisition rejects clock overrides. A blocked snapshot is retained for audit
+  but cannot generate an order. See the [fifth record](remediation_round5_en.md).
 - A provider HTTP 429 exits with `provider_rate_limit`; wait for the documented
   provider quota reset and rerun. Do not rotate credentials, silently switch to
   Yahoo, or treat an incomplete fetch as a trusted snapshot.
@@ -111,7 +114,10 @@ warning and 20 bp blocking thresholds; no discrepancy is silently suppressed.
    for the frozen strategy version.
 7. Initialize the local paper account using the verified frozen runtime with
    `python -m scripts.paper_cycle --strategy-version <version>
-   --account-ref <account> init-account --observation-mode <mode>`.
+   --account-ref <account> init-account --observation-mode <mode> --execution-snapshot-id <id>`.
+   Provide an independent execution snapshot when research uses restated data.
+   A missing execution binding, mismatched account revision or a legacy cycle lacking a
+   verified signal must halt for reconciliation. Do not edit records to resume a cycle.
    Choose `HISTORICAL_REPLAY` (the default) for retrospective replay, or
    `PROSPECTIVE` for forward observation; an active validation run's mode
    cannot be changed. Historical replay does not count toward prospective

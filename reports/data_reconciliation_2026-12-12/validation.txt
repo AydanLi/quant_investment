@@ -1,0 +1,49 @@
+Environment matches Python 3.14.3 and all 68 locked packages.
+No broken requirements found.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> e3d6c6759be2, initial schema
+INFO  [alembic.runtime.migration] Running upgrade e3d6c6759be2 -> b91e2f08c4a1, add read-only brokerage mirror
+INFO  [alembic.runtime.migration] Running upgrade b91e2f08c4a1 -> d4c91f7a2e6b, add daily return and cost components
+INFO  [alembic.runtime.migration] Running upgrade d4c91f7a2e6b -> f7a2c9e4b301, trusted data, research governance, and execution controls
+INFO  [alembic.runtime.migration] Running upgrade f7a2c9e4b301 -> c8e3f1047a92, add backtest trade cost basis and realized pnl
+INFO  [alembic.runtime.migration] Running upgrade c8e3f1047a92 -> a14f0c9d7e62, remove accidental role column from mutable raw market data
+INFO  [alembic.runtime.migration] Running upgrade a14f0c9d7e62 -> 0984b8c06f2e, governed research and local paper runtime
+INFO  [alembic.runtime.migration] Running upgrade 0984b8c06f2e -> 5f74c1a9d2b0, reset legacy automatic universe approval
+INFO  [alembic.runtime.migration] Running upgrade 5f74c1a9d2b0 -> 6b2e1d9a4f30, Versioned economic accounting, runtime identity and complete metrics.
+INFO  [alembic.runtime.migration] Running upgrade 6b2e1d9a4f30 -> 7c3f2a0b5e41, round2_evidence_execution_governance
+INFO  [alembic.runtime.migration] Running upgrade 7c3f2a0b5e41 -> 8d4b6a2c9e10, Persist isolated ETF universe comparisons and explicit approval evidence.
+INFO  [alembic.runtime.migration] Running upgrade 8d4b6a2c9e10 -> 9e5c7b3d1a20, Preserve rejected inputs and bind new snapshots to their input contracts.
+INFO  [alembic.runtime.migration] Running upgrade 9e5c7b3d1a20 -> af6d8c4e2b31, Immutable economic evidence and snapshot view bindings; raw facts unchanged.
+INFO  [alembic.runtime.migration] Running upgrade af6d8c4e2b31 -> b18e7c9f3a42, Bind actual evidence receipt time; older unsealed records stay unknown.
+INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
+INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults
+INFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments
+No new upgrade operations detected.
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 22%]
+........................................................................ [ 30%]
+........................................................................ [ 37%]
+........................................................................ [ 45%]
+........................................................................ [ 52%]
+........................................................................ [ 60%]
+........................................................................ [ 67%]
+........................................................................ [ 75%]
+........................................................................ [ 83%]
+........................................................................ [ 90%]
+........................................................................ [ 98%]
+..................                                                       [100%]
+============================== warnings summary ===============================
+tests/test_round2_research.py::test_first_month_end_signal_is_causal_and_continuous_windows_preserve_it
+  tests\test_round2_research.py:235: FutureWarning: The behavior of DataFrame concatenation with empty or all-NA entries is deprecated. In a future version, this will no longer exclude empty or all-NA columns when determining the result dtypes. To retain the old behavior, exclude the relevant entries before the concat operation.
+    pd.concat([frame for frame in (first["orders"], second["orders"]) if not frame.empty]).reset_index(drop=True))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+954 passed, 1 warning in 855.87s (0:14:15)
+Project validation passed in 860.10 seconds.

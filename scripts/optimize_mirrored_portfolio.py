@@ -30,6 +30,22 @@ SLIPPAGE_BPS = 2.0
 METHODOLOGY = "expanding_walk_forward_with_untouched_holdout"
 
 
+def portfolio_weights(latest) -> dict[str, float]:
+    """Keep all marked exposures, including internal cash and distribution rights."""
+    weights = {}
+    for name, value in latest.items():
+        if not name.startswith("w_"):
+            continue
+        weight = float(value)
+        if not np.isfinite(weight) or weight < 0.:
+            raise ValueError(f"Invalid marked weight for {name}.")
+        if weight > 0.:
+            weights[name[2:]] = weight
+    if not np.isclose(sum(weights.values()), 1., rtol=0, atol=1e-6):
+        raise ValueError("Incomplete marked portfolio weights.")
+    return weights
+
+
 def _select_eligible_universe(
     prices: pd.DataFrame,
     tickers: list[str],
@@ -387,11 +403,7 @@ def main() -> None:
     holdout_portfolio = selected_portfolio.loc[holdout_start:]
     holdout_metrics = _metrics(holdout_portfolio)
     latest = selected_portfolio.iloc[-1]
-    weights = {
-        ticker: float(latest.get(f"w_{ticker}", 0.0))
-        for ticker in universe
-        if float(latest.get(f"w_{ticker}", 0.0)) > 1e-6
-    }
+    weights = portfolio_weights(latest)
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     _ranking_frame(evaluation).to_csv(

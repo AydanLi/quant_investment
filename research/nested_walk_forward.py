@@ -9,6 +9,7 @@ from typing import Callable, Mapping
 import numpy as np
 import pandas as pd
 
+from data.calendar import NyseCalendar
 from research.protocol import (
     CandidateParameters,
     MOMENTUM_PROFILES,
@@ -160,16 +161,31 @@ def build_nested_folds(
     minimum_inner_training_years: int = 3,
     research_start: object | None = None,
 ) -> tuple[NestedOuterFold, ...]:
-    dates = pd.DatetimeIndex(index).dropna().sort_values().unique()
+    dates = pd.DatetimeIndex(index).sort_values()
     if dates.empty:
         raise ValueError("Cannot build folds without sessions.")
+    if dates.hasnans or dates.has_duplicates:
+        raise ValueError("Research sessions must be unique and valid.")
+    if outer_test_months <= 0:
+        raise ValueError("Outer windows must have a positive number of months.")
     anchor = (pd.Timestamp(research_start).normalize() if research_start is not None
               else pd.Timestamp(dates[0]).to_period("M").start_time)
     dates = dates[dates >= anchor]
     if dates.empty:
         raise ValueError("Research start has no covered sessions.")
-    if dates[0] > anchor + pd.Timedelta(days=7):
-        raise ValueError("Research history does not cover the preregistered start.")
+    # Include the expected next session, even when it is absent from the feed.
+    # This distinguishes a complete holiday-shortened year from a truncated one.
+    calendar = NyseCalendar()
+    expected = calendar.sessions(anchor, dates[-1] + pd.DateOffset(months=1))
+    if expected.empty or dates[0] != expected[0]:
+        raise ValueError("Research history does not cover the preregistered start session.")
+    missing = expected[expected <= dates[-1]].difference(dates)
+    if not missing.empty:
+        raise ValueError(f"Research history is missing NYSE session {missing[0].date()}.")
+    extra = dates.difference(expected)
+    if not extra.empty:
+        raise ValueError(f"Research history contains a non-NYSE session {extra[0].date()}.")
+    next_session = expected[len(dates)]
     outer_anchor = anchor + pd.DateOffset(years=minimum_outer_training_years)
     first_outer = _first_on_or_after(dates, outer_anchor)
     if first_outer is None:
@@ -179,7 +195,7 @@ def build_nested_folds(
     outer_start = first_outer
     while outer_start <= dates[-1]:
         outer_end_exclusive = outer_anchor + pd.DateOffset(months=outer_test_months)
-        if dates[-1] < outer_end_exclusive - pd.Timedelta(days=7):
+        if next_session < outer_end_exclusive:
             break
         outer_end = _last_before(dates, outer_end_exclusive)
         training_end = _last_before(dates, outer_start)
@@ -753,7 +769,9 @@ def historical_admission_gates(
         "stress_cost_positive": stress_net > stress_benchmark,
         "neighbor_robustness": neighbor_pass_rate >= thresholds.minimum_neighbor_pass_rate,
         "start_date_robustness": start_date_pass_rate >= thresholds.minimum_start_date_pass_rate,
-        "stop_overshoot": max_overshoot <= thresholds.maximum_stop_overshoot,
+        # Subtraction of two fractional drawdowns may move an exact boundary
+        # by a few ULPs (e.g. 0.17 - 0.15). Do not round reportable losses.
+        "stop_overshoot": bool(max_overshoot <= thresholds.maximum_stop_overshoot + 4 * np.finfo(float).eps),
         "stop_frequency": stop_count <= (elapsed_years / 5.0) * thresholds.maximum_stops_per_five_years,
     }
     gates["replacement_sharpe"] = (

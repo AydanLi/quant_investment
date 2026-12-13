@@ -2,12 +2,29 @@
 
 Language: [中文](quant_system_architecture_overview.md) | English
 
-Last updated: 2026-09-30
+Last updated: 2026-12-12
 
 See the [second remediation record](docs/remediation_round2_en.md) for interfaces, migration and the complete issue mapping.
 
 See the [third remediation record](docs/remediation_round3_en.md) for safe execution, input evidence and maintenance boundaries.
 See the [fourth record](docs/remediation_round4_en.md) for security distributions, economic views and evidence-validation progress.
+
+### Round five data and execution boundaries
+
+- `research.snapshot` reconstructs the economic view from the original contract and database URL.
+  `data.usage` combines source identities. Restated inputs are restricted to historical research.
+  Both VIX feeds are checked before ETF collection. Payment preflight only writes external review files.
+- `scripts.diagnose_research_window` reads two raw feeds from a read-only parent,
+  rebuilds the interval and its bound evidence in memory and repeats QA. Earlier prices warm up
+  features. Complete NYSE months determine scoring windows. WARNING is diagnostic only.
+  Both open and close are checked for overshoot. Only official closing valuations update high water.
+  Diagnostics supply no admission or account records.
+- `services.paper_cycle` initializes funding, observation clock and validation records atomically.
+  Publication recomputes decisions from the original account revision, frozen strategy and trusted
+  snapshot. The cycle's `SIGNAL` binds the decision and price and turnover evidence for draft
+  and open replay. Security distributions and safe liquidation retain separate paths.
+- `scripts.check_readiness` reports prerequisites by stage. Runtime checks remain independent.
+  See the [fifth record](docs/remediation_round5_en.md).
 
 ## 1. Architecture Goals
 

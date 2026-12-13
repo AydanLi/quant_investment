@@ -35,6 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     init = sub.add_parser("init-account")
     init.add_argument("--cash", type=float, default=10_000.0)
+    init.add_argument("--execution-snapshot-id", type=int,
+                      help="Execution snapshot, required when the admission evidence is research-only")
     init.add_argument("--observation-mode", choices=("HISTORICAL_REPLAY", "PROSPECTIVE"), default="HISTORICAL_REPLAY")
 
     save = sub.add_parser("save-decision")
@@ -163,6 +165,7 @@ def main() -> None:
     if args.command == "init-account":
         result = cycle.initialize_account(
             strategy_version=args.strategy_version, initial_cash=args.cash, observation_mode=args.observation_mode,
+            execution_snapshot_id=args.execution_snapshot_id,
         )
     elif args.command == "cancel-batch":
         result = cycle.cancel_batch(decision_id=args.decision_id, liquidation_batch_id=args.liquidation_batch_id,

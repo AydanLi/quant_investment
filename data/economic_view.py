@@ -357,6 +357,27 @@ def _with_payment_overlay(view: EconomicView, overlay: Mapping) -> EconomicView:
                    secondary=secondary, binding=binding)
 
 
+def inherit_window_payments(view: EconomicView, parent: EconomicView) -> EconomicView:
+    """Carry only payment facts bound to this parent and the selected entitlements."""
+    overlay = parent.binding.get("payment_overlay")
+    if overlay is None:
+        return view
+    keys = {action.action_key for action in view.primary.actions
+            if action.action_type != "security_distribution"}
+    selected = [row for row in overlay["actions"]
+                if CorporateAction(**row).normalized().action_key in keys]
+    metadata = {}
+    for ticker, values in overlay["metadata"].items():
+        if ticker not in view.primary.bars:
+            continue
+        scoped = dict(values)
+        if "payment_evidence" in scoped:
+            scoped["payment_evidence"] = [item for item in scoped["payment_evidence"]
+                                          if item["event_key"] in keys]
+        metadata[ticker] = scoped
+    return _with_payment_overlay(view, {"actions": selected, "metadata": metadata})
+
+
 def bind_payment_overlay(view: EconomicView, repository, *, known_at: object) -> EconomicView:
     """Select issuer cash dates once, without changing the captured raw data."""
     from data.payment_evidence import resolve_payment_evidence

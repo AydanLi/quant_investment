@@ -243,6 +243,55 @@ def _seal_economic_fixture(engine, snapshot_id):
             quality_json=quality, economic_evidence_json=view.binding, economic_evidence_hash=canonical_hash(view.binding)))
 
 
+def _signal_for(engine, account_ref="local-paper", *, snapshot_id=1, rising=True,
+                cash_only=False, volume=1_000_000):
+    """Publish reproducible July inputs, then generate a signal against the actual test account."""
+    from types import SimpleNamespace
+
+    import pandas as pd
+
+    from data.calendar import NyseCalendar
+    from data.economic_view import load_economic_view
+    from data.models import DataQualityReport
+    from services.signal_service import SignalService
+    from storage.repositories.execution import ExecutionRepository
+    from storage.repositories.trusted_data import TrustedMarketDataRepository
+
+    config = Config(strategy_version="SV-001")
+    sessions = NyseCalendar().sessions("2023-03-01", "2026-07-31")
+    rows = []
+    # Constant prices over the final 60 sessions give an exact $100m reference
+    # ADV. Earlier momentum differentiates risk-on and BIL-only test portfolios.
+    for ticker in [*config.universe, config.fear_gauge]:
+        if ticker == "SPY":
+            history = sessions if rising else sessions[-220:]
+        elif ticker == "BIL":
+            history = sessions[-30:] if cash_only else sessions[-220:]
+        else:
+            history = sessions[-1:]
+        for index, date in enumerate(history):
+            price = 15. if ticker == config.fear_gauge else 100.
+            if ticker == "SPY" and rising:
+                price -= .01 * max(0, len(history) - 60 - index)
+            rows.append(dict(snapshot_id=snapshot_id, ticker=ticker, date=str(date.date()),
+                role="primary", source="tiingo", open=price, high=price, low=price, close=price, volume=volume))
+    with engine.begin() as conn:
+        conn.execute(dataset_snapshot_bars.insert(), rows)
+    _seal_economic_fixture(engine, snapshot_id)
+    with engine.connect() as conn:
+        quality = conn.scalar(select(dataset_snapshots.c.quality_json).where(dataset_snapshots.c.id == snapshot_id))
+    repo = TrustedMarketDataRepository(engine=engine)
+    view = load_economic_view(repo, snapshot_id, use="LOCAL_REPLAY")
+    loader = SimpleNamespace(repository=repo, dataset_snapshot_id=snapshot_id,
+                             quality_report=DataQualityReport.from_dict(quality),
+                             load=lambda: view.adjusted_frames(config))
+    account = ExecutionRepository(engine=engine).get_account(account_ref)
+    at = max(pd.Timestamp("2026-07-31T20:31:00-04:00"), pd.Timestamp(account.captured_at))
+    decision = SignalService(config, loader=loader).generate_decision(as_of=at, account=account)
+    assert decision.actionable, decision.block_reasons
+    return decision
+
+
 def _execution_snapshot(engine, session, prices):
     from hashlib import sha256
     import json
@@ -307,7 +356,7 @@ def _prepare_cycle(engine, *, notifier=lambda _message, _title: "request-id"):
     cycle.execution.record_session_close("local-paper", session="2026-07-31", prices={},
         recorded_at=datetime(2026, 7, 31, 20, tzinfo=ET), source_snapshot_id=1)
     stored = cycle.persist_decision(
-        _decision(), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
+        _signal_for(engine), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
     )
     _draft_orders(cycle,
         int(stored.decision.decision_id),
@@ -347,7 +396,7 @@ def _trigger_drawdown(engine):
             )
         )
     stored = cycle.persist_decision(
-        _decision(), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
+        _signal_for(engine), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
     )
     decision_id = int(stored.decision.decision_id)
     _draft_orders(cycle,
@@ -471,7 +520,7 @@ def test_late_approval_is_missed_and_notification_retries_without_duplication():
     cycle.execution.record_session_close("local-paper", session="2026-07-31", prices={},
         recorded_at=datetime(2026, 7, 31, 20, tzinfo=ET), source_snapshot_id=1)
     stored = cycle.persist_decision(
-        _decision(), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
+        _signal_for(engine), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
     )
     decision_id = int(stored.decision.decision_id)
     _draft_orders(cycle,
@@ -799,7 +848,7 @@ def test_daily_loss_halt_persists_without_automatic_liquidation_or_completion():
             )
         )
     stored = cycle.persist_decision(
-        _decision(), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
+        _signal_for(engine), recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
     )
     decision_id = int(stored.decision.decision_id)
     _draft_orders(cycle,
@@ -875,14 +924,8 @@ def test_no_trade_cycle_still_has_independent_baseline_and_completes():
     cycle.initialize_account(strategy_version="SV-001", at=datetime(2026, 7, 31, 15, tzinfo=ET))
     cycle.execution.record_session_close("local-paper", session="2026-07-31", prices={},
         recorded_at=datetime(2026, 7, 31, 20, tzinfo=ET), source_snapshot_id=1)
-    no_trade = replace(
-        _decision(),
-        target_weights={"CASH_USD": 1.0},
-        current_weights={"CASH_USD": 1.0},
-        weight_deltas={"CASH_USD": 0.0},
-        dollar_deltas={"CASH_USD": 0.0},
-        estimated_cost_dollars=0.0,
-    )
+    no_trade = _signal_for(engine, rising=False, cash_only=True)
+    assert no_trade.target_weights == {"CASH_USD": 1.}
     stored = cycle.persist_decision(
         no_trade, recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET)
     )
@@ -915,7 +958,7 @@ def test_no_trade_cycle_still_has_independent_baseline_and_completes():
         ({"strategy_approved_by": "   "}, "approval"),
         ({"strategy_approved_at": None}, "approval"),
         ({"admission_status": "rejected"}, "(?i)admitted (run|AdmissionRun)"),
-        ({"snapshot_status": "BLOCKED"}, "admission snapshot"),
+        ({"snapshot_status": "BLOCKED"}, "admission snapshot|not actionable"),
     ],
 )
 def test_invalid_governance_cannot_create_paper_account_or_cycle(mutation, error):
@@ -982,7 +1025,7 @@ def test_direct_ensure_cycle_rechecks_governance_after_decision_persistence():
     engine = _engine()
     repository = SignalRepository(engine=engine)
     _initialize_fixture_account(engine)
-    decision = repository.save_decision(_decision(), environment="PAPER")
+    decision = repository.save_decision(_signal_for(engine), environment="PAPER")
     with engine.begin() as conn:
         row = conn.execute(select(dataset_snapshots)).mappings().one()
         conn.execute(
@@ -1072,7 +1115,7 @@ def test_later_actionable_snapshot_is_allowed_but_blocked_snapshot_is_rejected()
     _initialize_fixture_account(engine)
     with engine.begin() as conn:
         _insert_snapshot(conn, snapshot_id=2, hash_character="e")
-    current = replace(_decision(), dataset_snapshot_id=2)
+    current = _signal_for(engine, snapshot_id=2)
     cycle = PaperCycle(
         Config(strategy_version="SV-001"), engine=engine, notifier=lambda _m, _t: "id"
     )
@@ -1118,7 +1161,7 @@ def test_compatible_later_universe_is_allowed_and_policy_change_is_rejected():
         Config(strategy_version="SV-001"), engine=engine, notifier=lambda _m, _t: "id"
     )
     stored = cycle.persist_decision(
-        replace(_decision(), universe_version="UV-002"),
+        replace(_signal_for(engine), universe_version="UV-002"),
         recorded_at=datetime(2026, 7, 31, 20, 32, tzinfo=ET),
     )
     assert stored.decision.universe_version == "UV-002"

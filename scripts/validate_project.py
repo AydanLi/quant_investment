@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 import os
 from pathlib import Path
 import re
@@ -75,6 +75,22 @@ def _run_tests(root: Path, workdir: Path) -> int:
             os.chdir(original_cwd)
 
 
+@contextmanager
+def _test_environment(overrides: dict[str, str]):
+    # patch.dict restores the entire mapping. Windows drops inherited empty
+    # variables on reassignment, breaking Git's numbered process configuration.
+    previous = {name: os.environ.get(name) for name in overrides}
+    try:
+        os.environ.update(overrides)
+        yield
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
 def validate_project(root: Path = PROJECT_ROOT) -> dict[str, object]:
     root = root.resolve()
     started = perf_counter()
@@ -86,10 +102,13 @@ def validate_project(root: Path = PROJECT_ROOT) -> dict[str, object]:
     with tempfile.TemporaryDirectory(prefix="project-validation-", dir=runtime) as temporary:
         workdir = Path(temporary)
         # Never inherit a user's production migration target.
-        environment = {**os.environ, "QUANT_DB_URL": f"sqlite:///{(workdir / 'migration.db').as_posix()}",
-                       "QUANT_MIRROR_DB_URL": f"sqlite:///{(workdir / 'mirror.db').as_posix()}",
-                       "QUANT_MIRROR_OPTIMIZATION_PATH": str(workdir / "mirror-result.json"),
-                       "PYTHONUTF8": "1", "MPLBACKEND": "Agg"}
+        overrides = {
+            "QUANT_DB_URL": f"sqlite:///{(workdir / 'migration.db').as_posix()}",
+            "QUANT_MIRROR_DB_URL": f"sqlite:///{(workdir / 'mirror.db').as_posix()}",
+            "QUANT_MIRROR_OPTIMIZATION_PATH": str(workdir / "mirror-result.json"),
+            "PYTHONUTF8": "1", "MPLBACKEND": "Agg",
+        }
+        environment = {**os.environ, **overrides}
         commands = [
             [sys.executable, "-m", "scripts.check_environment"],
             [sys.executable, "-m", "pip", "check"],
@@ -98,7 +117,7 @@ def validate_project(root: Path = PROJECT_ROOT) -> dict[str, object]:
         ]
         for arguments in commands:
             subprocess.run(arguments, cwd=root, env=environment, check=True)
-        with patch.dict(os.environ, environment):
+        with _test_environment(overrides):
             if _run_tests(root, workdir) != 0:
                 raise RuntimeError("Offline project tests failed.")
     return {"status": "PASSED", "elapsed_seconds": perf_counter() - started,

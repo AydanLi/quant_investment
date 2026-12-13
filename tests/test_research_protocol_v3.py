@@ -12,6 +12,7 @@ from research.nested_walk_forward import (
 from research.core_evaluator import CoreStrategyEvaluator
 from research.protocol import build_protocol, core_candidate_grid
 from config.settings import Config
+from data.calendar import NyseCalendar
 
 
 def _protocol():
@@ -51,7 +52,7 @@ def test_protocol_is_write_once(tmp_path):
 
 
 def test_nested_runner_never_exposes_validation_or_future_rows_to_training():
-    index = pd.bdate_range("2010-01-01", "2018-12-31")
+    index = NyseCalendar().sessions("2010-01-01", "2018-12-31")
     data = {"prices": pd.DataFrame({"value": range(len(index))}, index=index)}
     observed: list[tuple[pd.Timestamp, pd.Timestamp]] = []
 
@@ -78,16 +79,16 @@ def test_nested_runner_never_exposes_validation_or_future_rows_to_training():
     first_final = result["final_selection_trials"][0]["folds"][0]["fold"]
     assert pd.Timestamp(first_final["validation_start"]) >= pd.Timestamp(
         first_final["training_start"]
-    ) + pd.DateOffset(years=5)
+    ).to_period("M").start_time + pd.DateOffset(years=5)
     for item in result["robustness"]["start_date_results"]:
         for evaluation in item["evaluations"]:
             assert pd.Timestamp(evaluation["validation_start"]) >= pd.Timestamp(
                 evaluation["training_start"]
-            ) + pd.DateOffset(years=5)
+            ).to_period("M").start_time + pd.DateOffset(years=5)
 
 
 def test_outer_folds_use_five_year_training_and_twelve_month_tests():
-    index = pd.bdate_range("2010-01-01", "2017-12-31")
+    index = NyseCalendar().sessions("2010-01-01", "2017-12-31")
     folds = build_nested_folds(index)
 
     first = folds[0].outer
@@ -249,6 +250,7 @@ def test_core_evaluator_marks_all_cash_validation_as_degenerate(monkeypatch):
             portfolio = pd.DataFrame(
                 {
                     "daily_return": 0.0001,
+                    "open_drawdown": 0.0,
                     "drawdown": 0.0,
                     "stop_triggered": False,
                     "w_SPY": 0.0,

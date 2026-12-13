@@ -318,10 +318,9 @@ class DataQualityReport:
 
     @property
     def actionable(self) -> bool:
-        # Warnings remain usable only after the current QA has examined the
-        # payload. Legacy TRUSTED statuses cannot bypass newly added checks.
+        # Warnings may be inspected explicitly, but are never formal evidence.
         return (
-            self.status != DataQualityStatus.BLOCKED
+            self.status in {DataQualityStatus.TRUSTED, DataQualityStatus.TRUSTED_WITH_EXCEPTIONS}
             and self.stale_sessions == 0
             and self.quality_model_version == DATA_QUALITY_MODEL_VERSION
         )

@@ -396,7 +396,7 @@ def test_share_basis_reconciled_split_explains_mechanical_extreme_return():
     secondary = ProviderPayload({"SPY": secondary_frame}, (action,), {"SPY": {"price_split_basis": "current_share_basis"}}, "secondary")
     report = assess_market_data_quality(primary, secondary, required_tickers=["SPY"], config=Config(),
         as_of=pd.Timestamp("2024-01-05 21:00", tz="America/New_York"))
-    assert report.actionable
+    assert report.status.value == "WARNING" and not report.actionable
     assert "CONFIRMED_EXTREME_RETURN" in {issue.code for issue in report.issues}
 
 

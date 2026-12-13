@@ -233,6 +233,7 @@ class ExecutionRepository(BaseRepository):
 
     def save_draft_batch(self, intents, *, account: AccountSnapshot, paper_cycle_id: int | None) -> None:
         validate_account(account)
+        intents = tuple(intents)
         with self.engine.begin() as conn:
             row = conn.execute(select(paper_accounts).where(
                 paper_accounts.c.environment == self.environment,
@@ -241,9 +242,20 @@ class ExecutionRepository(BaseRepository):
             if int(row["version"]) != account.version:
                 raise RuntimeError("Account changed while drafting orders.")
             if paper_cycle_id is not None:
-                owner = conn.execute(select(paper_cycles.c.account_ref).where(paper_cycles.c.id == paper_cycle_id)).scalar_one()
-                if owner != account.account_ref:
+                cycle = conn.execute(select(paper_cycles).where(paper_cycles.c.id == paper_cycle_id)).mappings().one()
+                if cycle["account_ref"] != account.account_ref:
                     raise ValueError("Paper cycle belongs to another account or has unknown ownership.")
+                # The pre-open valuation carries the execution clock even when
+                # no order was necessary. The server clock may be years later.
+                events = [_utc_naive(item.created_at) for item in intents] or [row["updated_at"]]
+                draft_at = max(events)
+                if min(events) < max(cycle["updated_at"], row["updated_at"]):
+                    raise ValueError("Draft cannot precede cycle recording or its account valuation.")
+                if draft_at >= cycle["approval_deadline"] or any(
+                    _aware_utc(event).astimezone(NEW_YORK).date().isoformat() != cycle["execution_session"]
+                    for event in events
+                ):
+                    raise ValueError("Draft must be on the execution session before the approval deadline.")
             for intent in intents:
                 intent.account_id = int(row["id"])
                 self.save_intent(intent, connection=conn)
@@ -262,7 +274,8 @@ class ExecutionRepository(BaseRepository):
                 result = conn.execute(paper_cycles.update().where(
                     paper_cycles.c.id == paper_cycle_id,
                     paper_cycles.c.status.in_(["PENDING", "DRAFTED"]),
-                ).values(status="DRAFTED"))
+                    paper_cycles.c.updated_at == cycle["updated_at"],
+                ).values(status="DRAFTED", updated_at=draft_at))
                 if result.rowcount != 1:
                     raise ValueError("Paper cycle cannot accept a draft batch.")
             self._update_account(conn, row)
@@ -298,6 +311,8 @@ class ExecutionRepository(BaseRepository):
             batch = conn.execute(select(table).where(table.c.id == batch_id)).mappings().one()
             if (liquidation_batch_id is not None and batch["account_id"] != account["id"]) or (paper_cycle_id is not None and batch["account_ref"] != account_ref):
                 raise ValueError("Execution batch belongs to another account or has unknown ownership.")
+            if _utc_naive(deadline) != batch["approval_deadline"]:
+                raise ValueError("Approval deadline does not match the immutable execution batch.")
             if liquidation_batch_id is not None:
                 reasons = set(account["halt_reasons_json"] or ()) | {str(account["risk_state"])}
                 if reasons & {"RECONCILIATION_HALTED", "EXECUTION_HALTED"} or not self._high_water_basis_is_verified(conn, account):
@@ -310,6 +325,11 @@ class ExecutionRepository(BaseRepository):
                 return tuple(row["client_order_id"] for row in rows)
             if batch["status"] != "DRAFTED" or any(row["status"] != "DRAFT" for row in rows):
                 raise ValueError("Only a complete DRAFT batch may receive approval.")
+            # Monthly created_at is the database receipt time. Liquidation
+            # batches store the simulated creation event in created_at.
+            drafted_at = batch["updated_at"] if paper_cycle_id is not None else batch["created_at"]
+            if event_at < drafted_at or any(event_at < row["created_at"] for row in rows):
+                raise ValueError("Approval cannot precede the draft batch or any of its orders.")
             run = conn.execute(select(validation_runs).where(validation_runs.c.account_ref == account_ref,
                 validation_runs.c.strategy_version == account["strategy_version"],
                 validation_runs.c.status == "active")).mappings().one_or_none()
@@ -322,8 +342,11 @@ class ExecutionRepository(BaseRepository):
                 values.update(approved_at=event_at, approved_by=approved_by.strip(), approved_received_at=func.now())
             conn.execute(order_intents.update().where(order_column == batch_id,
                 order_intents.c.status == "DRAFT").values(**values))
+            batch_values = {"status": target}
+            if paper_cycle_id is not None:
+                batch_values["updated_at"] = event_at
             changed = conn.execute(table.update().where(table.c.id == batch_id,
-                table.c.status == "DRAFTED").values(status=target))
+                table.c.status == "DRAFTED").values(**batch_values))
             if changed.rowcount != 1:
                 raise RuntimeError("Concurrent execution-batch approval detected.")
             if expired:
@@ -899,10 +922,11 @@ class ExecutionRepository(BaseRepository):
         strategy_version: str,
         initial_cash: float,
         at: datetime | None = None,
+        connection=None,
     ) -> AccountSnapshot:
         initial_cash = finite_number(initial_cash, "Initial paper cash", positive=True)
         now = _utc_naive(at)
-        with self.engine.begin() as conn:
+        with self.transaction(connection) as conn:
             existing = conn.execute(
                 select(paper_accounts).where(
                     paper_accounts.c.environment == self.environment,
@@ -941,7 +965,7 @@ class ExecutionRepository(BaseRepository):
                 ).values(high_water_close_id=int(funding.inserted_primary_key[0])))
             elif existing["strategy_version"] != strategy_version:
                 raise ValueError("Paper account strategy version is immutable.")
-        return self.get_account(account_ref)
+            return self.get_account(account_ref, connection=conn)
 
     @staticmethod
     def _receivable_total(payload) -> float:
@@ -1823,6 +1847,7 @@ class ExecutionRepository(BaseRepository):
     def process_corporate_actions(self, account_ref: str, *, actions, session: str, at: datetime,
                                   source_snapshot_id: int | None = None, phase: str = "OPEN",
                                   valuation_prices: Mapping[str, float] | None = None,
+                                  preopen_receivable_prices: Mapping[str, float] | None = None,
                                   config: Config | None = None, cash_substitutions=(), connection=None) -> AccountSnapshot:
         """Post entitlements and confirmed payments with an immutable journal."""
         from execution.validation import validate_execution_clock
@@ -1851,6 +1876,13 @@ class ExecutionRepository(BaseRepository):
             updated = apply_security_cash_substitution(updated, cash_substitutions, session, phase=phase)
             marks = ({k: finite_number(v, f'{k} action mark', positive=True) for k, v in valuation_prices.items()}
                      if valuation_prices is not None else {k: v['mark_price'] for k, v in positions.items()})
+            if preopen_receivable_prices is not None:
+                if phase != "OPEN" or valuation_prices is not None:
+                    raise ValueError("Signal receivable marks apply only before the opening quote.")
+                for item in state.security_receivables:
+                    ticker = item.recipient_ticker
+                    marks[ticker] = finite_number(preopen_receivable_prices.get(ticker),
+                                                  f"{ticker} receivable close", positive=True)
             # A new security has no inherited mark. Never infer its price from
             # the parent distribution value or a later delivery quotation.
             if updated.security_receivables or updated.security_deliveries:
@@ -1896,7 +1928,7 @@ class ExecutionRepository(BaseRepository):
                 old = positions.get(ticker)
                 # Splits adjust the stale mark inversely until the session's
                 # raw quote arrives; a dividend leaves the mark unchanged.
-                if valuation_prices is not None:
+                if valuation_prices is not None or (old is None and ticker in marks):
                     mark = finite_number(marks.get(ticker), f'{ticker} action mark', positive=True)
                 elif old is not None:
                     split = any(action.ticker == ticker and action.action_type == 'split'

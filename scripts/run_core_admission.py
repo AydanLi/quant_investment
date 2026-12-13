@@ -15,10 +15,7 @@ from sqlalchemy import select
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from config.settings import Config
-from data.adjustments import locally_adjust_ohlcv
-from data.models import DATA_QUALITY_MODEL_VERSION
-from data.quality import verify_raw_market_data_hash
+from data.usage import EXPLORATORY_ROLE, ORIGINAL_ROLE, RESTATED_ROLE
 from research.admission_service import (build_nested_admission_payload, _compound_outer,
     _elapsed_outer_years, _replacement_hurdle_metrics)
 from research.core_evaluator import CoreStrategyEvaluator, METRIC_POLICY, dataset_evidence_role
@@ -29,10 +26,11 @@ from research.nested_walk_forward import (
 )
 from research.protocol import ResearchProtocol, build_protocol
 from research.runtime import build_runtime_manifest
+from research.snapshot import load_research_frames
 from storage.db import create_db_engine
 from storage.repositories.governance import GovernanceRepository
 from storage.repositories.trusted_data import TrustedMarketDataRepository
-from storage.schema import admission_runs, dataset_snapshots, parameter_trials
+from storage.schema import admission_runs, parameter_trials
 
 
 METHODOLOGY = "nested_expanding_v3"
@@ -72,64 +70,10 @@ def load_immutable_snapshot(
     *, required_tickers: Sequence[str] | None = None,
 ) -> dict[str, pd.DataFrame]:
     engine = create_db_engine(_database_url(database))
-    with engine.connect() as connection:
-        snapshot = connection.execute(
-            select(
-                dataset_snapshots.c.id,
-                dataset_snapshots.c.status,
-                dataset_snapshots.c.content_hash,
-                dataset_snapshots.c.decision_set_hash,
-                dataset_snapshots.c.quality_json,
-                dataset_snapshots.c.source_metadata_json,
-            ).where(dataset_snapshots.c.id == snapshot_id)
-        ).one_or_none()
-    if snapshot is None:
-        raise ValueError(f"Dataset snapshot {snapshot_id} does not exist.")
-    from data.usage import is_exploratory
-    if is_exploratory(snapshot._mapping):
-        raise ValueError("Exploratory universe data cannot enter formal admission.")
-    if snapshot.status not in {"TRUSTED", "TRUSTED_WITH_EXCEPTIONS"}:
-        raise ValueError(
-            f"Dataset snapshot {snapshot_id} is {snapshot.status}, not trusted for admission."
-        )
-    if not snapshot.content_hash:
-        raise ValueError("Admission requires an immutable snapshot content hash.")
-    quality = dict(snapshot.quality_json or {})
-    if quality.get("quality_model_version") != DATA_QUALITY_MODEL_VERSION:
-        raise ValueError("Admission requires a newly audited current-quality snapshot; legacy reports cannot be reused.")
-    if quality.get("stale_sessions") != 0:
-        raise ValueError("Core admission requires a zero-staleness dataset snapshot.")
-    if quality.get("content_hash") != snapshot.content_hash:
-        raise ValueError("Snapshot quality metadata does not match its stored content hash.")
-    if snapshot.status == "TRUSTED_WITH_EXCEPTIONS" and (
-        not snapshot.decision_set_hash
-        or quality.get("decision_set_hash") != snapshot.decision_set_hash
-    ):
-        raise ValueError(
-            "TRUSTED_WITH_EXCEPTIONS requires a matching decision_set_hash."
-        )
-
-    trusted = TrustedMarketDataRepository(engine=engine)
-    sources = trusted.load_snapshot_sources(snapshot_id)
-    payload = sources.get("primary")
-    if payload is None:
-        raise ValueError("Immutable snapshot contains no primary market bars.")
-    if not quality.get("raw_data_hash") or not verify_raw_market_data_hash(
-        payload, sources.get("secondary"), expected_hash=quality["raw_data_hash"],
-        hash_model=quality.get("raw_hash_model")):
-        raise ValueError("Snapshot bars/actions do not match the stored raw_data_hash.")
-    from data.economic_view import load_economic_view
-    view = load_economic_view(trusted, snapshot_id, require_actionable=True)
-    from data.quality import config_from_input_contract
-    contract = trusted.snapshot_contract(snapshot_id)
-    config = Config() if contract is None else config_from_input_contract(contract)
-    data = view.adjusted_frames(config)
-    if not data:
-        raise ValueError("Immutable snapshot contains no primary market bars.")
-    missing = sorted(ticker for ticker in (required_tickers or ()) if ticker not in data or data[ticker].empty)
-    if missing:
-        raise ValueError("Admission snapshot is missing required universe data: " + ", ".join(missing))
-    return data
+    return load_research_frames(
+        TrustedMarketDataRepository(engine=engine), snapshot_id, require_actionable=True,
+        required_tickers=required_tickers,
+    )
 
 
 def _governance_call(repository: object, method: str, **kwargs: object) -> object:
@@ -246,9 +190,11 @@ def execute_core_admission(
     if not strategy_version.strip():
         raise ValueError("strategy_version is required.")
     protocol.validate_runtime()
-    from data.usage import is_exploratory
-    if any(is_exploratory(frame.attrs) for frame in data.values()):
+    role = dataset_evidence_role(data)
+    if role == EXPLORATORY_ROLE:
         raise ValueError("Exploratory universe data cannot enter formal admission.")
+    if role not in {ORIGINAL_ROLE, RESTATED_ROLE}:
+        raise ValueError(f"{role} data cannot enter formal admission.")
     _governance_call(
         repository,
         "create_strategy_version",
@@ -347,7 +293,7 @@ def execute_core_admission(
             protocol_hash=protocol.content_hash, selected_label=selected_candidate.label,
         )
         result.update(runtime_manifest=manifest.to_dict(), runtime_hash=manifest.runtime_hash,
-                       data_evidence_role=dataset_evidence_role(data),
+                      data_evidence_role=role,
                       metric_policy=METRIC_POLICY,
                       evidence_role="research_selector",
                       deployment_policy="fixed_parameters_until_manually_approved_new_version",

@@ -2,13 +2,18 @@
 
 语言：中文 | [English](PROJECT_OVERVIEW_EN.md)
 
-更新日期：2026-09-30
+更新日期：2026-12-12
 
-经济与执行修复见[第二轮修复记录](docs/remediation_round2.md)，最新功能与验证见
+经济与执行修复见[第二轮修复记录](docs/remediation_round2.md)，投资池实验功能与验证见
 [ETF 投资池实验室交付记录](docs/universe_lab_delivery.md)。测试通过不等于策略准入。
 
 第三轮安全执行、数据证据和维护边界见[修复记录](docs/remediation_round3.md)。
-第四轮处理 XLF 证券分配、快照证据和安全退出；实际进度及外部关卡见[本轮记录](docs/remediation_round4.md)。
+第四轮处理 XLF 证券分配、快照证据和安全退出，见[第四轮记录](docs/remediation_round4.md)。
+
+[第五轮](docs/remediation_round5.md)已打通只读历史诊断，能独立复算窗口和定位阻断。
+快照 8 全历史仍有 7,459 项未解决。2018 年起的子窗口有 7 项双源阻断和 1 项 BIL 权益冲突，
+尚未对真实数据评分。正式研究仍需合格数据、付款证据和人工批准。模拟执行另需冻结版本与
+当期合格证据，尚无可替代独立前瞻观察的结果。
 
 ## 项目定位
 

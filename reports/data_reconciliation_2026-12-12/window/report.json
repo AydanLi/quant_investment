@@ -1,0 +1,232 @@
+{
+  "diagnostic_only": true,
+  "admitted": false,
+  "actionable": false,
+  "identity": {
+    "snapshot_id": 8,
+    "parent_raw_hash": "1e6d0d86e7896c4ddaa2d5f335cf58aa3e0429edf2049b3a8dca9540f47ac130",
+    "parent_evidence_hash": "fc75e9c673723b4205fa2ff4d1106810fdaf00e3358d2e7df80ceb7c6155749b",
+    "parent_contract_hash": "03f546d3181113736c19ff6af757f5b0a12d6a624f0c709d056fc01eb5f85dda",
+    "parent_evidence_mode": "RESTATED_RESEARCH",
+    "as_of": "2026-11-13T22:10:47.350584+00:00",
+    "parent_purpose": "FORMAL_DATA",
+    "parent_role": "RESTATED_RESEARCH",
+    "known_at": "2026-11-13T22:09:42.865111+00:00",
+    "quality_as_of": "2026-11-12T21:00:00+00:00",
+    "price_start": "2018-01-01",
+    "research_start": "2018-04-01",
+    "through": "2026-11-12",
+    "code": {
+      "code_commit": "a174dff3af1e71753e239d38c9d3871a236fb925",
+      "source_hash": "344157b27f1745c43f32d3f8fc84ffc6bba738c3a25f8330002cb63fb06facb1",
+      "workspace_dirty": true,
+      "python": "3.14.3",
+      "dependencies": {
+        "alembic": "1.18.4",
+        "altair": "6.0.0",
+        "attrs": "25.4.0",
+        "beautifulsoup4": "4.14.3",
+        "blinker": "1.9.0",
+        "cachetools": "7.0.4",
+        "certifi": "2026.2.25",
+        "cffi": "2.0.0",
+        "charset-normalizer": "3.4.5",
+        "click": "8.3.1",
+        "colorama": "0.4.6",
+        "contourpy": "1.3.3",
+        "curl_cffi": "0.13.0",
+        "cycler": "0.12.1",
+        "exchange_calendars": "4.13.2",
+        "fonttools": "4.61.1",
+        "frozendict": "2.4.7",
+        "gitdb": "4.0.12",
+        "gitpython": "3.1.46",
+        "greenlet": "3.5.2",
+        "idna": "3.11",
+        "iniconfig": "2.3.0",
+        "jinja2": "3.1.6",
+        "jsonschema": "4.26.0",
+        "jsonschema-specifications": "2025.9.1",
+        "kiwisolver": "1.4.9",
+        "korean_lunar_calendar": "0.4.0",
+        "mako": "1.3.12",
+        "markupsafe": "3.0.3",
+        "matplotlib": "3.10.8",
+        "multitasking": "0.0.12",
+        "narwhals": "2.17.0",
+        "numpy": "2.4.2",
+        "packaging": "26.0",
+        "pandas": "2.3.3",
+        "pandas-stubs": "2.3.3.260113",
+        "pandas_market_calendars": "5.4.0",
+        "peewee": "4.0.1",
+        "pillow": "12.1.1",
+        "pip": "26.0.1",
+        "platformdirs": "4.9.4",
+        "pluggy": "1.6.0",
+        "protobuf": "6.33.5",
+        "pyarrow": "23.0.1",
+        "pycparser": "3.0",
+        "pydeck": "0.9.1",
+        "pygments": "2.20.0",
+        "pyluach": "2.3.0",
+        "pyparsing": "3.3.2",
+        "pytest": "9.1.1",
+        "python-dateutil": "2.9.0.post0",
+        "pytz": "2026.1.post1",
+        "referencing": "0.37.0",
+        "requests": "2.32.5",
+        "rpds-py": "0.30.0",
+        "six": "1.17.0",
+        "smmap": "5.0.3",
+        "soupsieve": "2.8.3",
+        "sqlalchemy": "2.0.51",
+        "streamlit": "1.55.0",
+        "tenacity": "9.1.4",
+        "toml": "0.10.2",
+        "toolz": "1.1.0",
+        "tornado": "6.5.4",
+        "types-pytz": "2026.1.1.20260304",
+        "typing_extensions": "4.15.0",
+        "tzdata": "2025.3",
+        "urllib3": "2.6.3",
+        "watchdog": "6.0.0",
+        "websockets": "16.0",
+        "yfinance": "1.2.0"
+      }
+    }
+  },
+  "window_contract_hash": "60ff11cce15abe552f6a29cc08b7072797e9d6f180cb653178648804c93538ff",
+  "window_raw_hash": "dbe75fcacb9c9651c3a26b4d7723572b7f94c0073fc6393431ec82cd8aa1dd42",
+  "window_evidence_hash": "86745f1cab6cd2f2706c8686e2f1cef9fe1e6a6864d5401649d7b0878e2be73a",
+  "quality_status": "BLOCKED",
+  "latest_session": "2026-11-12",
+  "stale_sessions": 0,
+  "universe": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "MDY",
+    "EFA",
+    "EEM",
+    "SHY",
+    "IEF",
+    "TLT",
+    "TIP",
+    "LQD",
+    "HYG",
+    "GLD",
+    "DBC",
+    "VNQ",
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "BIL"
+  ],
+  "qa_blocks": 7,
+  "warnings": {
+    "CONFIRMED_EXTREME_RETURN": 50,
+    "CROSS_SOURCE_OPEN_MISMATCH": 11
+  },
+  "blockers": [
+    "BIL_ENTITLEMENT_CONFLICT",
+    "CORPORATE_ACTION_MISMATCH",
+    "CORPORATE_ACTION_VALUE_MISMATCH"
+  ],
+  "offsets": [
+    {
+      "months": 0,
+      "outer_windows": 3,
+      "first_signal_session": "2021-03-31",
+      "eligible_risk_assets": 23,
+      "first_validation": [
+        "2021-04-01",
+        "2022-03-31"
+      ],
+      "validation_sessions": 253,
+      "outer_dates": [
+        [
+          "2023-04-03",
+          "2024-03-28"
+        ],
+        [
+          "2024-04-01",
+          "2025-03-31"
+        ],
+        [
+          "2025-04-01",
+          "2026-03-31"
+        ]
+      ]
+    },
+    {
+      "months": 3,
+      "outer_windows": 3,
+      "first_signal_session": "2021-06-30",
+      "eligible_risk_assets": 24,
+      "first_validation": [
+        "2021-07-01",
+        "2022-06-30"
+      ],
+      "validation_sessions": 252,
+      "outer_dates": [
+        [
+          "2023-07-03",
+          "2024-06-28"
+        ],
+        [
+          "2024-07-01",
+          "2025-06-30"
+        ],
+        [
+          "2025-07-01",
+          "2026-06-30"
+        ]
+      ]
+    },
+    {
+      "months": 6,
+      "outer_windows": 3,
+      "first_signal_session": "2021-09-30",
+      "eligible_risk_assets": 24,
+      "first_validation": [
+        "2021-10-01",
+        "2022-09-30"
+      ],
+      "validation_sessions": 252,
+      "outer_dates": [
+        [
+          "2023-10-02",
+          "2024-09-30"
+        ],
+        [
+          "2024-10-01",
+          "2025-09-30"
+        ],
+        [
+          "2025-10-01",
+          "2026-09-30"
+        ]
+      ]
+    }
+  ],
+  "baseline": null,
+  "parent_content_hash": "a0d2ff846cb3990af5c9084d16ad32561727f3f4cd7f119b75ad7cb990a35ab1",
+  "parent_status": "BLOCKED",
+  "parent_latest_session": "2026-11-12",
+  "parent_stale_sessions": 1,
+  "parent_warnings": {
+    "STALE_DATA": 1,
+    "CROSS_SOURCE_OPEN_MISMATCH": 1862,
+    "CONFIRMED_EXTREME_RETURN": 117,
+    "CROSS_SOURCE_CLOSE_MISMATCH": 392
+  },
+  "parent_recorded_blocks": 7459,
+  "report_hash": "c9d88adb553b720d66f84a348e2d6b8dbf410b6b3ee81b1fd810e4734a9b2e62"
+}

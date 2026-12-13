@@ -127,7 +127,7 @@ def test_economic_qa_preserves_raw_counts_and_explains_only_verified_encoding():
     view = build_economic_view(sources, evidence(sources), known_at="2016-09-20T21:00:00-04:00")
     report = assess_economic_market_data_quality(view, required_tickers=["XLF", "XLRE"], config=config,
         as_of=pd.Timestamp("2016-09-20T21:00:00-04:00"))
-    assert report.actionable
+    assert report.status.value == "WARNING" and not report.actionable
     assert report.economic_issue_summary["raw_block_count"] > 0
     assert report.economic_issue_summary["explained_block_count"] > 0
     assert report.economic_issue_summary["remaining_block_count"] == 0
